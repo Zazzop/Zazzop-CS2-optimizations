@@ -84,6 +84,20 @@ func TestSuggest(t *testing.T) {
 	}
 }
 
+func TestMistypedSubcommandIsAnError(t *testing.T) {
+	var sink []string
+	a := aliasApp(&sink)
+	for argv, want := range map[string]int{"system": ExitOK, "system --help": ExitOK, "system servces": ExitUsage, "system servces --help": ExitUsage} {
+		tc := NewTestCtx(t.TempDir(), "", false)
+		if code := a.Execute(tc.Ctx, strings.Fields(argv)); code != want {
+			t.Errorf("%q: exit %d, want %d", argv, code, want)
+		}
+		if want == ExitUsage && !strings.Contains(tc.Stderr.String(), "system services") {
+			t.Errorf("%q: no suggestion in %q", argv, tc.Stderr)
+		}
+	}
+}
+
 func TestPreviewAndLogLevelFlags(t *testing.T) {
 	if _, _, err := ParseGlobal([]string{"x", "--preview", "--apply"}); !errors.Is(err, ErrUsage) {
 		t.Errorf("--preview --apply: %v", err)

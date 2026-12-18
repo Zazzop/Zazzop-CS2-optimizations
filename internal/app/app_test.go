@@ -72,12 +72,16 @@ func TestWiring(t *testing.T) {
 func TestMutatingCommandsArePreviewOnly(t *testing.T) {
 	a := Build()
 	for _, c := range a.Commands() {
-		if !c.Mutates {
+		if !c.Mutates || c.AliasOf != "" { // an alias runs the same function
 			continue
 		}
 		tc := cli.NewTestCtx(t.TempDir(), "", false)
 		tc.Elevated = true
+		tc.SetJSON(true)
 		_ = a.Execute(tc.Ctx, strings.Fields(c.Path)) // errors are fine (fakes have no data)
+		if n, err := jsonDocs(tc.Stdout.Bytes()); err != nil || n != 1 {
+			t.Errorf("%s --json wrote %d JSON documents (%v), want exactly 1", c.Path, n, err)
+		}
 		if len(tc.FReg.Data) > 0 {
 			t.Errorf("%s wrote to the registry without --apply: %v", c.Path, tc.FReg.Data)
 		}
@@ -144,13 +148,22 @@ func TestMutatingFlagsWithoutApplyChangeNothing(t *testing.T) {
 		{"pro", "apply", "low-latency"},
 		{"optimize", "--profile", "low-latency"},
 		{"rollback", "--all"},
+		{"rollback", "--last", "--entry", "1"},
+		{"optimize", "apply", "--profile", "max-fps"},
+		{"optimize", "--profile", "stable-frametime"},
+		{"optimize", "rollback"},
+		{"windows", "services", "--set", "DiagTrack", "--start", "disabled"},
 	}
 	a := Build()
 	for _, argv := range cases {
 		tc := cli.NewTestCtx(t.TempDir(), "y\ny\ny\n", true)
 		tc.Elevated = true
+		tc.SetJSON(true)
 		_ = a.Execute(tc.Ctx, argv)
 		name := strings.Join(argv, " ")
+		if n, err := jsonDocs(tc.Stdout.Bytes()); err != nil || n != 1 {
+			t.Errorf("%s --json wrote %d JSON documents (%v), want exactly 1", name, n, err)
+		}
 		if len(tc.FReg.Data) > 0 {
 			t.Errorf("%s wrote to the registry without --apply", name)
 		}

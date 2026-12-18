@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/Zazzop/cs2opt/internal/cli"
 	"github.com/Zazzop/cs2opt/internal/core"
@@ -58,8 +59,29 @@ type detectResult struct {
 	*steam.Install
 	CS2Running   bool              `json:"cs2Running"`
 	SteamRunning bool              `json:"steamRunning"`
+	Session      *gameSession      `json:"session,omitempty"`
 	Files        map[string]string `json:"files"`
 	Error        string            `json:"error,omitempty"`
+}
+
+// gameSession is a running cs2.exe.
+type gameSession struct {
+	PID     uint32    `json:"pid"`
+	Started time.Time `json:"started"`
+	Exe     string    `json:"exe,omitempty"`
+	Minutes int       `json:"minutes"`
+}
+
+func activeSession() *gameSession {
+	ps := core.FindProcess(processLister, "cs2.exe")
+	if len(ps) == 0 {
+		return nil
+	}
+	s := &gameSession{PID: ps[0].PID}
+	if exe, started, err := core.ProcessInfo(s.PID); err == nil {
+		s.Exe, s.Started, s.Minutes = exe, started, int(time.Since(started).Minutes())
+	}
+	return s
 }
 
 func runDetect(c *cli.Ctx, args []string) error {
@@ -75,6 +97,7 @@ func runDetect(c *cli.Ctx, args []string) error {
 		res.Error = err.Error()
 	}
 	res.CS2Running, res.SteamRunning = Running()
+	res.Session = activeSession()
 	if u, uerr := in.PrimaryUser(""); uerr == nil {
 		for _, f := range []string{"cs2_video.txt", "cs2_user_convars_0_slot0.vcfg", "cs2_machine_convars.vcfg", "cs2_user_keys_0_slot0.vcfg"} {
 			res.Files[f] = statFile(filepath.Join(u.CfgDir, f))
@@ -96,6 +119,12 @@ func runDetect(c *cli.Ctx, args []string) error {
 			{"Build", orNA(in.BuildID)},
 			{"CS2 running", yesNo(res.CS2Running)},
 			{"Steam running", yesNo(res.SteamRunning)},
+		}
+		if s := res.Session; s != nil && !s.Started.IsZero() {
+			kv = append(kv, [2]string{"Game session", fmt.Sprintf("PID %d, running for %d min (since %s)", s.PID, s.Minutes, s.Started.Format("15:04"))})
+			if in.CS2Exe != "" && s.Exe != "" && !strings.EqualFold(filepath.Clean(s.Exe), filepath.Clean(in.CS2Exe)) {
+				res.Error = "the running cs2.exe is a different installation: " + s.Exe
+			}
 		}
 		u.KV(kv)
 		if res.Error != "" {

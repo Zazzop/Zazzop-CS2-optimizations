@@ -57,10 +57,9 @@ func runDoctor(c *cli.Ctx, args []string) error {
 	r := diagnose(c)
 	if err := c.Emit(r, func() {
 		c.UI.Header("cs2opt doctor — " + r.Build.Version + " (" + r.Build.ShortCommit() + ")")
-		var rows [][]string
 		for _, d := range r.Checks {
-			s := d.Status
-			switch s {
+			s := fmt.Sprintf("%-4s", d.Status)
+			switch d.Status {
 			case stOK:
 				s = c.UI.Green(s)
 			case stWarn:
@@ -68,9 +67,11 @@ func runDoctor(c *cli.Ctx, args []string) error {
 			case stFail:
 				s = c.UI.Red(s)
 			}
-			rows = append(rows, []string{s, d.Check, d.Detail, d.Fix})
+			c.UI.Printf("  %s  %-21s %s\n", s, d.Check, d.Detail)
+			if d.Fix != "" {
+				c.UI.Printf("  %-27s %s\n", "", c.UI.Dim("→ "+d.Fix))
+			}
 		}
-		c.UI.Table([]string{"STATUS", "CHECK", "DETAIL", "FIX"}, rows)
 	}); err != nil {
 		return err
 	}

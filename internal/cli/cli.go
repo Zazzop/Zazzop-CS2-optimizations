@@ -220,8 +220,9 @@ func (a *App) Execute(c *Ctx, args []string) int {
 	}
 	cmd, rest := a.Resolve(args)
 	if cmd == nil {
-		// A bare group name prints the group's help.
-		if _, ok := a.groups[strings.ToLower(args[0])]; ok {
+		// A bare group name prints the group's help. With another word after
+		// it, that word is a mistyped subcommand and must not look like success.
+		if _, ok := a.groups[strings.ToLower(args[0])]; ok && (len(args) == 1 || strings.HasPrefix(args[1], "-")) {
 			a.PrintHelp(c.UI.Out, args[:1])
 			return ExitOK
 		}

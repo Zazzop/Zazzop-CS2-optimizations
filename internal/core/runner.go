@@ -82,7 +82,8 @@ func RunStreaming(ctx context.Context, r Runner, w io.Writer, name string, args 
 
 // RunStream implements Streamer.
 func (r ExecRunner) RunStream(ctx context.Context, w io.Writer, name string, args ...string) ([]byte, error) {
-	if _, err := exec.LookPath(name); err != nil {
+	exe, err := resolveExe(name)
+	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, ErrNotFound)
 	}
 	if r.Timeout > 0 {
@@ -90,7 +91,7 @@ func (r ExecRunner) RunStream(ctx context.Context, w io.Writer, name string, arg
 		ctx, cancel = context.WithTimeout(ctx, r.Timeout)
 		defer cancel()
 	}
-	cmd := exec.CommandContext(ctx, name, args...)
+	cmd := exec.CommandContext(ctx, exe, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -98,7 +99,7 @@ func (r ExecRunner) RunStream(ctx context.Context, w io.Writer, name string, arg
 		cmd.Stdout = io.MultiWriter(&stdout, w)
 	}
 	cmd.Stderr = &stderr
-	err := cmd.Run()
+	err = cmd.Run()
 	out := DecodeConsole(stdout.Bytes())
 	if err != nil {
 		code := -1

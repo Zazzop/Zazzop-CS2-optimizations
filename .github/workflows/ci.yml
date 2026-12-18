@@ -1,0 +1,86 @@
+name: CI
+on:
+  push:
+    branches: [main, "release/**"]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Everything here runs on Windows: the tool only exists for Windows, and a
+  # Linux runner could not execute a single test.
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        shell: bash
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - name: modules are tidy and unmodified
+        shell: bash
+        run: go mod verify && go mod tidy -diff
+      - name: vet (unit and integration tags)
+        run: |
+          go vet ./...
+          go vet -tags integration ./...
+      - name: unit tests
+        run: go test -count=1 -cover ./...
+
+  race:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: race detector
+        env:
+          CGO_ENABLED: "1"   # needs the gcc that windows-latest ships
+        run: go test -count=1 -race ./...
+
+  analysis:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...
+      - name: known vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  build:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # the release script clones HEAD
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: release artifacts (amd64, arm64 cross-compiled, checksums)
+        shell: pwsh
+        run: ./release.ps1 -SkipTests
+      - name: smoke test (amd64)
+        shell: pwsh
+        run: |
+          $env:CS2OPT_HOME = Join-Path $env:RUNNER_TEMP 'cs2opt'
+          ./dist/cs2opt.exe version
+          if ($LASTEXITCODE) { exit 1 }
+          ./dist/cs2opt.exe --no-color help
+          if ($LASTEXITCODE) { exit 1 }
+          ./dist/cs2opt.exe doctor --json | ConvertFrom-Json | Out-Null
+          ./dist/cs2opt.exe optimize --preview --json | ConvertFrom-Json | Out-Null
+      - uses: actions/upload-artifact@v5
+        with:
+          name: cs2opt-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error

@@ -51,8 +51,20 @@ var ErrSteamNotFound = errors.New("Steam installation not found")
 // ErrCS2NotFound means Steam exists but CS2 (app 730) is not installed.
 var ErrCS2NotFound = errors.New("CS2 (app 730) is not installed in any Steam library")
 
+// runningSteam returns the folder of a running steam.exe. It covers copied
+// or portable installations whose registry values are missing or stale. A
+// variable so tests do not depend on the PC they run on.
+var runningSteam = func() string {
+	for _, p := range core.FindProcess(nil, "steam.exe") {
+		if path, _, _ := core.ProcessInfo(p.PID); path != "" {
+			return filepath.Dir(path)
+		}
+	}
+	return ""
+}
+
 // FindSteam returns the Steam root: config override, HKCU SteamPath,
-// HKLM InstallPath, then the default location.
+// HKLM InstallPath, the running client, then the default location.
 func FindSteam(reg core.Registry, override string) (string, error) {
 	var cands []string
 	if override != "" {
@@ -63,6 +75,9 @@ func FindSteam(reg core.Registry, override string) (string, error) {
 	}
 	if v, err := reg.Get("HKLM", `SOFTWARE\WOW6432Node\Valve\Steam`, "InstallPath"); err == nil && v.Exists {
 		cands = append(cands, v.Str)
+	}
+	if dir := runningSteam(); dir != "" {
+		cands = append(cands, dir)
 	}
 	if pf := os.Getenv("ProgramFiles(x86)"); pf != "" {
 		cands = append(cands, filepath.Join(pf, "Steam"))

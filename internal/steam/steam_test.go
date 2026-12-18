@@ -125,3 +125,19 @@ func TestIsManagedFile(t *testing.T) {
 		}
 	}
 }
+
+// A Steam copy without usable registry values is found through the running client.
+func TestFindSteamFromRunningClient(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "steamapps"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	saved := runningSteam
+	defer func() { runningSteam = saved }()
+	runningSteam = func() string { return dir }
+	t.Setenv("ProgramFiles(x86)", "")
+	got, err := FindSteam(core.NewFakeRegistry(), "")
+	if err != nil || got != filepath.Clean(dir) {
+		t.Errorf("%q %v", got, err)
+	}
+}

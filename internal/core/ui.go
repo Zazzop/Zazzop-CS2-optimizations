@@ -67,14 +67,6 @@ func (u *UI) Yellow(s string) string { return u.c(cYellow, s) }
 func (u *UI) Cyan(s string) string   { return u.c(cCyan, s) }
 func (u *UI) Blue(s string) string   { return u.c(cBlue, s) }
 
-// human returns the writer for human text: stdout normally, stderr in JSON mode.
-func (u *UI) human() io.Writer {
-	if u.JSON {
-		return u.Err
-	}
-	return u.Out
-}
-
 // Printf prints human text (suppressed in --json mode to keep stdout clean).
 func (u *UI) Printf(format string, a ...any) {
 	if u.JSON || u.Quiet {
