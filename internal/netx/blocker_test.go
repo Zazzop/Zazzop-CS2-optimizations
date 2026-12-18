@@ -180,6 +180,7 @@ func TestBlockerBlockPreviewApplyRollback(t *testing.T) {
 	tc3.Runner.Responses["ps:Get-NetFirewallRule -Name 'CS2OPT-Block-*'"] = core.FakeResponse{Out: ""}
 	tc3.Runner.Responses["ps:Get-NetFirewallProfile"] = core.FakeResponse{Out: `[]`}
 	tc3.Runner.Responses["ps:New-NetFirewallRule"] = core.FakeResponse{}
+	simulate(tc3)
 	if err := runBlockerBlock(tc3.Ctx, []string{"--pop", "ams"}); err != nil {
 		t.Fatal(err)
 	}

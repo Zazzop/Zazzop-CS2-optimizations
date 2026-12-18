@@ -8,7 +8,9 @@ package netx
 
 import (
 	"encoding/json"
+	"net"
 	"net/netip"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -142,5 +144,86 @@ func TestLiveHumanRendering(t *testing.T) {
 		tc := liveCtx(t)
 		err := run.f(tc.Ctx, run.args)
 		t.Logf("args %v err=%v\n%s\n%s", run.args, err, truncate(tc.Stdout.String(), 3000), truncate(tc.Stderr.String(), 800))
+	}
+}
+
+func TestLiveCounters(t *testing.T) {
+	rt, err := defaultRoute()
+	if err != nil {
+		t.Skip("no default route")
+	}
+	st, err := sys.Counters.Interface(rt.IfIndex)
+	t.Logf("interface %+v %v", st, err)
+	if err != nil || !st.Up() || st.RxBps == 0 || st.InUcast == 0 {
+		t.Errorf("GetIfEntry2Ex: %+v %v", st, err)
+	}
+	u, err := sys.Counters.UDP()
+	t.Logf("udp %+v %v", u, err)
+	if err != nil || u.In == 0 || u.Out == 0 {
+		t.Errorf("GetUdpStatisticsEx2: %+v %v", u, err)
+	}
+	if _, err := sys.Counters.Interface(0xFFFFFF); err == nil {
+		t.Error("unknown interface must fail")
+	}
+	// Our own sockets must appear with the right port and owner.
+	for _, a := range []string{"127.0.0.1:0", "[::1]:0"} {
+		pc, err := net.ListenPacket("udp", a)
+		if err != nil {
+			t.Logf("%s: %v", a, err)
+			continue
+		}
+		want := pc.LocalAddr().(*net.UDPAddr).AddrPort()
+		eps, err := sys.Counters.Endpoints()
+		found := false
+		for _, e := range eps {
+			if e.PID == uint32(os.Getpid()) && e.Port == want.Port() && e.Addr == want.Addr() {
+				found = true
+			}
+		}
+		pc.Close()
+		if err != nil || !found {
+			t.Errorf("own socket %s not in the UDP table (%d rows, %v)", want, len(eps), err)
+		}
+	}
+}
+
+func TestLiveConnectivityCheck(t *testing.T) {
+	start := time.Now()
+	s := checkConnectivity(t.Context())
+	t.Logf("route %v gateway %v internet %v dns %v in %s", s.RouteOK, s.GWReply, s.Internet, s.DNS, time.Since(start))
+	if !s.RouteOK || !s.Internet || !s.DNS {
+		t.Errorf("connectivity check failed on a working connection: %s", s)
+	}
+	// NXDOMAIN is an answer; it must not look like a dead resolver.
+	if err := sys.Resolve(t.Context(), randomLabel()+".example.com"); err != nil {
+		t.Errorf("NXDOMAIN: %v", err)
+	}
+}
+
+func TestLiveNICCurrent(t *testing.T) {
+	tc := liveCtx(t)
+	a, _, err := selectAdapter(tc.Ctx, 0, true)
+	if err != nil {
+		t.Skip(err)
+	}
+	props, err := readNICProps(tc.Ctx, a.IfIndex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, p := range props {
+		info, ok := catalogLookup(p.Keyword)
+		if !ok || info.Tune == "" || !reNICValue.MatchString(p.Value) {
+			continue
+		}
+		v, err := readNICValue(t.Context(), tc.Run, NICState{GUID: a.GUID, Keyword: p.Keyword, Value: p.Value})
+		t.Logf("%s = %q (listed %q) %v", p.Keyword, v, p.Value, err)
+		if err != nil || v != p.Value {
+			t.Errorf("%s: got %q %v", p.Keyword, v, err)
+		}
+		n++
+	}
+	if n == 0 {
+		t.Skip("no managed keyword on this adapter")
 	}
 }

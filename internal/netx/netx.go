@@ -98,11 +98,15 @@ type sysEnv struct {
 	WLAN     WLANReader
 	HTTP     HTTPDoer
 	DNS      DNSClient
+	Counters Counters
+	Procs    core.ProcessLister
 	LookupIP func(ctx context.Context, host string) ([]netip.Addr, error)
-	Now      func() time.Time
-	Sleep    func(ctx context.Context, d time.Duration) error
-	Stat     func(path string) error
-	Getenv   func(string) string
+	// Resolve asks the system's DNS servers, bypassing the cache.
+	Resolve func(ctx context.Context, host string) error
+	Now     func() time.Time
+	Sleep   func(ctx context.Context, d time.Duration) error
+	Stat    func(path string) error
+	Getenv  func(string) string
 	// Terminal reports whether live redraw (ANSI) is possible on c.UI.Out.
 	Terminal func(c *cli.Ctx) bool
 }
@@ -111,16 +115,19 @@ var sys = defaultEnv()
 
 func defaultEnv() sysEnv {
 	return sysEnv{
-		ICMP:  newWinPinger(),
-		Route: winRoute{},
-		WLAN:  winWLAN{},
-		HTTP:  &http.Client{Timeout: 60 * time.Second},
-		DNS:   udpDNS{},
+		ICMP:     newWinPinger(),
+		Route:    winRoute{},
+		WLAN:     winWLAN{},
+		HTTP:     &http.Client{Timeout: 60 * time.Second},
+		DNS:      udpDNS{},
+		Counters: winCounters{},
+		Procs:    core.ListProcesses,
 		LookupIP: func(ctx context.Context, host string) ([]netip.Addr, error) {
 			return net.DefaultResolver.LookupNetIP(ctx, "ip4", host)
 		},
-		Now:   time.Now,
-		Sleep: sleepCtx,
+		Resolve: resolveFresh,
+		Now:     time.Now,
+		Sleep:   sleepCtx,
 		Stat: func(p string) error {
 			_, err := os.Stat(p)
 			return err

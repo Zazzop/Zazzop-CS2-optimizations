@@ -255,8 +255,44 @@ func nicScript(s NICState, noRestart bool) (string, error) {
 	if noRestart {
 		nr = " -NoRestart"
 	}
-	return "$a = @(Get-NetAdapter | Where-Object { $_.InterfaceGuid -eq " + psQuote(s.GUID) + " }); if ($a.Count -ne 1) { throw 'adapter " + s.GUID + " not found' }; " +
-		"Set-NetAdapterAdvancedProperty -Name $a[0].Name -RegistryKeyword " + psQuote(s.Keyword) + " -RegistryValue " + psQuote(s.Value) + nr, nil
+	// -AllProperties also finds keywords the driver hides from the adapter's
+	// property page; the report lists those too.
+	return psAdapterByGUID(s.GUID) + "Set-NetAdapterAdvancedProperty -Name $a[0].Name -AllProperties -RegistryKeyword " + psQuote(s.Keyword) + " -RegistryValue " + psQuote(s.Value) + nr, nil
+}
+
+// psAdapterByGUID puts the adapter with that GUID into $a[0] or throws.
+func psAdapterByGUID(guid string) string {
+	return "$a = @(Get-NetAdapter | Where-Object { $_.InterfaceGuid -eq " + psQuote(guid) + " }); if ($a.Count -ne 1) { throw 'adapter " + guid + " not found' }; "
+}
+
+// nicCurrentScript reads one managed value. The keyword is compared
+// literally: the Get cmdlet treats "*EEE" as a wildcard.
+func nicCurrentScript(s NICState) (string, error) {
+	if err := s.validate(); err != nil {
+		return "", err
+	}
+	if s.Keyword == powerKeyword {
+		return "& { " + pnpFilter(s.PnP) + " | Select-Object -First 1 @{n='Value';e={([string]$_.Enable).ToLowerInvariant()}} }", nil
+	}
+	return "& { " + psAdapterByGUID(s.GUID) + "Get-NetAdapterAdvancedProperty -Name $a[0].Name -AllProperties | Where-Object { $_.RegistryKeyword -eq " +
+		psQuote(s.Keyword) + " } | Select-Object -First 1 @{n='Value';e={@($_.RegistryValue) -join ','}} }", nil
+}
+
+func readNICValue(ctx context.Context, run core.Runner, s NICState) (string, error) {
+	script, err := nicCurrentScript(s)
+	if err != nil {
+		return "", err
+	}
+	var out []struct {
+		Value string `json:"Value"`
+	}
+	if err := core.PowerShellJSON(ctx, run, script, &out); err != nil {
+		return "", err
+	}
+	if len(out) == 0 {
+		return "", fmt.Errorf("%s no longer exists on this adapter", s.Keyword)
+	}
+	return out[0].Value, nil
 }
 
 func applyNIC(ctx context.Context, run core.Runner, s NICState, noRestart bool) error {
@@ -285,6 +321,20 @@ func (nicHandler) Validate(e *journal.Entry) error {
 		return err
 	}
 	return a.validate()
+}
+
+// Current implements journal.Inspector.
+func (nicHandler) Current(ctx context.Context, env journal.Env, e *journal.Entry) (any, error) {
+	var a NICState
+	if err := json.Unmarshal(e.After, &a); err != nil {
+		return nil, err
+	}
+	v, err := readNICValue(ctx, env.Run, a)
+	if err != nil {
+		return nil, err
+	}
+	a.Value = v
+	return a, nil
 }
 
 func (nicHandler) Revert(ctx context.Context, env journal.Env, e *journal.Entry) error {
@@ -402,6 +452,7 @@ func runNICTune(c *cli.Ctx, args []string) error {
 	profile := fs.String("profile", "latency", "only 'latency' is available")
 	adapter := fs.Int("adapter", 0, "ifIndex (default: adapter carrying the default route)")
 	withIM := fs.Bool("experimental-interrupt-moderation", false, "also disable *InterruptModeration (class E: µs gain, more CPU)")
+	noVerify := fs.Bool("no-verify", false, noVerifyHelp)
 	if err := cli.Parse(fs, args, false); err != nil {
 		return err
 	}
@@ -440,21 +491,44 @@ func runNICTune(c *cli.Ctx, args []string) error {
 	}
 	restart := false
 	for _, p := range pairs {
-		after := p[1]
-		if after.Keyword != powerKeyword {
-			restart = true
+		restart = restart || p[1].Keyword != powerKeyword
+	}
+	rep, err := applyChange(c, ss, changeSpec{
+		Name: "NIC latency profile of " + a.Name, Count: len(pairs), Restarts: restart,
+		Apply: func() error {
+			for _, p := range pairs {
+				before, after := p[0], p[1]
+				target := fmt.Sprintf("%s %s", a.Description, after.Keyword)
+				if err := ss.Do(c, kindNIC, target, before, after, func() error { return applyNIC(c, c.Run, after, true) }); err != nil {
+					return err
+				}
+			}
+			if !restart {
+				return nil
+			}
+			c.UI.Info("restarting adapter %s to apply", a.Name)
+			if _, err := core.PowerShell(c, c.Run, psAdapterByGUID(a.GUID)+"Restart-NetAdapter -Name $a[0].Name -Confirm:$false"); err != nil {
+				c.UI.Warn("adapter restart failed (%v): changes apply after the next reboot or manual disable/enable", err)
+			}
+			return nil
+		},
+		Values: func(ctx context.Context) ([]string, error) { return nicDifferences(ctx, c.Run, pairs) },
+		Manual: "open Device Manager (devmgmt.msc), Network adapters, \"" + a.Description + "\", Advanced: set the changed values back, or uninstall the device (keep the driver) and scan for hardware changes",
+	}, !*noVerify)
+	return emitChange(c, rep, "measure with 'cs2opt network ping' before and after; keep the change only if you see a difference", err)
+}
+
+// nicDifferences reads every changed value back.
+func nicDifferences(ctx context.Context, run core.Runner, pairs [][2]NICState) ([]string, error) {
+	var bad []string
+	for _, p := range pairs {
+		got, err := readNICValue(ctx, run, p[1])
+		if err != nil {
+			return bad, err
 		}
-		target := fmt.Sprintf("%s %s", a.Description, after.Keyword)
-		if err := ss.Do(c, kindNIC, target, p[0], after, func() error { return applyNIC(c, c.Run, after, true) }); err != nil {
-			return err
+		if !strings.EqualFold(got, p[1].Value) {
+			bad = append(bad, fmt.Sprintf("%s is %q, expected %q", p[1].Keyword, got, p[1].Value))
 		}
 	}
-	if restart {
-		c.UI.Info("restarting adapter %s to apply…", a.Name)
-		if _, err := core.PowerShell(c, c.Run, "$a = @(Get-NetAdapter | Where-Object { $_.InterfaceGuid -eq "+psQuote(a.GUID)+" }); if ($a.Count -eq 1) { Restart-NetAdapter -Name $a[0].Name -Confirm:$false }"); err != nil {
-			c.UI.Warn("adapter restart failed (%v): changes apply after the next reboot or manual disable/enable", err)
-		}
-	}
-	c.UI.OK("applied %d change(s) — measure with 'cs2opt network ping' before/after; keep them only if you see a difference", len(pairs))
-	return nil
+	return bad, nil
 }

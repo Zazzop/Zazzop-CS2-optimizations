@@ -85,11 +85,13 @@ func dnsTestCtx(t *testing.T, apply bool, static string) *cli.TestCtx {
 	if static != "" {
 		_ = tc.FReg.Set("HKLM", dnsRegPath("ipv4", testGUID), "NameServer", core.String(static))
 	}
+	simulate(tc)
 	return tc
 }
 
 func TestDNSSetPreviewApplyRollback(t *testing.T) {
 	withSys(t, nil)
+	newClock().install(&sys)
 	tc := dnsTestCtx(t, false, "")
 	if err := runDNSSet(tc.Ctx, []string{"--provider", "cloudflare"}); err != nil {
 		t.Fatal(err)
@@ -255,11 +257,13 @@ func nicTestCtx(t *testing.T, apply bool) *cli.TestCtx {
 	tc.Runner.Responses["ps:MSPower_DeviceEnable"] = core.FakeResponse{Out: `[{"InstanceName":"PCI\\VEN_10EC&DEV_8168&SUBSYS_00000000&REV_15\\4&1234&0&00E4_0","Enable":true}]`}
 	tc.Runner.Responses["ps:Set-NetAdapterAdvancedProperty"] = core.FakeResponse{}
 	tc.Runner.Responses["ps:Restart-NetAdapter"] = core.FakeResponse{}
+	simulate(tc)
 	return tc
 }
 
 func TestNICTunePreviewApplyRollback(t *testing.T) {
 	withSys(t, nil)
+	newClock().install(&sys)
 	tc := nicTestCtx(t, false)
 	if err := runNICTune(tc.Ctx, nil); err != nil {
 		t.Fatal(err)
@@ -272,7 +276,7 @@ func TestNICTunePreviewApplyRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	set := callsContaining(tc, "Set-NetAdapterAdvancedProperty")
-	if len(set) != 1 || !strings.Contains(set[0], "-RegistryKeyword '*EEE' -RegistryValue '0' -NoRestart") {
+	if len(set) != 1 || !strings.Contains(set[0], "-AllProperties -RegistryKeyword '*EEE' -RegistryValue '0' -NoRestart") {
 		t.Fatalf("apply: %v", set)
 	}
 	if len(callsContaining(tc, "Set-CimInstance -Property @{Enable=$false}")) != 1 {

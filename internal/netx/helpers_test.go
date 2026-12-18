@@ -79,6 +79,52 @@ func (f fakeDNS) Query(_ context.Context, s netip.Addr, n string, _ time.Duratio
 	return f.fn(s, n)
 }
 
+// fakeCounters returns the same healthy 1 Gbps interface unless overridden.
+type fakeCounters struct {
+	ifn func(idx uint32) (IfStat, error)
+	udp func() (UDPStat, error)
+	eps []UDPEndpoint
+}
+
+func (f fakeCounters) Interface(i uint32) (IfStat, error) {
+	if f.ifn != nil {
+		return f.ifn(i)
+	}
+	return IfStat{IfIndex: i, Oper: 1, Media: 1, RxBps: 1e9, TxBps: 1e9}, nil
+}
+
+func (f fakeCounters) UDP() (UDPStat, error) {
+	if f.udp != nil {
+		return f.udp()
+	}
+	return UDPStat{}, nil
+}
+
+func (f fakeCounters) Endpoints() ([]UDPEndpoint, error) { return f.eps, nil }
+
+// fakeClock makes Sleep advance Now, so timed loops finish instantly.
+type fakeClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func newClock() *fakeClock { return &fakeClock{t: time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)} }
+
+func (f *fakeClock) now() time.Time {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.t
+}
+
+func (f *fakeClock) sleep(ctx context.Context, d time.Duration) error {
+	f.mu.Lock()
+	f.t = f.t.Add(max(d, 0))
+	f.mu.Unlock()
+	return ctx.Err()
+}
+
+func (f *fakeClock) install(e *sysEnv) { e.Now, e.Sleep = f.now, f.sleep }
+
 // withSys installs a fully fake environment for the duration of a test.
 func withSys(t *testing.T, mod func(e *sysEnv)) *sysEnv {
 	t.Helper()
@@ -91,9 +137,12 @@ func withSys(t *testing.T, mod func(e *sysEnv)) *sysEnv {
 		DNS: fakeDNS{fn: func(netip.Addr, string) (DNSAnswer, error) {
 			return DNSAnswer{RTT: 5 * time.Millisecond}, nil
 		}},
+		Counters: fakeCounters{},
+		Procs:    func() ([]core.Proc, error) { return nil, nil },
 		LookupIP: func(context.Context, string) ([]netip.Addr, error) {
 			return []netip.Addr{netip.MustParseAddr("192.0.2.10")}, nil
 		},
+		Resolve:  func(ctx context.Context, _ string) error { return ctx.Err() },
 		Now:      time.Now,
 		Sleep:    func(ctx context.Context, d time.Duration) error { return ctx.Err() },
 		Stat:     func(string) error { return os.ErrNotExist },

@@ -116,6 +116,29 @@ func (fwHandler) Validate(e *journal.Entry) error {
 	return a.validate()
 }
 
+// Current implements journal.Inspector. Remote addresses are sorted and the
+// SDR revision is copied from the entry, because Windows does not store it.
+func (fwHandler) Current(ctx context.Context, env journal.Env, e *journal.Entry) (any, error) {
+	var a FWRule
+	if err := json.Unmarshal(e.After, &a); err != nil {
+		return nil, err
+	}
+	if err := a.validate(); err != nil {
+		return nil, err
+	}
+	rules, err := readRules(ctx, env.Run)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rules {
+		if strings.EqualFold(r.Name, a.Name) {
+			sort.Strings(r.Remote)
+			return FWRule{Name: a.Name, Exists: true, Remote: r.Remote, Revision: a.Revision}, nil
+		}
+	}
+	return FWRule{Name: a.Name}, nil
+}
+
 func (fwHandler) Revert(ctx context.Context, env journal.Env, e *journal.Entry) error {
 	var b FWRule
 	if err := json.Unmarshal(e.Before, &b); err != nil {
@@ -138,14 +161,20 @@ func (e existingRule) POP() string { return strings.TrimPrefix(e.Name, fwRulePre
 const psListRules = `Get-NetFirewallRule -Name 'CS2OPT-Block-*' -ErrorAction SilentlyContinue | ForEach-Object { ` +
 	`$a = $_ | Get-NetFirewallAddressFilter; [pscustomobject]@{Name=$_.Name; Enabled=[string]$_.Enabled; Action=[string]$_.Action; Remote=(@($a.RemoteAddress) -join ',')} }`
 
-func listRules(c *cli.Ctx) ([]existingRule, error) {
+func listRules(c *cli.Ctx) ([]existingRule, error) { return readRules(c, c.Run) }
+
+func readRules(ctx context.Context, run core.Runner) ([]existingRule, error) {
 	var out []existingRule
-	if err := core.PowerShellJSON(c, c.Run, psListRules, &out); err != nil {
+	if err := core.PowerShellJSON(ctx, run, psListRules, &out); err != nil {
 		return nil, fmt.Errorf("enumerate firewall rules: %w", err)
 	}
 	var valid []existingRule
 	for _, r := range out {
 		r.Remote = splitList(r.Joined)
+		for i, a := range r.Remote {
+			// One host may be reported with its mask.
+			r.Remote[i] = strings.TrimSuffix(strings.TrimSuffix(a, "/32"), "/255.255.255.255")
+		}
 		if strings.HasPrefix(r.Name, fwRulePrefix) {
 			valid = append(valid, r)
 		}
@@ -330,6 +359,7 @@ func runBlockerBlock(c *cli.Ctx, args []string) error {
 		"Matchmaking then avoids those regions; it does not guarantee a server and can produce worse routes or longer queues.\n"+
 		"Steam login servers are never blocked; at least 2 worldwide POPs always stay reachable.")
 	pops := fs.String("pop", "", "comma list of POP codes to block, e.g. dxb,jnb")
+	noVerify := fs.Bool("no-verify", false, noVerifyHelp)
 	if err := cli.Parse(fs, args, false); err != nil {
 		return err
 	}
@@ -380,20 +410,67 @@ func runBlockerBlock(c *cli.Ctx, args []string) error {
 	if err != nil || ss == nil {
 		return err
 	}
-	for i, r := range bp.Rules {
-		if err := ss.Do(c, kindFirewall, r.Name, bp.Befores[i], r, func() error { return applyFW(c, c.Run, r) }); err != nil {
-			return err
+	rep, err := applyFWRules(c, ss, "server blocker rules", bp.Befores, bp.Rules, !*noVerify)
+	return emitChange(c, rep, fmt.Sprintf("%d POP(s) blocked on purpose: their relays stop answering CS2 (a ping from this tool may still work, the rules are UDP only). "+
+		"%d worldwide POPs stay reachable. Restart the matchmaking search, then check with `net_print_sdr_ping_times` in the CS2 console.", len(bp.Rules), len(bp.Remain)), err)
+}
+
+// applyFWRules moves every rule from befores[i] to afters[i] and checks the
+// result against the firewall.
+func applyFWRules(c *cli.Ctx, ss *journal.Session, name string, befores, afters []FWRule, verify bool) (ChangeReport, error) {
+	return applyChange(c, ss, changeSpec{
+		Name: name, Count: len(afters),
+		Apply: func() error {
+			for i, r := range afters {
+				if err := ss.Do(c, kindFirewall, r.Name, befores[i], r, func() error { return applyFW(c, c.Run, r) }); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+		Values: func(ctx context.Context) ([]string, error) {
+			got, err := readRules(ctx, c.Run)
+			if err != nil {
+				return nil, err
+			}
+			return fwDifferences(got, afters), nil
+		},
+		Manual: "open wf.msc, Outbound Rules, and delete the rules of the group \"" + fwGroup + "\"",
+	}, verify)
+}
+
+// fwDifferences compares the installed rules with the wanted ones.
+func fwDifferences(got []existingRule, want []FWRule) []string {
+	have := map[string]existingRule{}
+	for _, r := range got {
+		have[strings.ToLower(r.Name)] = r
+	}
+	var bad []string
+	for _, w := range want {
+		g, ok := have[strings.ToLower(w.Name)]
+		switch {
+		case !w.Exists && ok:
+			bad = append(bad, w.Name+" is still installed")
+		case !w.Exists:
+		case !ok:
+			bad = append(bad, w.Name+" is missing")
+		default:
+			a, b := append([]string(nil), g.Remote...), append([]string(nil), w.Remote...)
+			sort.Strings(a)
+			sort.Strings(b)
+			if !equalStrings(a, b) {
+				bad = append(bad, fmt.Sprintf("%s has %d addresses, expected %d", w.Name, len(a), len(b)))
+			}
 		}
 	}
-	c.UI.OK("blocked %d POP(s); %d worldwide POPs remain reachable. Restart CS2 matchmaking search to apply.", len(bp.Rules), len(bp.Remain))
-	c.UI.Info("Verify in CS2 with `net_print_sdr_ping_times`: blocked POPs should show no ping.")
-	return nil
+	return bad
 }
 
 func runBlockerUnblock(c *cli.Ctx, args []string) error {
 	fs := c.Flags("network blocker unblock", "Removes CS2OPT-Block rules (only rules created by this tool).")
 	pops := fs.String("pop", "", "comma list of POP codes to unblock")
 	all := fs.Bool("all", false, "remove every CS2OPT-Block rule")
+	noVerify := fs.Bool("no-verify", false, noVerifyHelp)
 	if err := cli.Parse(fs, args, false); err != nil {
 		return err
 	}
@@ -417,14 +494,12 @@ func runBlockerUnblock(c *cli.Ctx, args []string) error {
 	if err != nil || ss == nil {
 		return err
 	}
-	for _, b := range befores {
-		after := FWRule{Name: b.Name}
-		if err := ss.Do(c, kindFirewall, b.Name, b, after, func() error { return applyFW(c, c.Run, after) }); err != nil {
-			return err
-		}
+	afters := make([]FWRule, len(befores))
+	for i, b := range befores {
+		afters[i] = FWRule{Name: b.Name}
 	}
-	c.UI.OK("removed %d rule(s)", len(befores))
-	return nil
+	rep, err := applyFWRules(c, ss, "removal of server blocker rules", befores, afters, !*noVerify)
+	return emitChange(c, rep, "", err)
 }
 
 func planUnblock(existing []existingRule, want map[string]bool, all bool) (cli.Plan, []FWRule) {

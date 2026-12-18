@@ -91,6 +91,7 @@ func runReset(c *cli.Ctx, args []string) error {
 	restart := fs.Bool("adapter", false, "restart the adapter")
 	winsock := fs.Bool("winsock", false, "Winsock catalog reset (reboot required)")
 	ip := fs.Bool("ip", false, "TCP/IP stack reset (reboot required, wipes static settings)")
+	noVerify := fs.Bool("no-verify", false, noVerifyHelp)
 	ifIndex := fs.Int("if", 0, "ifIndex for --dhcp/--adapter (default: default-route adapter)")
 	if err := cli.Parse(fs, args, false); err != nil {
 		return err
@@ -166,40 +167,56 @@ func runReset(c *cli.Ctx, args []string) error {
 	if err != nil || ss == nil {
 		return err
 	}
-	reboot := false
+	spec := changeSpec{Name: "network repair", Count: len(steps), Irreversible: true,
+		Manual: "Restart the PC first. If the connection stays broken: disable and enable the adapter in ncpa.cpl, " +
+			"check that IPv4 and DNS are on automatic, and reboot the router"}
 	for _, s := range steps {
-		s := s
-		if s.Action == "ip" {
-			dir, err := ss.BlobDir()
-			if err != nil {
-				return err
-			}
-			backup := filepath.Join(dir, "ip-config-before-reset.json")
-			out, err := core.PowerShell(c, c.Run, psIPBackup+" | ConvertTo-Json -Depth 5")
-			if err != nil {
-				return fmt.Errorf("refusing TCP/IP reset: could not back up the current IP configuration: %w", err)
-			}
-			if err := os.WriteFile(backup, out, 0o600); err != nil {
-				return fmt.Errorf("refusing TCP/IP reset: backup not written: %w", err)
-			}
-			c.UI.Info("IP configuration backed up to %s", backup)
-			s.Backup = backup
-			s.Run = func() error {
-				if _, err := c.Run.Run(c, "netsh.exe", "int", "ip", "reset"); err != nil {
-					return err
-				}
-				_, err := c.Run.Run(c, "netsh.exe", "int", "ipv6", "reset")
+		spec.Reboot = spec.Reboot || s.Reboot
+		spec.Restarts = spec.Restarts || s.Drops
+	}
+	if *ip {
+		spec.Manual += ". Static addresses from before the TCP/IP reset are in the backup file printed above"
+	}
+	spec.Apply = func() error {
+		for _, s := range steps {
+			if err := runResetStep(c, ss, s); err != nil {
 				return err
 			}
 		}
-		if err := ss.Do(c, kindReset, s.Title, s.ResetAction, map[string]string{"state": "reset"}, s.Run); err != nil {
-			return fmt.Errorf("%s: %w", s.Title, err)
+		return nil
+	}
+	rep, err := applyChange(c, ss, spec, !*noVerify)
+	return emitChange(c, rep, "", err)
+}
+
+// runResetStep journals and runs one repair action.
+func runResetStep(c *cli.Ctx, ss *journal.Session, s resetStep) error {
+	if s.Action == "ip" {
+		dir, err := ss.BlobDir()
+		if err != nil {
+			return err
 		}
-		reboot = reboot || s.Reboot
-		c.UI.OK("%s reset", s.Title)
+		backup := filepath.Join(dir, "ip-config-before-reset.json")
+		out, err := core.PowerShell(c, c.Run, psIPBackup+" | ConvertTo-Json -Depth 5")
+		if err != nil {
+			return fmt.Errorf("refusing TCP/IP reset: could not back up the current IP configuration: %w", err)
+		}
+		if err := os.WriteFile(backup, out, 0o600); err != nil {
+			return fmt.Errorf("refusing TCP/IP reset: backup not written: %w", err)
+		}
+		c.UI.Info("IP configuration backed up to %s", backup)
+		s.Backup = backup
+		s.Run = func() error {
+			if _, err := c.Run.Run(c, "netsh.exe", "int", "ip", "reset"); err != nil {
+				return err
+			}
+			_, err := c.Run.Run(c, "netsh.exe", "int", "ipv6", "reset")
+			return err
+		}
 	}
-	if reboot {
-		c.UI.Warn("restart Windows to complete the Winsock/TCP/IP reset")
+	if err := ss.Do(c, kindReset, s.Title, s.ResetAction, map[string]string{"state": "reset"}, s.Run); err != nil {
+		return fmt.Errorf("%s: %w", s.Title, err)
 	}
+	c.UI.OK("%s reset", s.Title)
 	return nil
 }
