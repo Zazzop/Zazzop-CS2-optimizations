@@ -39,7 +39,7 @@ type GhostDevice struct {
 	InstanceID  string    `json:"instanceId"`
 	Class       string    `json:"class"`
 	Name        string    `json:"name"`
-	LastRemoval time.Time `json:"lastRemoval,omitempty"`
+	LastRemoval time.Time `json:"lastRemoval,omitzero"`
 	AgeDays     int       `json:"ageDays"` // -1 = unknown
 	Removable   bool      `json:"removable"`
 	Reason      string    `json:"reason"`

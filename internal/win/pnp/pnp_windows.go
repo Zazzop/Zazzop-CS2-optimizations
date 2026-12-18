@@ -22,6 +22,9 @@ var (
 	devpkeyHardwareIDs          = windows.DEVPROPKEY{FmtID: windows.DEVPROPGUID(guid(devBase)), PID: 3}
 	devpkeyCompatibleIDs        = windows.DEVPROPKEY{FmtID: windows.DEVPROPGUID(guid(devBase)), PID: 4}
 	devpkeyDeviceLastRemoval    = windows.DEVPROPKEY{FmtID: windows.DEVPROPGUID(guid("83da6326-97a6-4088-9453-a1923f573b29")), PID: 103}
+	devpkeyDriverDate           = windows.DEVPROPKEY{FmtID: windows.DEVPROPGUID(guid(drvBase)), PID: 2}
+	devpkeyDriverVersion        = windows.DEVPROPKEY{FmtID: windows.DEVPROPGUID(guid(drvBase)), PID: 3}
+	devpkeyDriverProvider       = windows.DEVPROPKEY{FmtID: windows.DEVPROPGUID(guid(drvBase)), PID: 9}
 	errUnsupportedPropertyValue = errors.New("unsupported property")
 )
 
@@ -35,6 +38,8 @@ func guid(s string) windows.GUID {
 
 const (
 	devBase              = "a45c254e-df1c-4efd-8020-67d146a850e0"
+	drvBase              = "a8b865dd-2e3d-4094-ad97-e593a70c75d6"
+	dnHasProblem         = 0x00000400 // DN_HAS_PROBLEM (cfg.h)
 	devpropTypeFiletime  = 0x00000010
 	devpropTypeString    = 0x00000012
 	devpropTypeStringLst = 0x00002012
@@ -79,6 +84,18 @@ func enumerate(all bool) ([]Device, error) {
 		d.Parent = firstString(prop(set, data, &devpkeyDeviceParent))
 		var st, prob uint32
 		d.Present = windows.CM_Get_DevNode_Status(&st, &prob, data.DevInst, 0) == nil
+		if d.Present && st&dnHasProblem != 0 {
+			d.Problem = int(prob)
+		}
+		// Display adapters: see above; their driver is read by internal/hw.
+		if d.Present && !strings.EqualFold(d.Class, "Display") {
+			d.DriverVersion = firstString(prop(set, data, &devpkeyDriverVersion))
+			d.DriverProvider = firstString(prop(set, data, &devpkeyDriverProvider))
+			if t, err := propFiletime(set, data, &devpkeyDriverDate); err == nil {
+				// INF dates are stored as midnight UTC.
+				d.DriverDate = t.UTC().Format("2006-01-02")
+			}
+		}
 		if !d.Present {
 			if t, err := propFiletime(set, data, &devpkeyDeviceLastRemoval); err == nil {
 				d.LastRemoval = t

@@ -33,6 +33,7 @@ func init() {
 // Commands returns the `system` command group.
 func Commands() []*cli.Command {
 	return []*cli.Command{
+		{Path: "system info", Summary: "Inventory: Windows, CPU, GPU, RAM, board/BIOS, disks, network, drivers; shows what changed since the last run", Run: runInfo},
 		{Path: "system startup", Summary: "Startup apps (Run keys, folders) with Task Manager state and publisher; reversible disable", Mutates: true, Run: runStartup},
 		{Path: "system tasks", Summary: "Scheduled tasks (COM API) with curated safe-to-disable / never-touch lists", Mutates: true, Run: runTasks},
 		{Path: "system services", Summary: "Services: start type (delayed/trigger), dependents, curated changes, protected list", Mutates: true, Run: runServices},

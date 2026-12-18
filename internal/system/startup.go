@@ -54,7 +54,7 @@ type StartupEntry struct {
 	Target     string    `json:"target"`
 	Enabled    bool      `json:"enabled"`
 	ReadOnly   bool      `json:"readOnly"` // RunOnce: managed by installers
-	DisabledAt time.Time `json:"disabledAt,omitempty"`
+	DisabledAt time.Time `json:"disabledAt,omitzero"`
 	Publisher  string    `json:"publisher"`
 	Signature  string    `json:"signature"` // Valid, NotSigned, FileMissing, ...
 	hive       string

@@ -23,5 +23,5 @@ $bios = Get-CimInstance Win32_BIOS -ErrorAction SilentlyContinue
     Threads=[uint32]$_.NumberOfLogicalProcessors; MaxMHz=[uint32]$_.MaxClockSpeed; L2KB=[uint32]$_.L2CacheSize; L3KB=[uint32]$_.L3CacheSize; Socket=$_.SocketDesignation} })
   Memory=$mem
   Board=[pscustomobject]@{Manufacturer=$bb.Manufacturer; Product=$bb.Product}
-  BIOS=[pscustomobject]@{Vendor=$bios.Manufacturer; Version=$bios.SMBIOSBIOSVersion; Date=$(if ($bios.ReleaseDate) { $bios.ReleaseDate.ToString('yyyy-MM-dd') } else { '' })}
+  BIOS=[pscustomobject]@{Vendor=$bios.Manufacturer; Version=$bios.SMBIOSBIOSVersion; Date=$(if ($bios.ReleaseDate) { $bios.ReleaseDate.ToUniversalTime().ToString('yyyy-MM-dd') } else { '' })}
 }
