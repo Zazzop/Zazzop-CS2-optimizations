@@ -19,12 +19,15 @@ cmd/cs2opt/            entry point: console init, global flags, wiring, exit cod
 internal/
   core/                Runner (exec) + Registry abstractions with real & fake impls,
                        console UI (colours, tables, spinner, progress, confirm),
-                       paths, config, structured logging, elevation, process list
+                       paths, config, structured logging, elevation, process list,
+                       VERSION file and build information
   cli/                 command framework: routing, help, Gate (preview/apply/confirm),
                        Emit/Export (JSON/CSV), interactive menu, test context
   journal/             backup & rollback engine (journal-before-change, allowlists)
+  store/               local history: checksummed JSON Lines, schema version, migrations
   advice/              Finding/Check vocabulary; scan/recommend aggregation & ranking
-  app/                 wires modules; scan, recommend, health, report, optimize, rollback
+  app/                 wires modules; scan, recommend, health, report, rollback, doctor, data,
+                       and the measure-apply-verify engine (optimize)
   vdf/                 Valve KeyValues parser/writer (order-preserving)
   steam/               Steam/library/CS2/user discovery
   cs2/                 launch options, video settings, profiles, autoexec, GSI, integrity
@@ -48,11 +51,13 @@ cs2opt <group> [sub] [flags]       one command, scriptable
 cs2opt                             interactive numbered menu (same commands)
 ```
 
-Global flags are accepted anywhere: `--json`, `--out FILE.json|.csv`, `--apply`, `--yes`, `--no-color`, `--verbose`, `--quiet`.
+Global flags are accepted anywhere: `--json`, `--out FILE.json|.csv`, `--apply`, `--yes`, `--preview`, `--no-color`, `--verbose`, `--quiet`, `--log-level`.
 
 Exit codes: 0 ok, 1 error, 2 usage, 3 needs administrator, 4 cancelled.
 
-Human output goes to stdout. Status lines go to stderr. With `--json`, stdout carries only JSON, so the tool composes with `jq` and PowerShell `ConvertFrom-Json`.
+Human output goes to stdout. Status lines go to stderr. With `--json`, stdout carries exactly one JSON document per invocation, also when the command fails (`{"error": {"code", "message", "exitCode", "command"}}`), so the tool composes with `jq` and PowerShell `ConvertFrom-Json`. Commands that run other commands collect their documents (`UI.CollectJSON`) and embed them in their own.
+
+Some commands have a second name (`windows services` is `system services`). Aliases run the same code, are marked in `help` and are left out of the menu.
 
 ## Change pipeline
 
@@ -72,6 +77,24 @@ analyse (read-only) ──► Plan{changes: target, from, to}
 
 Change kinds are pluggable: `journal.Register(kind, Handler{Validate, Revert})`. The built-in kinds are `registry` and `file`. Modules add `service`, `schtask`, `firewall`, `dns`, `nicprop`, `powerplan`, `nvclock`, `appx` and others. See [SAFETY_AND_ROLLBACK.md](SAFETY_AND_ROLLBACK.md).
 
+## Measure, apply, verify
+
+`optimize` ties the modules together. One *cycle* is one set of changes:
+
+```
+benchmark run --label baseline     measure
+recommend                          analyse and rank (evidence, risk, measured bottleneck)
+optimize --profile X [--apply]     or: optimize apply --select ID,ID [--apply]
+benchmark run --label after        measure the same way
+optimize verify --after after      keep | roll back | no measurable effect | measure again
+optimize rollback [--apply]        undo exactly this cycle's journal entries
+```
+
+- A cycle is stored as append-only records with the same id; the newest record is its state.
+- `verify` only accepts live cs2.exe captures, the baseline from before and the other from after the change. If CS2 was updated in between, the result is "measure again".
+- Profiles adapt to the PC: no Reflex Boost on laptops, a frame cap only from your own measured P1.
+- `verify` advises. It never rolls anything back by itself.
+
 ## Analysis pipeline
 
 Each module registers read-only `advice.Check`s. A check returns `Finding`s with a severity (ok/info/suggest/warning/critical), an evidence class (A–E) and the `Fix` command. `scan`, `recommend`, `health` and `report` run the checks. A failing or panicking check is recorded, never fatal. Slow checks (network probes, update search) are skipped with `--quick`.
@@ -90,11 +113,19 @@ Each module registers read-only `advice.Check`s. A check returns `Finding`s with
 | `%LOCALAPPDATA%\CS2Optimizer\config.json` | User configuration | user |
 | `%LOCALAPPDATA%\CS2Optimizer\logs\` | JSON logs per day | user |
 | `%LOCALAPPDATA%\CS2Optimizer\benchmarks\` | PresentMon CSV, summary, telemetry per session | user |
+| `%LOCALAPPDATA%\CS2Optimizer\history\` | Network tests, hardware snapshots, optimisation cycles, versions used | user |
+| `%LOCALAPPDATA%\CS2Optimizer\profiles\` | Custom video and optimisation profiles | user |
 | `%LOCALAPPDATA%\CS2Optimizer\reports\` | `report` output (JSON + Markdown) | user |
 | `%LOCALAPPDATA%\CS2Optimizer\tools\` | PresentMon (downloaded explicitly, hash-pinned) | user |
 | `%ProgramData%\CS2Optimizer\journal\` | Rollback journal and file backups | Administrators + SYSTEM only |
 
 `CS2OPT_HOME` overrides both roots (portable mode, tests).
+
+## History store
+
+`history\<kind>.jsonl` holds one record per line with its own SHA-256, so a crash can damage at most the last line and any later edit is detected. Damaged lines are reported and ignored, never used. `meta.json` holds the schema version (2; v1.0.x had no history and counts as 1). Migrations run in order, copy the old files first and commit the version after each step. A folder written by a newer version is refused, not changed. A lock file serialises writers; Windows releases it when a process dies.
+
+A database engine was considered and rejected: the data is small, append-only and worth being readable in a text editor, and SQLite would add a large dependency.
 
 ## Testing strategy
 
@@ -108,5 +139,7 @@ Each module registers read-only `advice.Check`s. A check returns `Finding`s with
   - allowlist enforcement
   - tampered journal
   - interrupted operation
+  - exactly one JSON document per mutating command
+  - v1.0.0 journals still load and roll back
   - byte-exact file restore
   - backup integrity check

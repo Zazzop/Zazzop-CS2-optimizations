@@ -22,7 +22,10 @@ pending  →  (change applied)  →  applied
 
 - **Interrupted operations.** If the process is killed between "pending" and "applied", the entry stays pending. `rollback` also reverts pending entries, and restoring a "before" state is idempotent, so no partial change is ever left unrecorded.
 - **Absent values.** A registry value that did not exist before is recorded as *absent*, and rollback deletes it rather than writing a default.
-- **Files.** A byte-exact copy goes into `<session>.files\` together with its SHA-256. Restore verifies the hash before writing, so a corrupted or tampered backup is never written back.
+- **Files.** A byte-exact copy goes into `<session>.files\` together with its SHA-256. The copy is read back and checked *before* the original is changed. Restore verifies the hash again before writing, so a corrupted or tampered backup is never written back.
+- **Newer content is kept.** CS2 rewrites its config files when it closes. If a file differs from what cs2opt wrote, rollback first saves the current version as `before-rollback-<time>-<name>` in `<session>.files\`, then restores the original.
+- **Drift.** Where the live state can be read, the rollback preview says when something else changed a target after cs2opt did, and when a newer cs2opt session changed the same target and should be rolled back first.
+- **Damaged sessions are reported.** A session file that cannot be read is listed with its path. A journal that this process may not read (not elevated) is reported as such, never as "no changes".
 - **Allowlist on restore.** Each change kind has a validator. Registry entries must sit under a key prefix a module has registered. File entries must be CS2/Steam config files (`localconfig.vdf`, `cs2_*.txt/.vcfg`, `autoexec.cfg`, `gamestate_integration_*.cfg`). Firewall rules must carry the `CS2OPT-Block-` prefix, and so on. A tampered journal therefore cannot be used to write arbitrary keys or files.
 
 ## Commands
@@ -32,10 +35,26 @@ cs2opt rollback                    list sessions and how many changes each can s
 cs2opt rollback list --detail      every entry with its state
 cs2opt rollback --last --apply     undo the most recent session
 cs2opt rollback <id> --apply       undo one session
+cs2opt rollback <id> --entry 2,5 --apply   undo only these entries
+cs2opt optimize rollback --apply   undo the latest optimisation cycle as one unit
+cs2opt rollback verify             check every backup and compare the live state
+cs2opt rollback export --to F.json export sessions, entries, old and new values
 cs2opt rollback --all --apply      undo everything, newest first
 ```
 
 Some settings take effect, or are undone, only after a reboot or a CS2 restart, for example HAGS or a Winsock reset. The plan says so.
+
+### If cs2opt itself cannot run
+
+The journal is plain JSON in `%ProgramData%\CS2Optimizer\journal\` (administrators only). Each entry names its target and holds the old value under `before`, so every change can be undone by hand. File backups are ordinary copies in `<session>.files\`.
+
+## Other safeguards
+
+- **Windows tools come from System32.** `powershell.exe`, `icacls.exe`, `sfc.exe` and the others are looked up in System32 before `PATH`. A program with the same name in a user-writable `PATH` folder is therefore never started by an elevated cs2opt.
+- **Temporary files** have random names and are created exclusively, then renamed over the target.
+- **Selected recommendations** (`optimize apply --select`) never include class D or E items unless you name them *and* pass `--allow-experimental`. Commands that cannot be undone (app removal, cleanup, device removal, SFC/DISM, network reset) are refused there and must be run directly.
+- **Custom profiles** may only contain commands from a fixed list of reversible ones. `--apply` and `--yes` inside a profile are rejected.
+- **cs2opt's own data** (`data restore`, `data repair`) also needs `--apply` and a confirmation. Replaced files are kept.
 
 ## Restore points
 
