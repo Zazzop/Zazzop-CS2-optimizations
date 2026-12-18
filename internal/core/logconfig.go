@@ -3,23 +3,33 @@ package core
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
-// Version is stamped at build time with -ldflags "-X .../core.Version=x".
-var Version = "1.0.0"
+// ParseLogLevel maps debug|info|warn|error to a slog level.
+func ParseLogLevel(s string) (slog.Level, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "debug":
+		return slog.LevelDebug, nil
+	case "", "info":
+		return slog.LevelInfo, nil
+	case "warn", "warning":
+		return slog.LevelWarn, nil
+	case "error":
+		return slog.LevelError, nil
+	}
+	return slog.LevelInfo, fmt.Errorf("unknown log level %q (debug, info, warn, error)", s)
+}
 
 // OpenLog creates a structured JSON logger writing to Data\logs\cs2opt-DATE.log.
 // If the log cannot be opened, logging is discarded (never fatal).
-func OpenLog(p Paths, verbose bool) (*slog.Logger, func()) {
-	level := slog.LevelInfo
-	if verbose {
-		level = slog.LevelDebug
-	}
+func OpenLog(p Paths, level slog.Level) (*slog.Logger, func()) {
 	dir := filepath.Join(p.Data, "logs")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return slog.New(slog.NewTextHandler(io.Discard, nil)), func() {}

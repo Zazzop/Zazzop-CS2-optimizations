@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"strings"
 	"syscall"
@@ -55,6 +56,32 @@ type ExecRunner struct {
 const createNoWindow = 0x08000000
 
 func (r ExecRunner) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	return r.RunStream(ctx, nil, name, args...)
+}
+
+// Streamer is implemented by runners that can forward output while the
+// program is still running.
+type Streamer interface {
+	RunStream(ctx context.Context, w io.Writer, name string, args ...string) ([]byte, error)
+}
+
+// RunStreaming runs a program and forwards its raw stdout to w as it arrives
+// (progress parsing, log files). The complete, decoded output is returned as
+// with Run. Runners without streaming support deliver the output once, at the
+// end. w receives undecoded bytes: sfc.exe writes UTF-16LE.
+func RunStreaming(ctx context.Context, r Runner, w io.Writer, name string, args ...string) ([]byte, error) {
+	if s, ok := r.(Streamer); ok {
+		return s.RunStream(ctx, w, name, args...)
+	}
+	out, err := r.Run(ctx, name, args...)
+	if w != nil && len(out) > 0 {
+		_, _ = w.Write(out)
+	}
+	return out, err
+}
+
+// RunStream implements Streamer.
+func (r ExecRunner) RunStream(ctx context.Context, w io.Writer, name string, args ...string) ([]byte, error) {
 	if _, err := exec.LookPath(name); err != nil {
 		return nil, fmt.Errorf("%s: %w", name, ErrNotFound)
 	}
@@ -67,6 +94,9 @@ func (r ExecRunner) Run(ctx context.Context, name string, args ...string) ([]byt
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
+	if w != nil {
+		cmd.Stdout = io.MultiWriter(&stdout, w)
+	}
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	out := DecodeConsole(stdout.Bytes())

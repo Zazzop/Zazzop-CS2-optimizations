@@ -42,6 +42,17 @@ type Finding struct {
 	Current  string   `json:"current,omitempty"`
 	Expected string   `json:"expected,omitempty"`
 	Detail   string   `json:"detail,omitempty"`
+	// Effect is the expected effect in words. Percentages only when measured
+	// on this PC.
+	Effect string `json:"effect,omitempty"`
+	// Risk is low, medium or high; RiskNote says what can go wrong.
+	Risk     string `json:"risk,omitempty"`
+	RiskNote string `json:"riskNote,omitempty"`
+	// Confidence is low, medium or high: how well the data supports the
+	// finding itself (not the remedy, which Class grades).
+	Confidence string `json:"confidence,omitempty"`
+	// Reversal names how the remedy is undone.
+	Reversal string `json:"reversal,omitempty"`
 	// Fix is the cs2opt command that previews/applies the remedy, if any.
 	Fix     string   `json:"fix,omitempty"`
 	Sources []string `json:"sources,omitempty"`

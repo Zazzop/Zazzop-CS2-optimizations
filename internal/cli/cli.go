@@ -16,17 +16,20 @@ import (
 
 	"github.com/Zazzop/cs2opt/internal/core"
 	"github.com/Zazzop/cs2opt/internal/journal"
+	"github.com/Zazzop/cs2opt/internal/store"
 )
 
 // Options are the global flags accepted by every command.
 type Options struct {
-	JSON    bool   // machine-readable output on stdout
-	Yes     bool   // answer "yes" to confirmations
-	Apply   bool   // actually perform changes (default: preview only)
-	NoColor bool   // disable ANSI colours
-	Verbose bool   // debug logging
-	Quiet   bool   // suppress human output
-	Out     string // export result to this file (.json or .csv)
+	JSON     bool   // machine-readable output on stdout
+	Yes      bool   // answer "yes" to confirmations
+	Apply    bool   // actually perform changes (default: preview only)
+	Preview  bool   // explicit preview; refuses to be combined with Apply
+	NoColor  bool   // disable ANSI colours
+	Verbose  bool   // debug logging (same as --log-level debug)
+	LogLevel string // debug | info | warn | error
+	Quiet    bool   // suppress human output
+	Out      string // export result to this file (.json or .csv)
 }
 
 // Ctx is passed to every command.
@@ -49,6 +52,7 @@ type Ctx struct {
 
 	store   *journal.Store
 	session *journal.Session
+	history *store.Store
 }
 
 // Command is one CLI leaf command.
@@ -61,6 +65,8 @@ type Command struct {
 	Mutates bool
 	Run     func(c *Ctx, args []string) error
 	Hidden  bool
+	// AliasOf names the canonical command when this is another name for it.
+	AliasOf string
 }
 
 // Errors with well-defined exit codes.
@@ -137,6 +143,8 @@ func ParseGlobal(argv []string) (Options, []string, error) {
 			o.Yes = true
 		case a == "--apply":
 			o.Apply = true
+		case a == "--preview" || a == "--dry-run":
+			o.Preview = true
 		case a == "--no-color":
 			o.NoColor = true
 		case a == "--verbose" || a == "-v":
@@ -151,12 +159,29 @@ func ParseGlobal(argv []string) (Options, []string, error) {
 			o.Out = argv[i]
 		case strings.HasPrefix(a, "--out="):
 			o.Out = strings.TrimPrefix(a, "--out=")
+		case a == "--log-level":
+			if i+1 >= len(argv) {
+				return o, nil, fmt.Errorf("%w: --log-level needs debug, info, warn or error", ErrUsage)
+			}
+			i++
+			o.LogLevel = argv[i]
+		case strings.HasPrefix(a, "--log-level="):
+			o.LogLevel = strings.TrimPrefix(a, "--log-level=")
 		case a == "--":
 			rest = append(rest, argv[i+1:]...)
 			i = len(argv)
 		default:
 			rest = append(rest, a)
 		}
+	}
+	if o.Apply && o.Preview {
+		return o, nil, fmt.Errorf("%w: --preview and --apply contradict each other", ErrUsage)
+	}
+	if _, err := core.ParseLogLevel(o.LogLevel); err != nil {
+		return o, nil, fmt.Errorf("%w: %v", ErrUsage, err)
+	}
+	if o.Verbose && o.LogLevel == "" {
+		o.LogLevel = "debug"
 	}
 	if o.Out != "" {
 		ext := strings.ToLower(filepath.Ext(o.Out))
@@ -200,7 +225,9 @@ func (a *App) Execute(c *Ctx, args []string) int {
 			a.PrintHelp(c.UI.Out, args[:1])
 			return ExitOK
 		}
-		c.UI.Fail("unknown command %q — run 'cs2opt help'", strings.Join(args, " "))
+		msg := unknownCommand(args, a.suggest(args))
+		c.UI.Fail("%s", msg)
+		c.emitError("", "", ExitUsage, msg)
 		return ExitUsage
 	}
 	return a.runCommand(c, cmd, rest)
@@ -213,6 +240,7 @@ func (a *App) runCommand(c *Ctx, cmd *Command, rest []string) (code int) {
 			c.Log.Error("panic", "path", cmd.Path, "panic", fmt.Sprint(r))
 			c.UI.Fail("internal error in %s: %v (see log in %s)", cmd.Path, r, filepath.Join(c.Paths.Data, "logs"))
 			code = ExitError
+			c.emitError(cmd.Path, "internal", code, fmt.Sprint(r))
 		}
 	}()
 	err := cmd.Run(c, rest)
@@ -220,7 +248,11 @@ func (a *App) runCommand(c *Ctx, cmd *Command, rest []string) (code int) {
 		c.UI.Info("changes recorded in rollback session %s — undo with: cs2opt rollback %s --apply",
 			c.session.ID, c.session.ID)
 	}
-	return ExitCode(c, cmd, err)
+	code = ExitCode(c, cmd, err)
+	if code != ExitOK {
+		c.emitError(cmd.Path, "", code, err.Error())
+	}
+	return code
 }
 
 // RunPath runs another command by its argv (e.g. {"pro","apply","balanced"})
@@ -272,7 +304,7 @@ func (c *Ctx) Flags(cmd string, usage string) *flag.FlagSet {
 		}
 		fmt.Fprintln(c.UI.Err, "\nFlags:")
 		fs.PrintDefaults()
-		fmt.Fprintln(c.UI.Err, "\nGlobal flags: --json --out FILE(.json|.csv) --apply --yes --no-color --verbose --quiet")
+		fmt.Fprintln(c.UI.Err, "\nGlobal flags: --json --out FILE(.json|.csv) --apply --yes --preview --no-color --verbose --quiet --log-level LEVEL")
 	}
 	return fs
 }
@@ -470,6 +502,38 @@ func (c *Ctx) Journal() (*journal.Store, error) {
 	return st, nil
 }
 
+// History opens the local history store (Data\history). The first use by a
+// new release is recorded. Callers treat an error as "history unavailable":
+// a measurement must never fail because it could not be archived.
+func (c *Ctx) History() (*store.Store, error) {
+	if c.history != nil {
+		return c.history, nil
+	}
+	st, err := store.Open(filepath.Join(c.Paths.Data, "history"))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := st.NoteRelease(core.BuildInfo()); err != nil {
+		return nil, err
+	}
+	c.history = st
+	return st, nil
+}
+
+// Remember appends a result to the history and only warns on failure.
+func (c *Ctx) Remember(kind, typ string, v any) string {
+	st, err := c.History()
+	if err == nil {
+		var r store.Record
+		if r, err = st.Append(kind, typ, v); err == nil {
+			return r.ID
+		}
+	}
+	c.Log.Warn("history", "err", err.Error())
+	c.UI.Warn("result not saved to history: %v", err)
+	return ""
+}
+
 // RequireAdmin fails fast for commands that need elevation even to read.
 func (c *Ctx) RequireAdmin(what string) error {
 	if c.Elevated {
@@ -490,7 +554,7 @@ func (a *App) PrintHelp(w io.Writer, topic []string) {
 			// A command can also be a group (e.g. "benchmark"): list its subcommands.
 			first := true
 			for _, sub := range a.Commands() {
-				if sub.Hidden || !strings.HasPrefix(sub.Path, cmd.Path+" ") {
+				if sub.Hidden || sub.AliasOf != "" || !strings.HasPrefix(sub.Path, cmd.Path+" ") {
 					continue
 				}
 				if first {
@@ -510,6 +574,10 @@ func (a *App) PrintHelp(w io.Writer, topic []string) {
 			mark := ""
 			if c.Mutates {
 				mark = " [changes system: preview unless --apply]"
+			}
+			if c.AliasOf != "" {
+				fmt.Fprintf(w, "  %-34s same as '%s'\n", c.Path, c.AliasOf)
+				continue
 			}
 			fmt.Fprintf(w, "  %-34s %s%s\n", c.Path, c.Summary, mark)
 		}
@@ -531,9 +599,11 @@ Global flags:
   --json            machine-readable JSON on stdout (status goes to stderr)
   --out FILE        export the result to FILE (.json or .csv)
   --apply           perform changes (without it, every change command is a preview)
+  --preview         say explicitly that nothing may change (the default)
   --yes, -y         skip the confirmation prompt (still requires --apply)
   --no-color        disable colours (also honours NO_COLOR)
   --verbose, -v     debug logging      --quiet, -q   minimal output
+  --log-level L     debug, info, warn or error (log file in %LOCALAPPDATA%\CS2Optimizer\logs)
 
 Exit codes: 0 ok, 1 error, 2 usage, 3 needs administrator, 4 cancelled.
 Run 'cs2opt help <group>' for the commands of a group.`)

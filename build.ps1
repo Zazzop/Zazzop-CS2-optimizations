@@ -9,10 +9,11 @@
 param(
     [switch]$SkipTests,
     [switch]$Integration,
-    [string]$Version = "1.0.0"
+    [switch]$Fast   # skip vet (already done by the caller)
 )
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
+$Version = (Get-Content internal\core\VERSION -Raw).Trim()   # single source of truth, embedded by the binary
 
 $go = Get-Command go -ErrorAction SilentlyContinue
 if (-not $go) {
@@ -21,8 +22,10 @@ if (-not $go) {
 }
 $goExe = if ($go -is [System.Management.Automation.CommandInfo]) { $go.Source } else { $go.FullName }
 
-& $goExe vet ./...
-if ($LASTEXITCODE) { throw "go vet failed" }
+if (-not $Fast) {
+    & $goExe vet ./...
+    if ($LASTEXITCODE) { throw "go vet failed" }
+}
 if (-not $SkipTests) {
     & $goExe test ./...
     if ($LASTEXITCODE) { throw "unit tests failed" }
@@ -33,7 +36,7 @@ if (-not $SkipTests) {
 }
 New-Item -ItemType Directory -Force bin | Out-Null
 $env:CGO_ENABLED = '0'
-& $goExe build -trimpath -ldflags "-s -w -X github.com/Zazzop/cs2opt/internal/core.Version=$Version" -o bin\cs2opt.exe ./cmd/cs2opt
+& $goExe build -trimpath -ldflags "-s -w" -o bin\cs2opt.exe ./cmd/cs2opt
 if ($LASTEXITCODE) { throw "build failed" }
 $hash = (Get-FileHash bin\cs2opt.exe -Algorithm SHA256).Hash
 Write-Host "built bin\cs2opt.exe  v$Version  SHA-256 $hash"

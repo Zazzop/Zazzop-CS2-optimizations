@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +39,8 @@ type UI struct {
 	// otherwise unless --yes was given.
 	Interactive bool
 	mu          sync.Mutex
+	collect     *[]any
+	emitted     int
 }
 
 // NewUI builds a UI on the process's standard streams.
@@ -285,11 +288,33 @@ func (u *UI) Progress(label string, done, total int) {
 }
 
 // EmitJSON writes v as indented JSON to stdout.
+//
+// Scripts rely on stdout holding exactly one document per invocation, so
+// orchestration commands wrap their sub-commands in CollectJSON.
 func (u *UI) EmitJSON(v any) error {
+	if u.collect != nil {
+		*u.collect = append(*u.collect, v)
+		return nil
+	}
+	u.emitted++
 	enc := json.NewEncoder(u.Out)
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
 	return enc.Encode(v)
+}
+
+// Emitted reports whether a JSON document was already written to stdout.
+func (u *UI) Emitted() bool { return u.emitted > 0 }
+
+// CollectJSON runs fn while capturing every EmitJSON call instead of writing
+// it, and returns the captured documents. Calls may nest.
+func (u *UI) CollectJSON(fn func() error) ([]any, error) {
+	var docs []any
+	prev := u.collect
+	u.collect = &docs
+	defer func() { u.collect = prev }()
+	err := fn()
+	return docs, err
 }
 
 // WriteCSV writes a header and rows as RFC 4180 CSV.
@@ -315,12 +340,15 @@ func WriteJSONFile(path string, v any) error {
 }
 
 // AtomicWrite writes data to a temp file, fsyncs, then renames it over path.
+// The temp file has a random name and is created exclusively, so two
+// processes never share one and a file planted at a predictable name is
+// never followed or overwritten.
 func AtomicWrite(path string, data []byte) error {
-	tmp := path + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
 	if err != nil {
 		return err
 	}
+	tmp := f.Name()
 	if _, err := f.Write(data); err != nil {
 		f.Close()
 		os.Remove(tmp)
@@ -335,5 +363,9 @@ func AtomicWrite(path string, data []byte) error {
 		os.Remove(tmp)
 		return err
 	}
-	return os.Rename(tmp, path)
+	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
 }

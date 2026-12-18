@@ -26,7 +26,8 @@ func run() int {
 		return cli.ExitUsage
 	}
 	paths := core.DefaultPaths()
-	log, closeLog := core.OpenLog(paths, opts.Verbose)
+	level, _ := core.ParseLogLevel(opts.LogLevel) // validated by ParseGlobal
+	log, closeLog := core.OpenLog(paths, level)
 	defer closeLog()
 	cfg, cfgPath, cfgErr := core.LoadConfig(paths)
 	if cfgErr != nil {

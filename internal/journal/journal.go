@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -84,6 +85,13 @@ type Handler interface {
 	Validate(e *Entry) error
 	// Revert restores e.Before. It must be idempotent.
 	Revert(ctx context.Context, env Env, e *Entry) error
+}
+
+// Inspector is an optional Handler extension: it reads the current state of
+// an entry's target in the same shape as e.Before/e.After. Rollback uses it
+// to notice that something else changed the target after cs2opt did.
+type Inspector interface {
+	Current(ctx context.Context, env Env, e *Entry) (any, error)
 }
 
 var (
@@ -302,6 +310,29 @@ type RollbackResult struct {
 
 // Rollback reverts every not-yet-reverted entry, newest first.
 func (ss *Session) Rollback(ctx context.Context) []RollbackResult {
+	return ss.rollback(ctx, func(*Entry) bool { return true })
+}
+
+// Mark returns the sequence number of the newest entry. Pass it to
+// RollbackSince to undo only what was recorded afterwards: one session can
+// hold the changes of several commands (cs2opt optimize).
+func (ss *Session) Mark() int {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	return len(ss.Entries)
+}
+
+// RollbackSince reverts the entries recorded after mark, newest first.
+func (ss *Session) RollbackSince(ctx context.Context, mark int) []RollbackResult {
+	return ss.rollback(ctx, func(e *Entry) bool { return e.Seq > mark })
+}
+
+// RollbackEntries reverts only the given sequence numbers, newest first.
+func (ss *Session) RollbackEntries(ctx context.Context, seqs ...int) []RollbackResult {
+	return ss.rollback(ctx, func(e *Entry) bool { return slices.Contains(seqs, e.Seq) })
+}
+
+func (ss *Session) rollback(ctx context.Context, want func(*Entry) bool) []RollbackResult {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	env := ss.store.Env
@@ -309,7 +340,7 @@ func (ss *Session) Rollback(ctx context.Context) []RollbackResult {
 	var res []RollbackResult
 	for i := len(ss.Entries) - 1; i >= 0; i-- {
 		e := ss.Entries[i]
-		if !needsRevert(e.State) {
+		if !needsRevert(e.State) || !want(e) {
 			continue
 		}
 		r := RollbackResult{Seq: e.Seq, Kind: e.Kind, Target: e.Target}

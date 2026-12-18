@@ -35,6 +35,15 @@ err = ss.Do(c, "yourkind", target, before, after, func() error { ... })       //
 - A non-reversible action (Appx removal, pnputil device removal, SFC) still goes through `c.Gate`. Record it with a handler whose `Revert` returns an error that explains how to undo it manually.
 - **Tests and the agent itself must never apply changes to this PC.** No firewall rules, DNS changes, services, powercfg, nvidia-smi writes, pnputil, restore points or SFC/DISM runs. Unit tests use `cli.NewTestCtx(t.TempDir(), input, interactive)`, which provides a fake runner, fake registry and temp dirs. Read-only integration tests that touch the real system go in `*_integration_test.go` with `//go:build integration`.
 
+## Shared services added in 1.1
+- **History:** `c.Remember(store.KindNetwork, "monitor", result)` archives a result and returns its record id. It only warns on failure: a measurement never fails because it could not be saved. Read with `st, err := c.History(); st.List(kind)`. Store summaries, not raw samples. Do not create other history files.
+- **Streaming output:** `core.RunStreaming(ctx, c.Run, w, exe, args...)` forwards raw stdout to `w` while the program runs (live progress, log files). Fakes deliver the output once, at the end.
+- **Partial undo:** `mark := ss.Mark()` before your changes, then `ss.RollbackSince(ctx, mark)` undoes only yours. Never call `ss.Rollback` from a module: `optimize` shares one session between several commands.
+- **Drift detection:** a journal handler may also implement `journal.Inspector` (`Current` returns the live state in the same shape as `Before`/`After`). Rollback then warns when something else changed the target in the meantime.
+- **Findings** have `Effect`, `Risk` (low/medium/high), `RiskNote`, `Confidence` (low/medium/high) and `Reversal`. Fill them for every finding that has a `Fix`. Never put a percentage in `Effect` unless it was measured on this PC.
+- **One JSON document per invocation:** call `c.Emit` once. A failing `--json` command gets a structured error document from the framework. If you run several steps that emit, wrap them in `c.UI.CollectJSON`.
+- **Other command names** are registered by the lead with `app.Alias(newPath, existingPath, prefixArgs...)`. Do not duplicate commands.
+
 ## Output
 - Results are structs with json tags. Call `c.Emit(result, func(){ ...human rendering with c.UI.Header/Table/KV... })`. Tabular results implement `CSV() ([]string, [][]string)` so `--out x.csv` works.
 - Status lines: `c.UI.Info/OK/Warn/Fail` (stderr). Long work: `sp := c.UI.Spin("msg"); defer sp.Stop()` or `c.UI.Progress`.

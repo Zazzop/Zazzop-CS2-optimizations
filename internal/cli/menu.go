@@ -18,7 +18,7 @@ type MenuItem struct {
 func (a *App) menuCommands(m MenuItem) []*Command {
 	var out []*Command
 	for _, c := range a.Commands() {
-		if c.Hidden {
+		if c.Hidden || c.AliasOf != "" {
 			continue
 		}
 		for _, p := range m.Prefixes {
