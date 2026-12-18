@@ -3,3 +3,7 @@
 *.md text eol=lf
 *.csv text eol=lf
 *.ps1 text eol=crlf
+# Embedded into the binary: one fixed line ending keeps builds reproducible.
+internal/core/VERSION text eol=lf
+internal/hw/detect.ps1 text eol=lf
+*.yml text eol=lf
