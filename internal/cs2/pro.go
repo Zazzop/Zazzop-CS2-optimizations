@@ -24,6 +24,11 @@ type Profile struct {
 	Notes       []string          `json:"notes,omitempty"`
 	Custom      bool              `json:"custom,omitempty"`
 	Description string            `json:"description,omitempty"`
+	// What to expect, where it helps and what it costs.
+	Effects       []string `json:"expectedEffects,omitempty"`
+	Hardware      []string `json:"hardware,omitempty"`
+	Disadvantages []string `json:"disadvantages,omitempty"`
+	Evidence      string   `json:"evidence,omitempty"`
 }
 
 // Latency-critical keys shared by every built-in profile (class A).
@@ -52,7 +57,11 @@ func merge(ms ...map[string]string) map[string]string {
 var builtinProfiles = []Profile{
 	{
 		ID: "low-latency", Name: "Low Input Latency",
-		Goal: "Minimum end-to-end latency: keep the GPU un-saturated so Reflex can keep the render queue empty.",
+		Goal:          "Minimum end-to-end latency: keep the GPU un-saturated so Reflex can keep the render queue empty.",
+		Effects:       []string{"shorter render queue, so less input latency when the GPU was the limit"},
+		Hardware:      []string{"Reflex needs an NVIDIA GPU; use --reflex on for laptops", "helps least when the CPU is already the limit"},
+		Disadvantages: []string{"lower image quality", "On+Boost raises GPU power draw and heat"},
+		Evidence:      "A for Reflex, V-Sync and fullscreen; B for the quality settings",
 		Video: merge(latencyCore("2"), map[string]string{
 			"setting.msaa_samples": "0", "setting.r_csgo_cmaa_enable": "1",
 			"setting.videocfg_ao_detail": "0", "setting.videocfg_particle_detail": "0",
@@ -65,7 +74,11 @@ var builtinProfiles = []Profile{
 	},
 	{
 		ID: "max-fps", Name: "Maximum FPS",
-		Goal: "Highest average FPS: every GPU-heavy option at its cheapest.",
+		Goal:          "Highest average FPS: every GPU-heavy option at its cheapest.",
+		Effects:       []string{"higher average FPS when the GPU is the limit"},
+		Hardware:      []string{"gains most on older or entry-level GPUs", "little change on a CPU-bound system"},
+		Disadvantages: []string{"lowest image quality", "some player shadows are not drawn"},
+		Evidence:      "B: depends on the GPU, measure it",
 		Video: merge(latencyCore("1"), map[string]string{
 			"setting.msaa_samples": "0", "setting.r_csgo_cmaa_enable": "0",
 			"setting.videocfg_ao_detail": "0", "setting.videocfg_particle_detail": "0",
@@ -79,7 +92,11 @@ var builtinProfiles = []Profile{
 	},
 	{
 		ID: "stable-frametime", Name: "Stable Frametime",
-		Goal: "Consistent frame pacing and high P1/P0.1: moderate settings plus a frame cap below your 1% low.",
+		Goal:          "Consistent frame pacing and high P1/P0.1: moderate settings plus a frame cap below your 1% low.",
+		Effects:       []string{"more even frame times", "lower average FPS when a cap is set"},
+		Hardware:      []string{"useful when FPS varies a lot; needs your own benchmark for a sensible cap"},
+		Disadvantages: []string{"a cap limits FPS on purpose and can add a little latency"},
+		Evidence:      "B: depends on the system, measure it",
 		Video: merge(latencyCore("1"), map[string]string{
 			"setting.msaa_samples": "2", "setting.r_csgo_cmaa_enable": "0",
 			"setting.videocfg_ao_detail": "0", "setting.videocfg_particle_detail": "1",
@@ -91,7 +108,11 @@ var builtinProfiles = []Profile{
 	},
 	{
 		ID: "balanced", Name: "Balanced Competitive",
-		Goal: "Latency-critical settings fixed, clear image, still well above refresh rate on mid/high-end GPUs.",
+		Goal:          "Latency-critical settings fixed, clear image, still well above refresh rate on mid/high-end GPUs.",
+		Effects:       []string{"latency-critical settings correct with a clear image"},
+		Hardware:      []string{"mid-range GPUs and better"},
+		Disadvantages: []string{"lower FPS than max-fps on a weak GPU"},
+		Evidence:      "A for the latency settings; B for the quality settings",
 		Video: merge(latencyCore("1"), map[string]string{
 			"setting.msaa_samples": "4", "setting.r_csgo_cmaa_enable": "0",
 			"setting.videocfg_ao_detail": "0", "setting.videocfg_particle_detail": "1",
@@ -265,6 +286,10 @@ func runProShow(c *cli.Ctx, args []string) error {
 	return c.Emit(p, func() {
 		c.UI.Header(p.Name + " (" + p.ID + ")")
 		c.UI.Println("  " + p.Goal)
+		if len(p.Effects) > 0 {
+			c.UI.KV([][2]string{{"Expected effects", strings.Join(p.Effects, "; ")}, {"Hardware", strings.Join(p.Hardware, "; ")},
+				{"Disadvantages", strings.Join(p.Disadvantages, "; ")}, {"Evidence", p.Evidence}, {"Rollback", "cs2opt rollback --last --apply"}})
+		}
 		keys := make([]string, 0, len(p.Video))
 		for k := range p.Video {
 			keys = append(keys, k)
@@ -285,10 +310,11 @@ func runProShow(c *cli.Ctx, args []string) error {
 var resRe = regexp.MustCompile(`^(\d{3,4})x(\d{3,4})$`)
 
 func runProApply(c *cli.Ctx, args []string) error {
-	fs := c.Flags("pro apply", "Usage: cs2opt pro apply <profile> [--preferences] [--res 1024x768 --aspect 4:3] [--fps-cap N] --apply")
+	fs := c.Flags("pro apply", "Usage: cs2opt pro apply <profile> [--preferences] [--res 1024x768 --aspect 4:3] [--fps-cap N] [--reflex on] --apply")
 	pref := fs.Bool("preferences", false, "also write preference-only settings from the profile")
 	res := fs.String("res", "", "resolution WxH (preference), e.g. 1024x768")
 	aspect := fs.String("aspect", "", "aspect ratio 4:3, 16:9 or 16:10 (preference)")
+	reflex := fs.String("reflex", "", "override the profile's NVIDIA Reflex value: off, on or boost")
 	fpsCap := fs.Int("fps-cap", -1, "write fps_max to autoexec.cfg (0 = unlimited)")
 	account := fs.String("user", "", "Steam account id (default: most recent)")
 	if err := cli.Parse(fs, args, true); err != nil {
@@ -300,6 +326,13 @@ func runProApply(c *cli.Ctx, args []string) error {
 	p, err := LoadProfile(c, fs.Arg(0))
 	if err != nil {
 		return err
+	}
+	if *reflex != "" {
+		val, ok := map[string]string{"off": "0", "on": "1", "boost": "2"}[strings.ToLower(*reflex)]
+		if !ok {
+			return fmt.Errorf("%w: --reflex must be off, on or boost", cli.ErrUsage)
+		}
+		p.Video = merge(p.Video, map[string]string{"setting.r_low_latency": val})
 	}
 	path, err := videoTarget(c, *account)
 	if err != nil {
@@ -410,6 +443,7 @@ func runProNew(c *cli.Ctx, args []string) error {
 		return fmt.Errorf("%w: profile %q already exists", cli.ErrUsage, fs.Arg(0))
 	}
 	base.ID, base.Name, base.Custom = fs.Arg(0), "Custom: "+fs.Arg(0), false
+	base.Effects, base.Hardware, base.Disadvantages, base.Evidence = nil, nil, nil, "" // they described the copied settings
 	base.Notes = []string{"custom profile — values must be integers, keys must be known cs2_video.txt keys"}
 	if err := os.MkdirAll(profileDir(c), 0o755); err != nil {
 		return err

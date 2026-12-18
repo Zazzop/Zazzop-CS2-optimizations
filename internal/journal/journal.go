@@ -27,7 +27,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -248,22 +247,10 @@ func (ss *Session) Changed() bool {
 	return len(ss.Entries) > 0
 }
 
-// Sessions lists sessions newest first.
+// Sessions lists the readable sessions newest first (see AllSessions).
 func (s *Store) Sessions() ([]*Session, error) {
-	files, err := filepath.Glob(filepath.Join(s.Dir, "*.json"))
-	if err != nil {
-		return nil, err
-	}
-	var out []*Session
-	for _, f := range files {
-		ss, err := s.Load(strings.TrimSuffix(filepath.Base(f), ".json"))
-		if err != nil {
-			continue
-		}
-		out = append(out, ss)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID > out[j].ID })
-	return out, nil
+	out, _, err := s.AllSessions()
+	return out, err
 }
 
 // Load reads one session by ID.
@@ -279,6 +266,9 @@ func (s *Store) Load(id string) (*Session, error) {
 	var ss Session
 	if err := json.Unmarshal(b, &ss); err != nil {
 		return nil, fmt.Errorf("session %s is corrupt: %w", id, err)
+	}
+	if ss.ID != id {
+		return nil, fmt.Errorf("session file %s holds a different session id (%q)", id, ss.ID)
 	}
 	ss.store, ss.path = s, p
 	return &ss, nil

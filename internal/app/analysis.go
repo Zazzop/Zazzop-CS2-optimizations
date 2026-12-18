@@ -17,10 +17,10 @@ import (
 // import cycle and to keep this package testable).
 var HardwareSummary func(c *cli.Ctx) (any, error)
 
-func analysisCommands() []*cli.Command {
+func analysisCommands(a *cli.App) []*cli.Command {
 	return []*cli.Command{
 		{Path: "scan", Summary: "Run every read-only check and list findings by severity and evidence", Run: runScan},
-		{Path: "recommend", Summary: "Actionable, evidence-ranked recommendations with the command to apply each", Run: runRecommend},
+		{Path: "recommend", Summary: "Actionable, evidence-ranked recommendations with the command to apply each", Run: runRecommend(a)},
 		{Path: "health", Summary: "System health check (Windows, drivers, thermals, services, disk)", Run: runHealth},
 		{Path: "report", Summary: "Write a full JSON + Markdown report of hardware, CS2 and findings", Run: runReport},
 	}
@@ -94,46 +94,6 @@ func runScan(c *cli.Ctx, args []string) error {
 	})
 }
 
-func runRecommend(c *cli.Ctx, args []string) error {
-	fs := c.Flags("recommend", "Only findings with a remedy are listed. Class C/D/E items are hidden unless --all.")
-	quick := fs.Bool("quick", false, "skip slow checks")
-	all := fs.Bool("all", false, "include negligible (C), regression-risk (D) and experimental (E) items")
-	if err := cli.Parse(fs, args, false); err != nil {
-		return err
-	}
-	res := runChecks(c, nil, *quick)
-	var recs []advice.Finding
-	for _, f := range res.Findings {
-		if f.Severity == advice.OK || f.Severity == advice.Info || f.Fix == "" {
-			continue
-		}
-		if !*all && (f.Class == advice.ClassNeutral || f.Class == advice.ClassRegression || f.Class == advice.ClassExperimental) {
-			continue
-		}
-		recs = append(recs, f)
-	}
-	out := advice.Result{Findings: recs, Errors: res.Errors}
-	return c.Emit(out, func() {
-		u := c.UI
-		u.Header("Recommendations (most important first)")
-		if len(recs) == 0 {
-			u.OK("nothing to recommend — measure with 'cs2opt benchmark run' to look for bottlenecks")
-			return
-		}
-		for i, f := range recs {
-			u.Printf("\n  %s %s %s\n", u.Bold(fmt.Sprintf("%2d.", i+1)), f.Title, u.Dim("["+string(f.Class)+" · "+f.Module+"]"))
-			if f.Current != "" || f.Expected != "" {
-				u.Printf("      %s → %s\n", f.Current, u.Green(f.Expected))
-			}
-			if f.Detail != "" {
-				u.Printf("      %s\n", u.Dim(f.Detail))
-			}
-			u.Printf("      %s %s\n", u.Cyan("fix:"), f.Fix)
-		}
-		u.Printf("\n  %s\n", u.Dim("Every fix previews first; add --apply to change, and 'cs2opt rollback --last --apply' undoes it."))
-	})
-}
-
 func runHealth(c *cli.Ctx, args []string) error {
 	fs := c.Flags("health", "")
 	full := fs.Bool("full", false, "include slow checks")
@@ -153,12 +113,14 @@ func runHealth(c *cli.Ctx, args []string) error {
 type Report struct {
 	Tool      string        `json:"tool"`
 	Version   string        `json:"version"`
+	Build     core.Build    `json:"build"`
 	Generated time.Time     `json:"generated"`
 	Elevated  bool          `json:"elevated"`
 	Hardware  any           `json:"hardware,omitempty"`
 	HwError   string        `json:"hardwareError,omitempty"`
 	Scan      scanSummary   `json:"scan"`
 	Sessions  []sessionView `json:"rollbackSessions,omitempty"`
+	Cycles    []Cycle       `json:"optimizationCycles,omitempty"`
 	Notes     []string      `json:"notes"`
 }
 
@@ -168,7 +130,7 @@ func runReport(c *cli.Ctx, args []string) error {
 	if err := cli.Parse(fs, args, false); err != nil {
 		return err
 	}
-	r := Report{Tool: "cs2opt", Version: core.Version, Generated: time.Now(), Elevated: c.Elevated,
+	r := Report{Tool: "cs2opt", Version: core.Version, Build: core.BuildInfo(), Generated: time.Now(), Elevated: c.Elevated,
 		Notes: []string{"All values are measured on this PC at generation time; nothing is estimated.",
 			"FPS figures only come from 'cs2opt benchmark' sessions (PresentMon)."}}
 	if HardwareSummary != nil {
@@ -185,6 +147,9 @@ func runReport(c *cli.Ctx, args []string) error {
 				r.Sessions = append(r.Sessions, sessionView{ID: s.ID, Command: s.Command, Created: s.Created.Format(time.RFC3339), Pending: s.Pending()})
 			}
 		}
+	}
+	if cs, err := cycles(c); err == nil {
+		r.Cycles = cs
 	}
 	if c.Opts.Out != "" || c.Opts.JSON {
 		return c.Emit(r, nil)
@@ -225,6 +190,12 @@ func reportMarkdown(r Report) string {
 		b.WriteString("\n## Changes made by cs2opt (rollback sessions)\n\n")
 		for _, s := range r.Sessions {
 			fmt.Fprintf(&b, "- `%s` %s: %s (pending reverts: %d)\n", s.ID, s.Created, mdEsc(s.Command), s.Pending)
+		}
+	}
+	if len(r.Cycles) > 0 {
+		b.WriteString("\n## Optimisation cycles\n\n| Cycle | Changes | State | Before | After | Advice |\n|---|---|---|---|---|---|\n")
+		for _, cy := range r.Cycles {
+			fmt.Fprintf(&b, "| `%s` | %s | %s | %s | %s | %s |\n", cy.ID, mdEsc(orText(cy.Profile, strings.Join(cy.Selected, ", "))), cy.State, mdEsc(cy.Baseline), mdEsc(cy.After), cy.Advice)
 		}
 	}
 	b.WriteString("\n## Notes\n\n")

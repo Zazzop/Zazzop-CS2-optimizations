@@ -46,18 +46,22 @@ func Build() *cli.App {
 	a.Group("report", "Export a full report (JSON) of the current system state")
 	a.Group("rollback", "Undo any change this tool made")
 	a.Group("tools", "Helper tools (PresentMon) status and download")
-	a.Group("optimize", "Apply a whole competitive profile in one step (preview first)")
-	a.Group("version", "Show version")
+	a.Group("optimize", "Measure, apply, verify, keep or roll back: profiles and selected recommendations")
+	a.Group("version", "Show version and build information")
+	a.Group("doctor", "Self-check of cs2opt: folders, settings, history, backups, tools")
+	a.Group("data", "cs2opt's own history and settings: status, check, export, import, backup, restore")
 
-	a.Add(&cli.Command{Path: "version", Summary: "Show version", Run: func(c *cli.Ctx, _ []string) error {
-		return c.Emit(map[string]string{"version": core.Version}, func() { c.UI.Println("cs2opt " + core.Version) })
-	}})
+	a.Add(&cli.Command{Path: "version", Summary: "Show version, commit, build time and toolchain", Run: runVersion},
+		&cli.Command{Path: "doctor", Summary: "Check cs2opt itself: folders, settings, history, backups, helper tools", Run: runDoctor})
+	a.Add(dataCommands()...)
 	a.Add(rollbackCommands()...)
-	a.Add(analysisCommands()...)
-	a.Add(optimizeCommand(a))
+	a.Add(analysisCommands(a)...)
+	a.Add(optimizeCommands(a)...)
 	for _, m := range modules {
 		a.Add(m()...)
 	}
+
+	addAliases(a)
 
 	a.Banner = hw.Banner
 	a.Menu = []cli.MenuItem{
@@ -69,11 +73,46 @@ func Build() *cli.App {
 		{Title: "System Control", Prefixes: []string{"system"}},
 		{Title: "Driver & Hardware Analysis", Prefixes: []string{"hardware", "gpu driver", "windows chipset"}},
 		{Title: "Pro Configurations", Prefixes: []string{"pro", "optimize"}},
-		{Title: "System Health Check", Prefixes: []string{"health", "scan"}},
+		{Title: "System Health Check", Prefixes: []string{"health", "scan", "doctor"}},
 		{Title: "Optimization Recommendations", Prefixes: []string{"recommend"}},
 		{Title: "Before/After Comparison", Prefixes: []string{"benchmark compare", "benchmark list", "benchmark show"}},
 		{Title: "Restore & Rollback", Prefixes: []string{"rollback", "windows restorepoint"}},
-		{Title: "Export Reports", Prefixes: []string{"report"}},
+		{Title: "Export Reports", Prefixes: []string{"report", "data"}},
 	}
 	return a
+}
+
+// addAliases registers alternative command names. The canonical names of
+// v1.0.0 stay as they are.
+func addAliases(a *cli.App) {
+	for _, x := range [][2]string{
+		{"optimize recommend", "recommend"},
+		{"report generate", "report"},
+		{"windows services", "system services"},
+		{"windows startup", "system startup"},
+		{"windows tasks", "system tasks"},
+		{"windows processes", "system processes"},
+		{"network adapter", "network nic"},
+	} {
+		a.Alias(x[0], x[1])
+	}
+}
+
+func runVersion(c *cli.Ctx, args []string) error {
+	if err := cli.Parse(c.Flags("version", ""), args, false); err != nil {
+		return err
+	}
+	b := core.BuildInfo()
+	return c.Emit(b, func() {
+		c.UI.Println("cs2opt " + b.Version)
+		state := ""
+		if b.Modified {
+			state = " (modified source tree)"
+		}
+		c.UI.KV([][2]string{{"Commit", orText(b.Commit, "unknown") + state}, {"Commit time", orText(b.BuildTime, "unknown")},
+			{"Toolchain", b.Go + " " + b.Platform}})
+		for _, d := range b.Deps {
+			c.UI.KV([][2]string{{"Dependency", d.Path + " " + d.Version}})
+		}
+	})
 }

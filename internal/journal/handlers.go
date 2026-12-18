@@ -183,6 +183,9 @@ func (fileHandler) Revert(_ context.Context, env Env, e *Entry) error {
 		return err
 	}
 	if !b.Existed {
+		if err := keepNewerContent(env, e, b); err != nil {
+			return fmt.Errorf("saving the current %s before rollback: %w", b.Path, err)
+		}
 		if err := os.Remove(b.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
@@ -194,6 +197,9 @@ func (fileHandler) Revert(_ context.Context, env Env, e *Entry) error {
 	}
 	if b.SHA256 != "" && sha(data) != b.SHA256 {
 		return fmt.Errorf("backup blob for %s failed integrity check", b.Path)
+	}
+	if err := keepNewerContent(env, e, b); err != nil {
+		return fmt.Errorf("saving the current %s before rollback: %w", b.Path, err)
 	}
 	return core.AtomicWrite(b.Path, data)
 }
@@ -219,6 +225,10 @@ func WriteFile(ctx context.Context, ss *Session, path string, data []byte) error
 		before.Blob = fmt.Sprintf("%d-%s", time.Now().UnixNano(), filepath.Base(path))
 		if err := copyBytes(filepath.Join(dir, before.Blob), cur); err != nil {
 			return fmt.Errorf("backup %s: %w", path, err)
+		}
+		// Read the copy back: a change must never go ahead on a bad backup.
+		if back, err := os.ReadFile(filepath.Join(dir, before.Blob)); err != nil || sha(back) != before.SHA256 {
+			return fmt.Errorf("backup of %s could not be verified, nothing changed", path)
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
