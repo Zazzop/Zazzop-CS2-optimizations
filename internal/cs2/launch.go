@@ -399,10 +399,13 @@ func checkLaunch(c *cli.Ctx) ([]advice.Finding, error) {
 		case Harmful:
 			out = append(out, advice.Finding{ID: "launch-" + strings.Trim(o.Token.Name, "-+"), Title: "Harmful launch option " + o.Token.Name,
 				Severity: advice.Warning, Class: o.Class, Current: o.Token.String(), Expected: "removed", Detail: o.Why,
+				Effect: "removes an option known to cause problems", Risk: "low", RiskNote: "Steam must be closed; other launch options are kept",
+				Confidence: "high", Reversal: "cs2opt rollback --last --apply",
 				Fix: "cs2opt cs2 launch set --clean --apply", Sources: []string{o.Source}})
 		case Deprecated, Redundant:
 			out = append(out, advice.Finding{ID: "launch-" + strings.Trim(o.Token.Name, "-+"), Title: "Useless launch option " + o.Token.Name,
 				Severity: advice.Info, Class: advice.ClassNeutral, Current: o.Token.String(), Expected: "removed", Detail: o.Why,
+				Effect: "none on performance: CS2 ignores it", Risk: "low", Confidence: "high", Reversal: "cs2opt rollback --last --apply",
 				Fix: "cs2opt cs2 launch set --clean --apply"})
 		}
 	}

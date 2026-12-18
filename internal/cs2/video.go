@@ -438,7 +438,9 @@ func init() {
 		for _, d := range a.Diffs {
 			if d.Differs && d.Impact == ImpactLatency {
 				out = append(out, advice.Finding{ID: "cs2-" + d.Key, Title: d.Label, Severity: advice.Suggest, Class: d.Class,
-					Current: orNA(d.Current), Expected: d.Target, Detail: d.Note, Fix: "cs2opt pro apply balanced --apply"})
+					Current: orNA(d.Current), Expected: d.Target, Detail: d.Note,
+					Effect: "sets the value of the balanced profile", Risk: "low", RiskNote: "the fix applies the whole balanced profile, not only this setting; CS2 must be closed",
+					Confidence: "high", Reversal: "cs2opt rollback --last --apply", Fix: "cs2opt pro apply balanced --apply"})
 			}
 		}
 		for _, n := range a.Notes {
