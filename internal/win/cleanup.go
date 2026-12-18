@@ -80,6 +80,7 @@ type CleanStat struct {
 	Skipped int      `json:"skipped"`
 	Freed   uint64   `json:"freed"`
 	Note    string   `json:"note,omitempty"`
+	Failed  string   `json:"error,omitempty"`
 }
 
 // CleanReport is the result of `windows cleanup`.
@@ -88,6 +89,8 @@ type CleanReport struct {
 	Total      uint64      `json:"totalBytes"`
 	Freed      uint64      `json:"freedBytes"`
 	Applied    bool        `json:"applied"`
+	Cancelled  bool        `json:"cancelled,omitempty"`
+	Elapsed    string      `json:"elapsed,omitempty"`
 }
 
 func (r CleanReport) CSV() ([]string, [][]string) {
@@ -110,27 +113,117 @@ func within(root, p string) bool {
 	return true
 }
 
+// unsafeRoot refuses cleanup roots that cannot be a temp or cache folder.
+// %TEMP% is an environment variable: a user or an installer can point it at
+// D:\ or at Documents, and everything older than a day in there would go.
+// path must already be resolved. "" means the root is acceptable.
+func unsafeRoot(path string, needTemp bool) string {
+	p := strings.ToUpper(filepath.Clean(path))
+	vol := strings.ToUpper(filepath.VolumeName(p))
+	if !filepath.IsAbs(p) || strings.HasPrefix(vol, `\\`) || strings.TrimRight(p, `\`) == vol {
+		return "not a folder on a local drive"
+	}
+	for _, v := range []string{"SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData", "USERPROFILE", "PUBLIC", "LOCALAPPDATA", "APPDATA"} {
+		k := os.Getenv(v)
+		if k == "" {
+			continue
+		}
+		k = strings.ToUpper(longPath(filepath.Clean(k)))
+		if p == k || strings.HasPrefix(k, p+`\`) {
+			return "it is or contains the " + v + " folder"
+		}
+	}
+	if needTemp {
+		for _, part := range strings.Split(p[len(vol):], `\`) {
+			if part == "TEMP" || part == "TMP" {
+				return ""
+			}
+		}
+		return "no part of its path is named Temp or Tmp"
+	}
+	return ""
+}
+
+// sameTail reports whether two paths end in the same two folder names. The
+// resolved path of an opened root must still look like the root that was
+// asked for; otherwise the folder was swapped for a link in the meantime.
+func sameTail(a, b string) bool {
+	tail := func(p string) string {
+		parts := strings.Split(strings.ToUpper(filepath.Clean(p)), `\`)
+		return strings.Join(parts[max(1, len(parts)-2):], `\`)
+	}
+	return tail(a) == tail(b)
+}
+
 // Sweep scans (and with del=true deletes) files under root. It never follows
 // or deletes reparse points (symlinks/junctions), never leaves root, skips
 // files newer than minAge and silently skips locked files.
 func Sweep(root, pattern string, minAge time.Duration, now time.Time, del bool, st *CleanStat) {
-	root = filepath.Clean(root)
+	sweep(context.Background(), root, pattern, minAge, now, del, st)
+}
+
+// sweep is Sweep with cancellation between files. All directory reads and
+// deletes go through os.Root, which resolves every path component relative
+// to the opened root handle and refuses links that lead outside. cs2opt runs
+// elevated here while %TEMP% is writable by every program of the user, so a
+// folder could otherwise be swapped for a junction between check and delete.
+func sweep(ctx context.Context, root, pattern string, minAge time.Duration, now time.Time, del bool, st *CleanStat) {
+	root = longPath(filepath.Clean(root))
 	fi, err := os.Lstat(root)
 	if err != nil || !fi.IsDir() || reparseCheck(root) {
 		return
 	}
-	var walk func(dir string, depth int)
-	walk = func(dir string, depth int) {
-		if depth > 64 {
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		st.Skipped++
+		return
+	}
+	defer r.Close()
+	refuse := func(why string) {
+		st.Skipped++
+		st.Note = strings.TrimPrefix(st.Note+"; refused "+root+": "+why, "; ")
+	}
+	top, err := r.Open(".")
+	if err != nil {
+		st.Skipped++
+		return
+	}
+	real, err := finalPath(top)
+	top.Close()
+	if err != nil {
+		refuse("cannot resolve its real path")
+		return
+	}
+	if !sameTail(real, root) {
+		refuse("it leads to " + real)
+		return
+	}
+	if why := unsafeRoot(real, st.ID == "temp" || st.ID == "wintemp"); why != "" {
+		refuse(why)
+		return
+	}
+	var walk func(rel string, depth int)
+	walk = func(rel string, depth int) {
+		if depth > 64 || ctx.Err() != nil {
 			return
 		}
-		ents, err := os.ReadDir(dir)
+		d, err := r.Open(rel)
+		if err != nil {
+			st.Skipped++
+			return
+		}
+		ents, err := d.ReadDir(-1)
+		d.Close()
 		if err != nil {
 			st.Skipped++
 			return
 		}
 		for _, e := range ents {
-			full := filepath.Join(dir, e.Name())
+			if ctx.Err() != nil {
+				return
+			}
+			child := filepath.Join(rel, e.Name())
+			full := filepath.Join(root, child)
 			if !within(root, full) {
 				continue
 			}
@@ -142,9 +235,9 @@ func Sweep(root, pattern string, minAge time.Duration, now time.Time, del bool, 
 				if pattern != "" {
 					continue
 				}
-				walk(full, depth+1)
+				walk(child, depth+1)
 				if del {
-					_ = os.Remove(full) // only succeeds when empty
+					_ = r.Remove(child) // only succeeds when empty
 				}
 				continue
 			}
@@ -165,7 +258,7 @@ func Sweep(root, pattern string, minAge time.Duration, now time.Time, del bool, 
 			st.Files++
 			st.Bytes += size
 			if del {
-				if err := os.Remove(full); err != nil {
+				if err := r.Remove(child); err != nil {
 					st.Skipped++
 				} else {
 					st.Freed += size
@@ -173,7 +266,7 @@ func Sweep(root, pattern string, minAge time.Duration, now time.Time, del bool, 
 			}
 		}
 	}
-	walk(root, 0)
+	walk(".", 0)
 }
 
 type cleanupHandler struct{}
@@ -188,6 +281,9 @@ func (cleanupHandler) Validate(e *journal.Entry) error {
 }
 
 func (cleanupHandler) Revert(_ context.Context, _ journal.Env, e *journal.Entry) error {
+	if e.Target == "cleanup wucleanup" && (e.State == journal.Pending || e.State == journal.Failed) && !strings.Contains(e.Error, core.ErrNotFound.Error()) {
+		return errors.New("the component cleanup did not finish; superseded update files already removed stay removed, installed updates keep working. Run it again to finish: cs2opt windows cleanup --categories wucleanup --apply")
+	}
 	if failedApply(e) {
 		return nil
 	}
@@ -200,7 +296,8 @@ func runCleanup(c *cli.Ctx, args []string) error {
 		ids = append(ids, cc.ID)
 	}
 	fs := c.Flags("windows cleanup", "Size report by default; deletes with --apply. Categories: "+strings.Join(ids, ",")+
-		"\nDefault: temp,wintemp,wer,thumbs. dxcache, do and wucleanup are opt-in. Downloads and the Recycle Bin are never touched.")
+		"\nDefault: temp,wintemp,wer,thumbs. dxcache, do and wucleanup are opt-in. Downloads and the Recycle Bin are never touched.\n"+
+		"Ctrl+C stops between two files; deleted files stay deleted and the command can be repeated.")
 	cats := fs.String("categories", "temp,wintemp,wer,thumbs", "comma-separated categories")
 	if err := cli.Parse(fs, args, false); err != nil {
 		return err
@@ -229,10 +326,13 @@ func runCleanup(c *cli.Ctx, args []string) error {
 			st.Note = "size not measured (use DISM /AnalyzeComponentStore)"
 		default:
 			for _, r := range st.Roots {
-				Sweep(r, cc.Pattern, cc.MinAge, now, false, &st)
+				sweep(c, r, cc.Pattern, cc.MinAge, now, false, &st)
+			}
+			if c.Err() != nil {
+				return cli.ErrCancelled
 			}
 			if !c.Elevated && (cc.ID == "wintemp" || cc.ID == "wer" || cc.ID == "do") {
-				st.Note = "partial size (some folders need administrator rights to read)"
+				st.Note = strings.TrimPrefix(st.Note+"; partial size (some folders need administrator rights to read)", "; ")
 			}
 		}
 		if cc.Warning != "" {
@@ -259,42 +359,69 @@ func runCleanup(c *cli.Ctx, args []string) error {
 	if err != nil || ss == nil {
 		return err
 	}
+	start := time.Now()
 	for i, cc := range sel {
 		st := &rep.Categories[i]
-		cc := cc
+		if c.Err() != nil {
+			st.Note = strings.TrimPrefix(st.Note+"; not started (stopped by the user)", "; ")
+			continue
+		}
 		err := ss.Do(c, kindCleanup, "cleanup "+cc.ID, map[string]any{"category": cc.ID, "bytes": st.Bytes}, map[string]any{"category": cc.ID}, func() error {
-			switch cc.Special {
-			case "do":
-				before := st.Bytes
-				if _, err := ps(c, c.Run, "Delete-DeliveryOptimizationCache -Force"); err != nil {
-					return err
-				}
-				st.Freed = before
-				st.Note = "freed amount = size measured before deletion"
-			case "wucleanup":
-				sp := c.UI.Spin("DISM /StartComponentCleanup running (minutes)")
-				_, err := c.Run.Run(c, "dism.exe", "/Online", "/Cleanup-Image", "/StartComponentCleanup")
-				sp.Stop()
-				var ee *core.ExecError
-				if errors.As(err, &ee) {
-					return fmt.Errorf("DISM: %s", DISMExit(ee.ExitCode))
-				}
-				return err
-			default:
-				st.Files, st.Bytes, st.Skipped = 0, 0, 0
-				for _, r := range st.Roots {
-					Sweep(r, cc.Pattern, cc.MinAge, now, true, st)
-				}
-			}
-			return nil
+			return runCategory(c, cc, st, now)
 		})
 		if err != nil {
+			st.Failed = err.Error()
 			c.UI.Warn("%s: %v", cc.ID, err)
 		}
 		rep.Freed += st.Freed
 	}
-	rep.Applied = true
-	return emitClean(c, rep)
+	rep.Applied, rep.Cancelled = true, c.Err() != nil
+	rep.Elapsed = time.Since(start).Round(time.Second).String()
+	if err := emitClean(c, rep); err != nil {
+		return err
+	}
+	if rep.Cancelled {
+		return fmt.Errorf("stopped by the user after %s was freed; deleted files stay deleted, run the command again for the rest", human(rep.Freed))
+	}
+	return nil
+}
+
+// runCategory deletes one category.
+func runCategory(c *cli.Ctx, cc cleanCat, st *CleanStat, now time.Time) error {
+	switch cc.Special {
+	case "do":
+		// Short, and the service has no documented way to stop it halfway.
+		sp := c.UI.Spin("clearing the Delivery Optimization cache")
+		_, err := ps(context.WithoutCancel(c), c.Run, "Delete-DeliveryOptimizationCache -Force")
+		sp.Stop()
+		if err != nil {
+			return err
+		}
+		st.Freed = st.Bytes
+		st.Note = "freed amount = size measured before deletion"
+	case "wucleanup":
+		r, err := runLong(c, dismStep("/StartComponentCleanup"))
+		if err != nil {
+			return err
+		}
+		st.Note = "run log: " + r.LogFile
+		switch {
+		case r.Cancelled:
+			return errors.New("component cleanup stopped. Microsoft's own scheduled cleanup is also cut off after an hour, so a partial cleanup is a normal state; run it again to finish")
+		case r.ExitCode == 3010:
+			st.Note = DISMExit(r.ExitCode) + "; " + st.Note
+		case r.ExitCode != 0:
+			return fmt.Errorf("DISM: %s. Next: %s", DISMExit(r.ExitCode), strings.Join(DISMNext(r.ExitCode), "; "))
+		}
+	default:
+		st.Files, st.Bytes, st.Skipped = 0, 0, 0
+		sp := c.UI.Spin("deleting " + cc.Title)
+		for _, r := range st.Roots {
+			sweep(c, r, cc.Pattern, cc.MinAge, now, true, st)
+		}
+		sp.Stop()
+	}
+	return nil
 }
 
 func emitClean(c *cli.Ctx, rep CleanReport) error {
@@ -306,7 +433,7 @@ func emitClean(c *cli.Ctx, rep CleanReport) error {
 		}
 		c.UI.Table([]string{"ID", "CATEGORY", "FILES", "SIZE", "FREED", "SKIPPED", "NOTE"}, rows)
 		if rep.Applied {
-			c.UI.OK("freed %s (locked/in-use files and links were skipped)", human(rep.Freed))
+			c.UI.OK("freed %s in %s (locked/in-use files and links were skipped)", human(rep.Freed), rep.Elapsed)
 		} else {
 			c.UI.Info("reclaimable: %s", human(rep.Total))
 		}

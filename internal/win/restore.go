@@ -113,7 +113,9 @@ func runRPCreate(c *cli.Ctx, args []string) error {
 	if d == "" {
 		d = rpPrefix + time.Now().Format("2006-01-02 15:04")
 	}
-	d = sanitizeDesc(d)
+	if d = sanitizeDesc(d); d == "" {
+		return fmt.Errorf("%w: --description has no usable characters", cli.ErrUsage)
+	}
 	if v, _ := c.Reg.Get("HKLM", `SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore`, "DisableSR"); v.Exists && v.Num == 1 {
 		return fmt.Errorf("System Restore is disabled by policy (DisableSR=1) — cs2opt does not change it")
 	}
@@ -139,7 +141,8 @@ func runRPCreate(c *cli.Ctx, args []string) error {
 	createErr := ss.Do(c, kindRP, "restore point "+d, map[string]string{"description": d}, map[string]string{"description": d}, func() error {
 		sp := c.UI.Spin("creating restore point (can take a minute)")
 		defer sp.Stop()
-		_, err := ps(c, c.Run, "Checkpoint-Computer -Description '"+d+"' -RestorePointType MODIFY_SETTINGS")
+		// Stopping Checkpoint-Computer halfway would leave the result unknown.
+		_, err := ps(context.WithoutCancel(c), c.Run, "Checkpoint-Computer -Description '"+d+"' -RestorePointType MODIFY_SETTINGS")
 		return err
 	})
 	// Always put the frequency value back, even if creation failed.
@@ -164,17 +167,19 @@ func runRPCreate(c *cli.Ctx, args []string) error {
 }
 
 // sanitizeDesc keeps the description safe inside a single-quoted PS string.
+// PowerShell also accepts the typographic quotes U+2018-U+201B as string
+// delimiters. The cut counts characters: cutting bytes could split a letter
+// such as "ş" and the created point would then not be found by its name.
 func sanitizeDesc(s string) string {
-	var b strings.Builder
+	var out []rune
 	for _, r := range s {
-		if r == '\'' || r == '`' || r == '\u2018' || r == '\u2019' || r == '\u201A' || r == '\u201B' || r < 0x20 {
+		if r == '\'' || r == '`' || (r >= 0x2018 && r <= 0x201B) || r < 0x20 || r == 0x7F || r == '\uFFFD' {
 			continue
 		}
-		b.WriteRune(r)
+		out = append(out, r)
 	}
-	out := b.String()
 	if len(out) > 200 {
 		out = out[:200]
 	}
-	return out
+	return strings.TrimSpace(string(out))
 }

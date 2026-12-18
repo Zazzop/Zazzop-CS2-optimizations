@@ -532,8 +532,9 @@ func TestRepairDISMExitCode(t *testing.T) {
 	}
 	tc.Elevated = true
 	tc.SetJSON(true)
-	if err := runRepair(tc.Ctx, []string{"--dism-check"}); err != nil {
-		t.Fatal(err)
+	// A failed check must not end with exit code 0.
+	if err := runRepair(tc.Ctx, []string{"--dism-check"}); err == nil || !strings.Contains(err.Error(), "0x800F081F") {
+		t.Fatalf("failed DISM run returned %v", err)
 	}
 	if !strings.Contains(tc.Stdout.String(), "0x800F081F") || !strings.Contains(tc.Stdout.String(), `"lastProgress": 30`) {
 		t.Fatalf("output = %s", tc.Stdout.String())
