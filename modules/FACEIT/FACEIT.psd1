@@ -2,7 +2,7 @@
 # change; no code needs to change. Try an edited copy first: scripts\FaceitCheck.ps1 -RequirementsFile <file>
 # This project is not affiliated with FACEIT, and FACEIT has not reviewed or approved it.
 @{
-    # When the rules below were last compared with the official FACEIT articles.
+    # When the rules below were last reviewed (from quotes of the FACEIT articles in search results: the site refuses automated reading).
     Reviewed = '2026-12-25'
 
     # Last day of security updates per Windows 11 build (Audit warns after it). Source:

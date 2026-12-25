@@ -366,5 +366,5 @@ function Show-CsFaceitReport($Report) {
     Write-Step 'FACEIT readiness'
     foreach ($x in $Report.Checks) { Show-CsCheck $x }
     Write-Host "`n  $(Get-CsVerdictText $Report.Verdict)" -ForegroundColor $(if ($Report.Verdict -eq 'pass') { 'Green' } elseif ($Report.Verdict -eq 'fail') { 'Red' } else { 'Yellow' })
-    Write-Host "  Rules last reviewed on $($Report, from published quotes of the FACEIT support articles: check support.faceit.com for changes.RulesReviewed). This project is not affiliated with FACEIT." -ForegroundColor DarkGray
+    Write-Host "  Rules last reviewed on $($Report.RulesReviewed), from quotes of the FACEIT support articles. See support.faceit.com for changes. Not affiliated with FACEIT." -ForegroundColor DarkGray
 }
