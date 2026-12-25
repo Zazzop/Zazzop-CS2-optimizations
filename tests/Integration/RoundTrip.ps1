@@ -230,7 +230,12 @@ Assert ((Invoke-Script 'scripts\Restore.ps1' '') -eq 0) 'Restore.ps1 ends withou
 Assert-Same $before (Get-Snapshot $catalog $cs2) 'everything is back as it was'
 
 Write-Host "`n######## 9. DNS servers of the real adapter" -ForegroundColor Cyan
-function Get-DnsState { @(Get-NetAdapter -Physical | Where-Object Status -EQ 'Up' | ForEach-Object { "$($_.Name)=$(@(Get-DnsClientServerAddress -InterfaceIndex $_.ifIndex -AddressFamily IPv4).ServerAddresses -join ',')" }) -join ';' }
+function Get-DnsState {
+    @(foreach ($a in @(Get-NetAdapter -Physical | Where-Object Status -EQ 'Up')) {
+            if (-not (Get-NetAdapterBinding -Name $a.Name -ComponentID 'ms_tcpip').Enabled) { Write-Host "$($a.Name): no IPv4 on it"; continue }
+            "$($a.Name)=$((Get-DnsClientServerAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4).ServerAddresses -join ',')"
+        }) -join ';'
+}
 Remove-Item function:script:Get-NetAdapter -ErrorAction SilentlyContinue
 $dns = Get-DnsState
 Write-Host "before: $dns"

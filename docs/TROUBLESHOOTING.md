@@ -11,7 +11,7 @@ as administrator, then restart. Problems while starting the installer: [INSTALLA
 | A new Bluetooth device or Wi-Fi adapter | the PC had none before | Restore, then apply with `-KeepBluetooth` or `-KeepWifi` |
 | Other PCs cannot open my shared folders | Safe switches sharing off unless a folder is shared at that moment | Restore, share the folder, apply again |
 | Remote Desktop to this PC | Safe switches it off unless it is turned on | Restore, turn Remote Desktop on, apply again |
-| A program no longer starts with Windows | the Startup step | Task Manager > Startup apps > Enable. Next time: `-KeepStartup <name>` |
+| A program no longer starts with Windows | the Startup step switches off what it does not know | Task Manager > Startup apps > Enable. Next time: `-KeepStartup <name>` |
 | Start or Explorer finds files slowly | Aggressive: search index off | Restore, then apply Safe, or `-KeepService WSearch` |
 | Night light, Win+V history, Phone Link | Aggressive | Restore, then apply Safe |
 | An app is gone | the Apps step | Microsoft Store. Next time: `Install.ps1 -SkipApps` |

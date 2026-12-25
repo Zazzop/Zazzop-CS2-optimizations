@@ -52,7 +52,7 @@ client. Pasting one line in Steam takes ten seconds and cannot damage anything.
 
 ## Config backup
 
-Copied are `.cfg`, `.vcfg` and `.txt` files from `userdata\<account>\730\local\cfg` and your own files from `game\csgo\cfg`. Files that
+Copied are `.cfg`, `.vcfg` and `.txt` files from `userdata\<account>\730\local\cfg` and your own files from `game\csgo\cfg`, with subfolders. Files that
 come with the game are left out. Backups are in `%LOCALAPPDATA%\Zazzop-CS2\cs2-config\<date-time>`; the folder names inside hold your Steam
 account number, so do not share them.
 

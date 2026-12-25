@@ -22,14 +22,33 @@ function Test-CsUserConfig([IO.FileInfo]$File, $C) {
         -not @($C.CS2.ShippedConfigs | Where-Object { $File.Name -like $_ }).Count
 }
 
-function Get-CsUserConfigs([string]$Dir, $C) { @((New-Object IO.DirectoryInfo $Dir).GetFiles() | Where-Object { Test-CsUserConfig $_ $C }) }
+# File, and Path: its place below $Dir. With subfolders ("exec practice/nades"), but never through a link.
+function Get-CsUserConfigs([string]$Dir, $C, [string]$Below = '', [int]$Depth = 0) {
+    $here = New-Object IO.DirectoryInfo ([IO.Path]::Combine($Dir, $Below))
+    foreach ($f in $here.GetFiles()) { if (Test-CsUserConfig $f $C) { [pscustomobject]@{ File = $f; Path = [IO.Path]::Combine($Below, $f.Name) } } }
+    if ($Depth -ge 5) { return }
+    foreach ($d in $here.GetDirectories()) {
+        if (-not ($d.Attributes -band [IO.FileAttributes]::ReparsePoint)) { Get-CsUserConfigs $Dir $C ([IO.Path]::Combine($Below, $d.Name)) ($Depth + 1) }
+    }
+}
+
+# True when a folder between $Dir and the file is a link: writing there would end up somewhere else.
+function Test-CsLinkedFolder([string]$Dir, [string]$Path) {
+    $at = [IO.Path]::GetDirectoryName($Path)
+    while ($at) {
+        $d = New-Object IO.DirectoryInfo ([IO.Path]::Combine($Dir, $at))
+        if ($d.Exists -and ($d.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $true }
+        $at = [IO.Path]::GetDirectoryName($at)
+    }
+    $false
+}
 
 function Backup-CsCs2Config {
     <# Copies the CS2 config files of every account into a new folder. Returns its name, or nothing when there is nothing to copy. #>
     [CmdletBinding()] param()
     Assert-CsCs2Closed
     $c = Get-CsCatalog
-    $jobs = @(foreach ($p in Get-CsConfigPlaces) { foreach ($f in Get-CsUserConfigs $p.Dir $c) { [pscustomobject]@{ Place = $p.Name; File = $f } } })
+    $jobs = @(foreach ($p in Get-CsConfigPlaces) { foreach ($f in Get-CsUserConfigs $p.Dir $c) { [pscustomobject]@{ Place = $p.Name; File = $f.File; Path = $f.Path } } })
     if (-not $jobs.Count) { Write-Skip 'No CS2 config files found'; return }
     $root = Get-CsConfigBackupRoot
     $base = Get-Date -Format 'yyyyMMdd-HHmmss'; $name = $base; $n = 1
@@ -38,9 +57,9 @@ function Backup-CsCs2Config {
     $part = [IO.Path]::Combine($root, "$name.part")
     try {
         foreach ($j in $jobs) {
-            $dir = [IO.Path]::Combine($part, $j.Place)
-            [void][IO.Directory]::CreateDirectory($dir)
-            [IO.File]::Copy($j.File.FullName, [IO.Path]::Combine($dir, $j.File.Name))
+            $target = [IO.Path]::Combine($part, $j.Place, $j.Path)
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+            [IO.File]::Copy($j.File.FullName, $target)
         }
         [IO.Directory]::Move($part, [IO.Path]::Combine($root, $name))
     } catch {
@@ -82,9 +101,9 @@ function Restore-CsCs2Config {
         $place = @($places | Where-Object { $_.Name -eq $d.Name })
         if (-not $place.Count) { $gone++; continue }
         foreach ($f in Get-CsUserConfigs $d.FullName $c) {
-            $target = New-Object IO.FileInfo ([IO.Path]::Combine($place[0].Dir, $f.Name))
-            if ($target.Exists -and ($target.Attributes -band [IO.FileAttributes]::ReparsePoint)) { Write-Bad "$($f.Name) is a link now: left alone"; continue }
-            $jobs += [pscustomobject]@{ From = $f; To = $target }
+            $target = New-Object IO.FileInfo ([IO.Path]::Combine($place[0].Dir, $f.Path))
+            if (($target.Exists -and ($target.Attributes -band [IO.FileAttributes]::ReparsePoint)) -or (Test-CsLinkedFolder $place[0].Dir $f.Path)) { Write-Bad "$($f.Path) is a link now: left alone"; continue }
+            $jobs += [pscustomobject]@{ From = $f.File; To = $target }
         }
     }
     if ($gone) { Write-Skip "$gone folder(s) of this backup belong to an account or a game folder that is not on this PC any more" }
@@ -93,6 +112,7 @@ function Restore-CsCs2Config {
     try {
         foreach ($j in $jobs) {
             if ($j.To.Exists -and $j.To.IsReadOnly) { $j.To.IsReadOnly = $false }   # some players write-protect their config
+            [void][IO.Directory]::CreateDirectory($j.To.DirectoryName)
             [IO.File]::Copy($j.From.FullName, $j.To.FullName, $true)
         }
     } catch { throw "Restore stopped: $(Get-CsErrorText $_).$(if ($before) { " The state before it is in backup $before." })" }

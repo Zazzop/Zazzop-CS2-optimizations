@@ -28,7 +28,7 @@ Each tier includes the one before it.
 | Tasks | telemetry, feedback, maps, work folders | crash report queue, device inventory, cloud backup, index upkeep, OneDrive | - |
 | Privacy | advertising ID, suggestions, tips, Copilot pin, Click to Do | Recall removed with its snapshots, AI access of apps, settings sync, Resume, push messages of Store apps, cloud search | - |
 | Shell | web results, search highlights, Widgets, Game Bar recording, transparency and animations | background apps, OneDrive sync, Explorer prelaunch | - |
-| Startup | everything off except game, voice, driver, peripheral, security, backup, accessibility and browser-update software | as Safe | as Safe |
+| Startup | everything off except game, voice, driver, peripheral, security, sync, backup, accessibility and browser-update software | as Safe | as Safe |
 | Apps | news, weather, Office hub, Teams, Feedback Hub, Xbox app without games | mail, notes, clock, camera, media player, Phone Link, Game Bar, streaming apps, offers of PC makers | Photos, Paint |
 
 Which steps a profile runs is in `profiles\<Name>\profile.psd1`. Removed apps come back only from the Microsoft Store; everything
@@ -56,7 +56,8 @@ In this order; the reason is shown in the preview and in the report.
 1. Its hardware is there, or you gave `-KeepPrinter`, `-KeepBluetooth` or `-KeepWifi`. If a check cannot run, it stays.
 2. You named it with `-KeepService`.
 3. It is in use: the PC shares a folder, Remote Desktop is on, wired sign-in (802.1X) is set up, the PC has less than 16 GB RAM
-   (SysMain), or Xbox app games are installed (Safe only).
+   (SysMain), port forwarding is set up (IP Helper), or Xbox app games are installed (Safe only). A shared folder also keeps
+   the sharing protocol of the network adapters.
 4. A service that stays enabled depends on it, also when that service belongs to other software. Two dependencies that Windows
    does not declare are listed by hand: the Host Network Service (WSL 2, Docker, Windows Sandbox) needs Internet Connection
    Sharing, and the automatic time zone needs the location service.

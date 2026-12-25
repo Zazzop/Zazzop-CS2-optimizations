@@ -112,3 +112,20 @@ Describe 'Source hygiene' {
         @($stray | ForEach-Object { "line $($_.Extent.StartLineNumber): $($_.Extent.Text)" }) | Should -BeNullOrEmpty
     }
 }
+
+Describe 'Documents' {
+    It 'has no dead link between documents' {
+        $docs = @(Get-ChildItem $root -Filter *.md) + @(Get-ChildItem (Join-Path $root 'docs') -Filter *.md)
+        $anchors = @{}
+        foreach ($d in $docs) {
+            $anchors[$d.FullName] = @([regex]::Matches([IO.File]::ReadAllText($d.FullName), '(?m)^#+ (.+?)\r?$') | ForEach-Object { ($_.Groups[1].Value.ToLowerInvariant() -replace '[^\w\- ]', '') -replace ' ', '-' })
+        }
+        $dead = foreach ($d in $docs) {
+            foreach ($m in [regex]::Matches([IO.File]::ReadAllText($d.FullName), '\]\((?!https?:)([^)\s#]*)(?:#([^)\s]+))?\)')) {
+                $target = if ($m.Groups[1].Value) { [IO.Path]::GetFullPath((Join-Path $d.DirectoryName $m.Groups[1].Value)) } else { $d.FullName }
+                if (-not (Test-Path -LiteralPath $target) -or ($m.Groups[2].Success -and $anchors[$target] -notcontains $m.Groups[2].Value)) { "$($d.Name): $($m.Value)" }
+            }
+        }
+        $dead | Should -BeNullOrEmpty
+    }
+}

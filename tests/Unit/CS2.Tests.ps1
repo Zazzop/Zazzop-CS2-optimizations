@@ -221,6 +221,28 @@ Describe 'Config backup' {
                 'account-222\cs2_machine_convars.vcfg', 'account-222\cs2_user_keys_0_slot0.vcfg', 'game\autoexec.cfg')
         }
     }
+    It 'copies and restores subfolders, but nothing through a link' {
+        $steam = New-TestSteam "$TestDrive\sub"
+        $cfg = "$steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\cfg"
+        $away = "$TestDrive\sub-away"
+        New-Item -ItemType Directory -Force "$cfg\practice\nades", $away | Out-Null
+        [IO.File]::WriteAllText("$cfg\practice\nades\smoke.cfg", 'old'); [IO.File]::WriteAllText("$away\outside.cfg", 'x')
+        New-Item -ItemType Junction -Path "$cfg\linked" -Target $away | Out-Null
+        InModuleScope ZazzopCS2 -Parameters @{ Cfg = $cfg; Away = $away } {
+            param($Cfg, $Away)
+            $name = Backup-CsCs2Config
+            $dir = Join-Path $script:UserDir "cs2-config\$name\game"
+            [IO.File]::Exists("$dir\practice\nades\smoke.cfg") | Should -BeTrue
+            [IO.Directory]::Exists("$dir\linked") | Should -BeFalse
+            [IO.Directory]::Delete("$Cfg\practice", $true)
+            Restore-CsCs2Config $name
+            [IO.File]::ReadAllText("$Cfg\practice\nades\smoke.cfg") | Should -Be 'old'
+            # The folder became a link after the backup: nothing is written to where it leads.
+            [IO.Directory]::Delete("$Cfg\practice", $true); New-Item -ItemType Junction -Path "$Cfg\practice" -Target $Away | Out-Null
+            Restore-CsCs2Config $name
+            [IO.Directory]::Exists("$Away\nades") | Should -BeFalse
+        }
+    }
     It 'never reuses a folder, also in the same second, and lists them' {
         New-TestSteam "$TestDrive\e" | Out-Null
         InModuleScope ZazzopCS2 {

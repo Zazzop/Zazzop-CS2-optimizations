@@ -81,6 +81,9 @@ function Get-CsNicPlan($Nic, $C, $O) {
 function Step-Network($C, $O) {
     Write-Step 'Network adapters'
     $bindings = @(Get-CsTierItems $C.Network $O 'NicBindings')
+    # The Services step keeps LanmanServer in the same two cases. Without this binding nobody could reach the share.
+    $keepShares = (Test-CsServiceInUse 'Shares') -or @(if (Test-CsOption $O 'KeepService') { $O['KeepService'] -split ',' | ForEach-Object { $_.Trim() } }) -contains 'LanmanServer'
+    if ($keepShares) { $bindings = @($bindings | Where-Object { $_ -ne 'ms_server' }); Write-Skip 'File and printer sharing: kept, this PC shares a folder or printer, or you asked for it' }
 
     $adapters = @(Get-CsNetAdapters)
     if (-not $adapters.Count) { Write-Skip 'No physical network adapter found' }

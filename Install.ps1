@@ -16,7 +16,7 @@ param(
     [switch]$KeepPrinter, [switch]$KeepBluetooth, [switch]$KeepWifi, [switch]$KeepOneDrive, [string[]]$KeepStartup, [string[]]$KeepService,
     [switch]$DefenderExclusion, [switch]$Hags, [switch]$QosDscp, [switch]$NoFullscreenOptimizations,
     [ValidateSet('Auto', 'LowLatency', 'MaxPerformance', 'Balanced', 'AmdX3D', 'IntelHybrid', 'None')][string]$PowerProfile,
-    [switch]$PowerPlanOnLaptop, [switch]$ResetCpuTweaks, [string[]]$Dns, [switch]$ResetTcp, [switch]$PreferWifi5GHz,
+    [switch]$PowerPlanOnLaptop, [switch]$ResetCpuTweaks, [switch]$ResetTcp, [switch]$PreferWifi5GHz,
     [switch]$Elevated   # set by the script itself: this is the second try, do not ask for administrator rights again
 )
 $ErrorActionPreference = 'Stop'
@@ -53,7 +53,7 @@ try {
 
     $version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'VERSION') -TotalCount 1).Trim()
     Write-Host "`n  ZAZZOP CS2 OPTIMIZATIONS $version" -ForegroundColor White
-    Write-Host '  Nothing is changed before you have seen the list and confirmed it. Restore undoes everything except removed apps.'
+    Write-Host '  Nothing is changed before you have seen the list and confirmed it. Restore undoes everything except removed apps and deleted Recall snapshots.'
     if ($Preview) { Write-Host '  PREVIEW: nothing will be changed.' -ForegroundColor Magenta }
 
     $checks = @(Test-CsPrerequisites -ReadOnly:$Preview)
@@ -137,10 +137,6 @@ try {
     $options = @{}
     foreach ($k in $PSBoundParameters.Keys) {
         if ($k -notin 'ProfileName', 'AcceptChanges', 'Preview', 'SkipApps', 'SkipSteps', 'Ignore', 'Elevated', 'Verbose') { $options[$k] = $PSBoundParameters[$k] }
-    }
-    if ($options.ContainsKey('Dns')) {
-        $options['Dns'] = @(& $names $Dns)
-        if ($steps -notcontains 'Dns') { throw "The profile $($choice.Name) has no DNS step. Use scripts\Dns.ps1 -Set instead of -Dns." }
     }
     $plan = Invoke-CsRun -ProfileName $choice.Name -Steps $steps -Options $options -Preview
     Show-CsPlanSummary $plan

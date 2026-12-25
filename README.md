@@ -10,10 +10,10 @@ A Windows 11 toolkit for competitive Counter-Strike 2. It switches off what a ga
 GPU options that have a documented reason, and shows you every change before it makes it.
 
 - **Preview first.** Every change is listed, and nothing happens before you confirm.
-- **Backup for every setting.** The old value is on the disk before the new one is written. The one exception is removed apps:
-  those come back only from Microsoft Store.
-- **FACEIT comes first.** A guard checks every change. Secure Boot, TPM, VBS, Memory Integrity, IOMMU, Defender, Windows Update
-  and driver signing are never touched.
+- **Backup for every setting.** The old value is on the disk before the new one is written. Two things cannot come back
+  with Restore: removed apps (Microsoft Store has them) and, from Aggressive on, deleted Recall snapshots.
+- **FACEIT comes first.** A guard checks every change. Secure Boot, TPM, VBS, Memory Integrity, IOMMU and driver
+  signing are never touched. Defender and Windows Update stay on: only active hours and update sharing with other PCs are set.
 - **No FPS promises.** It measures before and after, and says "unclear" when the numbers do not prove anything.
 
 > [!IMPORTANT]
@@ -94,7 +94,7 @@ Each profile includes the one before it. The installer shows what a profile cost
 | Power, desktop with one kind of core | Balanced, faster clock ramp | + no parked cores, PCIe power saving off | + clocks never drop |
 | Power, Intel with E-cores / X3D with two dies | Windows schedules the cores | the same | the same |
 | Network | adapter power saving off, discovery protocols off | + Wi-Fi antennas always on | + interrupt moderation off |
-| You lose | sharing folders and printers **from** this PC | Windows Search speed, Night light, Win+V history, app notifications and more | the same, and Windows troubleshooting |
+| You lose | most startup apps, Game Bar clips, hotspot, Remote Desktop, sharing **from** this PC, printing when no printer is installed | Windows Search speed, Night light, Win+V history, app notifications and more | the same, and Windows troubleshooting |
 | Evidence that it helps CS2 | less background activity, measurable | less background activity, measurable | none: that is why it is separate |
 | To start it, type | `Y` | `YES` | `EXTREME` |
 
@@ -158,7 +158,8 @@ runs on a side is always "unclear". [docs/BENCHMARKING.md](docs/BENCHMARKING.md)
 ```
 
 checks Secure Boot, TPM 2.0, VBS, Memory Integrity, IOMMU, boot settings, driver signing, required services and updates. The same
-checks run before and after every change of a profile, and the tool reports each one that got worse.
+checks run before and after every run, and the tool reports each one that got worse. Run it again after the restart: many
+settings take effect only then.
 
 The rules are data in `modules\FACEIT\FACEIT.psd1`, so they can be updated without new code. FACEIT's support site refuses automated
 reading, so they come from published quotes of its articles. FACEIT may ask some accounts for more.
@@ -170,7 +171,7 @@ reading, so they come from published quotes of its articles. FACEIT may ask some
 .\scripts\Restore.ps1      # as administrator, then restart
 ```
 
-Your own earlier values come back, not the defaults of Windows. Not included: removed apps, and CS2 config files, which have
+Your own earlier values come back, not the defaults of Windows. Not included: removed apps, deleted Recall snapshots, and CS2 config files, which have
 their own backup (`Cs2.ps1 -RestoreConfig`). Also for a PC that does not start: [docs/RESTORE.md](docs/RESTORE.md)
 
 ## What was tested

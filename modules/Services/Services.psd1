@@ -38,7 +38,7 @@
         #   Printer    a real (non-PDF/XPS) printer is installed
         #   Bluetooth  the PC has a Bluetooth radio, or a Bluetooth device is paired
         #   Wifi       the PC has a wireless adapter, or it is a laptop
-        #   Laptop     a battery exists (sensors drive auto-brightness / rotation, location finds a lost laptop)
+        #   Laptop     a battery exists (sensors drive auto-brightness / rotation)
         #   Touch      a touch screen or pen digitizer exists
         #   XboxPad    an Xbox controller or wireless adapter is connected
         #   DualCcdX3D a Ryzen 9 X3D whose V-Cache sits on one of two dies: Windows needs Game Bar to pick the right one
@@ -51,7 +51,7 @@
             @{ Name = 'Bluetooth';       Detect = 'Bluetooth';  Services = @('bthserv', 'BTAGService', 'BthAvctpSvc'); UserServices = @('BluetoothUserService', 'DeviceAssociationBrokerSvc', 'DevicePickerUserSvc', 'DevicesFlowUserSvc') }
             # McmSvc (24H2+, mobile broadband) depends on wlpasvc and WwanSvc
             @{ Name = 'Wi-Fi / WWAN';    Detect = 'Wifi';       Services = @('WlanSvc', 'WwanSvc', 'dot3svc', 'wlpasvc', 'McmSvc', 'WFDSConMgrSvc', 'wcncsvc'); UserServices = @() }
-            @{ Name = 'Laptop sensors and location'; Detect = 'Laptop'; Services = @('SensorService', 'SensrSvc', 'SensorDataService', 'lfsvc'); UserServices = @() }
+            @{ Name = 'Laptop sensors'; Detect = 'Laptop'; Services = @('SensorService', 'SensrSvc', 'SensorDataService'); UserServices = @() }
             @{ Name = 'Touch / pen';     Detect = 'Touch';      Services = @(); UserServices = @('PenService') }
             @{ Name = 'Xbox controller'; Detect = 'XboxPad';    Services = @('XboxGipSvc'); UserServices = @() }
             @{ Name = 'Game Bar recording'; Detect = 'DualCcdX3D'; Services = @(); UserServices = @('BcastDVRUserService') }
@@ -63,7 +63,7 @@
             'WSearch',                                                # Start menu, Explorer and Outlook search get slow or incomplete
             'WerSvc', 'wercplsupport',                                # no crash reports when CS2 or a driver crashes (Microsoft: "Don't disable", for that reason)
             'CDPSvc',                                                 # Night light, Phone Link, nearby sharing
-            'lfsvc',                                                  # laptops too: no Find my device, no automatic time zone, weather and maps ask for a place
+            'lfsvc',                                                  # no Find my device, no automatic time zone, weather and maps ask for a place
             'ShellHWDetection',                                       # AutoPlay: no window when a USB drive or camera is connected; open it in Explorer
             'wuqisvc'                                                 # usage and quality insights (24H2+): Windows cannot use them to repair or personalise itself
         )
@@ -102,7 +102,8 @@
         @{ Check = 'Shares';        Why = 'this PC shares a folder or printer'; Services = @('LanmanServer') }
         @{ Check = 'RemoteDesktop'; Why = 'Remote Desktop is switched on';      Services = @('TermService', 'UmRdpService', 'SessionEnv') }
         @{ Check = 'Wired8021X';    Why = 'wired sign-in (802.1X) is set up';   Services = @('dot3svc') }
-        @{ Check = 'XboxGames';     Why = 'Xbox app games are installed';       Services = @('XblAuthManager', 'XblGameSave', 'XboxNetApiSvc'); MaxTier = 'Safe' }
+        @{ Check = 'XboxGames';     Why = 'Xbox app games are installed';       Services = @('XblAuthManager', 'XblGameSave', 'XboxNetApiSvc', 'iphlpsvc'); MaxTier = 'Safe' }   # iphlpsvc: Teredo, for party chat and multiplayer
+        @{ Check = 'PortProxy';     Why = 'port forwarding (netsh portproxy) is set up'; Services = @('iphlpsvc') }
         # Memory compression is reported to stop with SysMain. Microsoft documents neither that nor the opposite, so a PC that
         # may have to use the page file keeps it.
         @{ Check = 'LowMemory';     Why = 'less than 16 GB RAM'; Services = @('SysMain') }

@@ -31,6 +31,7 @@ function Test-CsServiceInUse([string]$Check) {
             'RemoteDesktop' { (Get-CsRegValue 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' 'fDenyTSConnections') -eq 0 }
             'Wired8021X'    { (Get-CsRegValue 'HKLM:\SYSTEM\CurrentControlSet\Services\dot3svc' 'Start') -eq 2 }   # on demand unless somebody set it up
             'XboxGames'     { (Get-CsRegValue 'HKLM:\SYSTEM\CurrentControlSet\Services\GamingServices' 'Start') -in 2, 3 }
+            'PortProxy'     { @(Get-ChildItem -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\PortProxy' -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.ValueCount }).Count -gt 0 }
             'LowMemory'     { (Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).TotalPhysicalMemory -lt 15GB }   # 16 GB minus what the graphics chip takes
             default         { $true }
         }

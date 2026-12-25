@@ -17,6 +17,10 @@
         'Settings sync and Windows Backup off'
         'Xbox app and Game Bar removed: no sign-in to Xbox app games'
         'Streaming, social and PC maker offer apps removed'
+        'Programs can start slower the first time (SysMain off on SSDs with 16 GB RAM or more)'
+        'Media Player and Clock removed; no "now playing" panel for media keys'
+        'Smart card readers you add later do not work until Restore'
+        'WSL files not shown in Explorer; Store apps cannot use the AI models of Windows'
         'Desktop PCs: own power plan "Zazzop CS2", somewhat more power use'
         'Intel Wi-Fi keeps all antennas on: slightly more battery use on a laptop'
     )

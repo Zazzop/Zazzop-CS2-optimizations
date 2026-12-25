@@ -297,11 +297,31 @@ Describe 'Feature report' {
     }
 }
 
+Describe 'Things in use' {
+    It 'a shared folder keeps the sharing protocol of the adapters too' {
+        InModuleScope ZazzopCS2 {
+            Mock Test-CsHardware { $true }; Mock Get-CsNicPlan { @{} }; Mock Show-CsNetAdapter { }
+            Mock Get-CsNetAdapters { [pscustomobject]@{ Name = 'Ethernet'; Guid = '{0}'; Properties = @() } }
+            Mock Get-NetAdapterPowerManagement { }
+            Mock Get-NetAdapterBinding { [pscustomobject]@{ ComponentID = 'ms_server'; Enabled = $true; DisplayName = 'x' }, [pscustomobject]@{ ComponentID = 'ms_lldp'; Enabled = $true; DisplayName = 'y' } }
+            $ids = { param($O) @(Step-Network (Get-CsCatalog) $O 6>$null | Where-Object { $_.List -eq 'NicBindings' } | ForEach-Object { $_.Entry.ComponentID }) }
+            Mock Test-CsServiceInUse { $true };  & $ids @{ Tier = 'Safe' } | Should -Be 'ms_lldp'
+            Mock Test-CsServiceInUse { $false }; & $ids @{ Tier = 'Safe' } | Should -Be 'ms_server', 'ms_lldp'
+            & $ids @{ Tier = 'Safe'; KeepService = 'Spooler, LanmanServer' } | Should -Be 'ms_lldp'
+        }
+    }
+    It 'Xbox app games and port forwarding keep the IP Helper' {
+        $rules = (Get-CsCatalog).Services.InUse | Where-Object { $_.Services -contains 'iphlpsvc' }
+        $rules.Check | Should -Be 'XboxGames', 'PortProxy'
+    }
+}
+
 Describe 'Startup and privacy' {
     It 'startup entry "<Name>": stays = <Stays>' -TestCases @(
         @{ Name = 'Adobe Creative Cloud'; Stays = $false }, @{ Name = 'Creative App'; Stays = $true }, @{ Name = 'LoginHelper'; Stays = $false }, @{ Name = 'Logitech G HUB'; Stays = $true }
         @{ Name = 'IntelliJ Toolbox'; Stays = $false }, @{ Name = 'Intel Graphics'; Stays = $true }, @{ Name = 'NVDA'; Stays = $true }, @{ Name = 'WaveBrowser'; Stays = $false }
-        @{ Name = 'GoogleUpdaterTaskUser160'; Stays = $true }, @{ Name = 'Spotify'; Stays = $false }
+        @{ Name = 'GoogleUpdaterTaskUser160'; Stays = $true }, @{ Name = 'Spotify'; Stays = $false }, @{ Name = 'ESearch'; Stays = $false }
+        @{ Name = 'Riot Vanguard'; Stays = $true }, @{ Name = 'ESEA Client'; Stays = $true }, @{ Name = 'DS4Windows'; Stays = $true }, @{ Name = 'reWASD'; Stays = $true }, @{ Name = 'EqualizerAPO Peace'; Stays = $true }, @{ Name = 'HPAudioSwitch'; Stays = $true }, @{ Name = 'Cisco Secure Client'; Stays = $true }, @{ Name = 'FortiClient'; Stays = $true }, @{ Name = 'CyberGhost'; Stays = $true }, @{ Name = 'Radmin VPN'; Stays = $true }, @{ Name = 'LogMeIn Hamachi'; Stays = $true }, @{ Name = 'Dropbox'; Stays = $true }, @{ Name = 'GoogleDriveFS'; Stays = $true }, @{ Name = 'Backblaze'; Stays = $true }
     ) {
         InModuleScope ZazzopCS2 -Parameters @{ Name = $Name; Stays = $Stays } {
             param($Name, $Stays)

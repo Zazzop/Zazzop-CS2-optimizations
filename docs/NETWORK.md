@@ -29,7 +29,7 @@ its driver lists the value as valid. "Driver" means the default differs between 
 | Receive side scaling (`*RSS`) | on | on | repairs a tweak guide's "off" | [4] |
 | Intel Wi-Fi: U-APSD (`uAPSDSupport`) | off | off | Intel: can lower receive throughput with some access points | [5] |
 | LLDP and link-layer topology discovery | unbound | bound | not needed to play; less background traffic | - |
-| File and printer sharing (`ms_server`) | unbound | bound | other PCs can no longer open shares **on this PC**. Opening shares elsewhere still works | - |
+| File and printer sharing (`ms_server`) | unbound, unless this PC shares a folder or printer | bound | other PCs can no longer open shares **on this PC**. Opening shares elsewhere still works | - |
 | NetBIOS over TCP/IP | off, not on domain PCs | from DHCP | old name broadcasts | - |
 
 ### Aggressive
