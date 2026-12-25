@@ -1,4 +1,5 @@
-# Network adapters: energy saving off, RSS on, discovery bindings and NetBIOS off. TCP settings do not matter for CS2 (UDP).
+# The Network step: energy saving off, RSS on, discovery bindings and NetBIOS off. TCP settings do not matter for CS2 (UDP):
+# the option ResetTcp only undoes what tweak guides did to them.
 Register-CsStep 'Network' 90 'Network adapter power saving and discovery protocols off'
 
 $script:QosName = 'Zazzop-CS2'
@@ -22,7 +23,7 @@ Register-CsChangeType 'NicProps' -Apply {
     'Done'
 } -Validate {
     param($Entry, $Catalog)
-    @(Get-CsAllItems $Catalog.Network 'NicProperties' | ForEach-Object { if ($_ -is [hashtable]) { $_.Keys } else { $_ } }) -contains $Entry.Keyword -and "$($Entry.Value)" -match '^-?\d{1,6}$'
+    @(Get-CsNicKeywords $Catalog.Network) -contains $Entry.Keyword -and "$($Entry.Value)" -match '^-?[0-9]{1,6}$'
 } -Text { param($Entry) "$($Entry.Adapter): $($Entry.Keyword)" }
 
 Register-CsChangeType 'NicPower' -Apply {
@@ -55,46 +56,64 @@ Register-CsChangeType 'QosPolicies' -Apply {
     'Done'
 } -Validate { param($Entry) "$Entry" -eq $script:QosName } -Text { param($Entry) "QoS policy $Entry" }
 
-function Step-Network($C, $O) {
-    Write-Step 'Network adapters'
+# Every keyword this tool may set, in any tier, option or older version.
+function Get-CsNicKeywords($Data) {
+    foreach ($x in Get-CsAllItems $Data 'NicProperties') { if ($x -is [hashtable]) { $x.Keys } else { $x } }
+    foreach ($x in @(Get-CsAllItems $Data 'VendorProperties') + $Data.PreferWifi5GHz) { $x.Set.Keys }
+    $Data.Offloads
+}
+
+# Keyword -> value for one adapter: the general list of the tier, then what is meant for this vendor and kind.
+function Get-CsNicPlan($Nic, $C, $O) {
     $want = @{}
     foreach ($set in @(Get-CsTierItems $C.Network $O 'NicProperties')) { foreach ($kw in $set.Keys) { $want[$kw] = [string]$set[$kw] } }
+    $special = @(Get-CsTierItems $C.Network $O 'VendorProperties')
+    if (Test-CsOption $O 'PreferWifi5GHz') { $special += $C.Network.PreferWifi5GHz }
+    foreach ($v in $special) {
+        if ($v.Vendor -eq $Nic.Vendor -and $v.Kind -eq $Nic.Kind) { foreach ($kw in $v.Set.Keys) { $want[$kw] = [string]$v.Set[$kw] } }
+    }
+    if (Test-CsOption $O 'ResetTcp') {
+        foreach ($p in $Nic.Properties) { if ($C.Network.Offloads -contains $p.Keyword -and $null -ne $p.Default) { $want[$p.Keyword] = $p.Default } }
+    }
+    $want
+}
+
+function Step-Network($C, $O) {
+    Write-Step 'Network adapters'
     $bindings = @(Get-CsTierItems $C.Network $O 'NicBindings')
 
-    $adapters = @(Get-CsPhysicalAdapters)
+    $adapters = @(Get-CsNetAdapters)
     if (-not $adapters.Count) { Write-Skip 'No physical network adapter found' }
     foreach ($a in $adapters) {
-        $kind = if (Test-CsWireless $a) { 'wireless' } else { 'wired' }
-        Write-Host "  $($a.Name) - $($a.InterfaceDescription) ($kind)" -ForegroundColor White
-        $id = "$($a.InterfaceGuid)"
+        Show-CsNetAdapter $a
+        $want = Get-CsNicPlan $a $C $O
 
         # Advanced properties by keyword: only when present and the value is accepted.
-        foreach ($prop in @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue)) {
-            $kw = "$($prop.RegistryKeyword)"
-            if (-not $want.ContainsKey($kw)) { continue }
-            $cur = "$(@($prop.RegistryValue)[0])"
-            if ($cur -eq $want[$kw] -or $cur -notmatch '^-?\d{1,6}$') { continue }
-            $valid = @($prop.ValidRegistryValues | Where-Object { $null -ne $_ })
-            if ($valid.Count -and $valid -notcontains $want[$kw]) { continue }
-            New-CsChange 'NicProps' ([pscustomobject]@{ Adapter = $a.Name; Guid = $id; Keyword = $kw; Value = $cur }) "$($prop.DisplayName): $($prop.DisplayValue) -> $($want[$kw])" $want[$kw]
+        foreach ($p in $a.Properties) {
+            if (-not $want.ContainsKey($p.Keyword)) { continue }
+            $new = $want[$p.Keyword]
+            if ($p.Value -eq $new -or $p.Value -notmatch '^-?[0-9]{1,6}$' -or $new -notmatch '^-?[0-9]{1,6}$' -or -not (Test-CsNicValue $p $new)) { continue }
+            New-CsChange 'NicProps' ([pscustomobject]@{ Adapter = $a.Name; Guid = $a.Guid; Keyword = $p.Keyword; Value = $p.Value }) "$($p.Name) ($($p.Keyword)): $($p.Text) -> $new" $new
         }
 
         # Windows may switch the adapter off to save power.
         $pm = try { Get-NetAdapterPowerManagement -Name $a.Name -ErrorAction Stop } catch { $null }   # not available on every adapter
         if ($pm -and "$($pm.AllowComputerToTurnOffDevice)" -eq 'Enabled') {
-            New-CsChange 'NicPower' ([pscustomobject]@{ Adapter = $a.Name; Guid = $id; Value = 'Enabled' }) 'Allow the computer to turn off this device: off' $null
+            New-CsChange 'NicPower' ([pscustomobject]@{ Adapter = $a.Name; Guid = $a.Guid; Value = 'Enabled' }) 'Allow the computer to turn off this device: off' $null
         }
 
         foreach ($b in @(Get-NetAdapterBinding -Name $a.Name -ErrorAction SilentlyContinue)) {
             if ($b.Enabled -and $bindings -contains $b.ComponentID) {
-                New-CsChange 'NicBindings' ([pscustomobject]@{ Adapter = $a.Name; Guid = $id; ComponentID = $b.ComponentID }) "binding off: $($b.DisplayName)" $null
+                New-CsChange 'NicBindings' ([pscustomobject]@{ Adapter = $a.Name; Guid = $a.Guid; ComponentID = $b.ComponentID }) "binding off: $($b.DisplayName)" $null
             }
         }
 
         # NetBIOS over TCP/IP: legacy LAN name broadcasts. Kept on domain PCs.
-        $nbt = "HKLM:\SYSTEM\CurrentControlSet\Services\NetBT\Parameters\Interfaces\Tcpip_$id"
+        $nbt = "HKLM:\SYSTEM\CurrentControlSet\Services\NetBT\Parameters\Interfaces\Tcpip_$($a.Guid)"
         if ((Test-Path -LiteralPath $nbt) -and -not (Test-CsHardware 'Domain')) { New-CsRegChange $nbt 'NetbiosOptions' 'DWord' 2 'NetBIOS over TCP/IP: off' }
     }
+
+    if (Test-CsOption $O 'ResetTcp') { Get-CsTcpRepairs $C.Network.Tcp }
 
     if (Test-CsOption $O 'QosDscp') {
         New-CsRegChanges $C.Network.Qos.Registry
