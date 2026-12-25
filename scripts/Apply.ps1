@@ -11,7 +11,7 @@ param(
     [ValidateSet('SafeCompetitive', 'AggressiveCompetitive', 'ExtremeExperimental')][Alias('Profile')][string]$ProfileName = 'SafeCompetitive',
     [string[]]$Steps,
     [switch]$KeepPrinter, [switch]$KeepBluetooth, [switch]$KeepWifi, [switch]$KeepOneDrive, [string[]]$KeepStartup,
-    [switch]$DefenderExclusion, [switch]$Hags, [switch]$QosDscp, [switch]$NoFullscreenOptimizations,
+    [switch]$DefenderExclusion, [switch]$Hags, [switch]$QosDscp, [switch]$NoFullscreenOptimizations, [switch]$ResetTcp, [switch]$PreferWifi5GHz,
     [switch]$Preview
 )
 Import-Module (Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1') -Force -DisableNameChecking

@@ -20,9 +20,12 @@ function Get-BackupListing {
 $runs = @(
     'Preview.ps1 -Profile SafeCompetitive'
     'Preview.ps1 -Profile AggressiveCompetitive'
-    'Preview.ps1 -Profile ExtremeExperimental -Hags -QosDscp -NoFullscreenOptimizations'
+    'Preview.ps1 -Profile ExtremeExperimental -Hags -QosDscp -NoFullscreenOptimizations -ResetTcp -PreferWifi5GHz'
     'Apply.ps1 -Profile SafeCompetitive -Steps Network,GPU -Preview'
     'Audit.ps1'
+    'Dns.ps1 -Test -Rounds 1'
+    'Dns.ps1 -Set Cloudflare -Preview'
+    'NetworkTest.ps1 -Rounds 10'
 )
 $notRun = @('Restore')   # changes the PC; covered by tests\Integration
 $before = Get-BackupListing

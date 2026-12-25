@@ -11,6 +11,7 @@
         'Connected devices and clipboard history off: no Night light, Phone Link or Win+V history'
         'Store apps cannot run in the background: no notifications from them'
         'Apps removed for good: OneDrive, Xbox Game Bar, Outlook, Sticky Notes, Camera, Clipchamp, To Do, Phone Link and more'
+        'Intel Wi-Fi keeps all antennas on: slightly more battery use on a laptop'
     )
     Confirm = 'YES'
 }

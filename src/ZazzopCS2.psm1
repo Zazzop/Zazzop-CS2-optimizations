@@ -25,7 +25,9 @@ $script:SidSystem   = New-Object System.Security.Principal.SecurityIdentifier 'S
 
 # Core first: the modules register their steps and kinds of changes with it. Order inside a folder does not matter.
 foreach ($folder in 'src\Core', 'src\Detection', 'src\Validation', 'src\Backup', 'src\Restore', 'src\Audit', 'src\UI', 'modules') {
-    foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $script:RepoRoot $folder) -Recurse -File -Filter '*.ps1' | Sort-Object FullName)) { . $file.FullName }
+    $dir = Join-Path $script:RepoRoot $folder
+    if (-not (Test-Path -LiteralPath $dir)) { throw "$folder is missing: download the project again." }
+    foreach ($file in @(Get-ChildItem -LiteralPath $dir -Recurse -File -Filter '*.ps1' | Sort-Object FullName)) { . $file.FullName }
 }
 
 Export-ModuleMember -Function *-Cs*
