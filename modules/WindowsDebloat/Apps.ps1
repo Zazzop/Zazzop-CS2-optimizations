@@ -20,6 +20,7 @@ function Uninstall-CsOneDrive {
     $running = @(Get-Process OneDrive -ErrorAction SilentlyContinue)
     if (-not $exe -and -not $running.Count) { Write-Skip 'not installed'; return $false }
     if ($script:Preview) { Write-Ok 'uninstall OneDrive'; return $true }
+    Confirm-CsRestorePoint
     # /shutdown finishes what it is writing, unlike killing it. Never start the copy in LOCALAPPDATA:
     # every program of the user can replace that file, and this process has administrator rights.
     $machineWide = "$env:ProgramFiles\Microsoft OneDrive\OneDrive.exe"
@@ -58,6 +59,7 @@ function Invoke-CsApps($State, $C, $O) {
         if ($app.Action -eq 'Blocked') { Add-Item "remove $name" 'Blocked' $app.Why; Write-Bad "blocked by the FACEIT guard: $name"; continue }
         if ($app.Action -eq 'Keep') { Write-Skip "kept: $name ($($app.Why))"; continue }
         if ($script:Preview) { Write-Ok "remove $name"; Add-Item "remove $name" 'Planned' ''; continue }
+        Confirm-CsRestorePoint
         $hit = $false
         foreach ($pkg in $app.Packages) {
             try { Remove-AppxPackage -Package $pkg.PackageFullName -AllUsers -ErrorAction Stop; $hit = $true }

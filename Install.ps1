@@ -15,10 +15,14 @@ param(
     [switch]$AcceptChanges, [switch]$Preview, [switch]$SkipApps, [string[]]$SkipSteps, [string[]]$Ignore,
     [switch]$KeepPrinter, [switch]$KeepBluetooth, [switch]$KeepWifi, [switch]$KeepOneDrive, [string[]]$KeepStartup, [string[]]$KeepService,
     [switch]$DefenderExclusion, [switch]$Hags, [switch]$QosDscp, [switch]$NoFullscreenOptimizations,
-    [ValidateSet('Auto', 'LowLatency', 'MaxPerformance', 'Balanced', 'AmdX3D', 'IntelHybrid', 'None')][string]$PowerProfile,
+    [ValidateSet('Auto', 'LowLatency', 'MaxPerformance', 'Balanced', 'AmdX3D', 'IntelHybrid', 'WindowsBalanced', 'None')][string]$PowerProfile,
     [switch]$PowerPlanOnLaptop, [switch]$ResetCpuTweaks, [switch]$ResetTcp, [switch]$PreferWifi5GHz,
     [switch]$Elevated   # set by the script itself: this is the second try, do not ask for administrator rights again
 )
+if ($PSVersionTable.PSEdition -ne 'Core' -and ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    # Not from Documents: every program of the user can put a module there, and here it would run as administrator.
+    $env:PSModulePath = "$PSHOME\Modules;$([Environment]::GetFolderPath('ProgramFiles'))\WindowsPowerShell\Modules"
+}
 $ErrorActionPreference = 'Stop'
 $stages = 14
 function Write-Stage([int]$Number, [string]$Title) { Write-Host ("`n[{0,2}/{1}] {2}" -f $Number, $stages, $Title) -ForegroundColor Cyan }

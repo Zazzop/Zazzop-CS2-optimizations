@@ -151,5 +151,17 @@ Describe 'Which steps run' {
         { Invoke-CsRun -Profile SafeCompetitive -Steps 'Netwrk', 'CPU' -Preview } | Should -Throw "*Unknown step 'Netwrk'*"
         { Invoke-CsRun -Profile SafeCompetitive -Steps 'Dns', 'CPU' -Preview } | Should -Throw '*has no step Dns*'
     }
+    It 'a run without a change makes no restore point, one with a change makes one' {
+        InModuleScope ZazzopCS2 {
+            Mock Test-CsAdmin { $true }; Mock Initialize-CsBackupDir { }; Mock Start-Transcript { }; Mock Stop-Transcript { }; Mock Get-CsFaceitChecks { }
+            Mock New-CsRestorePoint { }; Mock Save-CsState { }; Mock Invoke-CsChange { }; Mock Get-CsBlockReason { }
+            Mock Step-CPU { }; Mock Step-GPU { }
+            [void](Invoke-CsRun -Steps CPU, GPU)
+            Should -Invoke New-CsRestorePoint -Times 0 -Exactly
+            Mock Step-CPU { New-CsChange 'Registry' ([pscustomobject]@{ Path = 'p'; Name = 'n' }) 'x' 1 }; Mock Step-GPU { New-CsChange 'Registry' ([pscustomobject]@{ Path = 'p'; Name = 'm' }) 'y' 1 }
+            [void](Invoke-CsRun -Steps CPU, GPU)
+            Should -Invoke New-CsRestorePoint -Times 1 -Exactly
+        }
+    }
     It 'takes a tier in any case' { InModuleScope ZazzopCS2 { Test-CsTier @{ Tier = 'extreme' } 'Aggressive' | Should -BeTrue; Get-CsTier @{ Tier = 'aggressive' } | Should -BeExactly 'Aggressive' } }
 }

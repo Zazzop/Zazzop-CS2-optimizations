@@ -76,6 +76,11 @@
             Text = 'Energy preference of "Best performance", PCI Express links stay awake. Core parking and P/E-core scheduling stay with Windows and Thread Director.'
             Values = @{ PERFEPP = 25; PERFEPP1 = 25; PERFEPP2 = 25; PROCTHROTTLEMAX = 100; PROCTHROTTLEMAX1 = 100; ASPM = 0 }
         }
+        WindowsBalanced = @{
+            Own = $false
+            Text = 'The unchanged Balanced plan of Windows.'
+            Values = @{}
+        }
         AmdX3D = @{
             Own = $false
             Text = 'The unchanged Balanced plan of Windows. AMD tunes core parking for exactly this plan, and the second die has to be able to park.'

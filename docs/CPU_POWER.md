@@ -40,7 +40,7 @@ scripts\Restore.ps1                       old plan active again, our plan delete
 | Desktop with one kind of core | Balanced | LowLatency | MaxPerformance |
 
 On Safe a plan other than Balanced is somebody's choice and is kept (except for AmdX3D). A policy that sets the plan always wins.
-`PowerProfile` can also be `None` or the name of a profile.
+`PowerProfile` can also be `None`, the name of a profile, or `WindowsBalanced`: back to the unchanged Balanced plan of Windows.
 
 ## Every setting that is written
 

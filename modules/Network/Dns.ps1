@@ -71,7 +71,8 @@ function Set-CsDnsServers($Adapter, [string[]]$IPv4, [string[]]$IPv6) {
         if (Test-CsDnsSame $guid $v4 $v6) { return }
         Start-Sleep -Milliseconds 200
     }
-    throw 'Windows did not take over the DNS servers'
+    $got = Get-CsStaticDns $guid
+    throw "Windows did not take over the DNS servers (it has $(Get-CsDnsText $got.IPv4 $got.IPv6))"
 }
 
 # Entry: what was entered by hand before, per family. The name starts with Nic so that Restore keeps adapters apart by GUID.
@@ -112,17 +113,16 @@ function Step-Dns($C, $O) {
     if (-not $adapters.Count) { Write-Skip 'No connected physical network adapter' }
     foreach ($a in $adapters) {
         $guid = "$($a.InterfaceGuid)"
-        # One half of a bridge, a team or a virtual switch carries no IP itself, and has no name servers to set.
-        $bound = @(Get-NetAdapterBinding -Name $a.Name -ErrorAction SilentlyContinue)
-        if ($bound.Count -gt 1 -and -not @($bound | Where-Object { $_.Enabled -and $_.ComponentID -in 'ms_tcpip', 'ms_tcpip6' }).Count) { Write-Skip "$($a.Name): carries no IP itself, nothing to set"; continue }
+        # One half of a bridge, a team or a virtual switch carries no IP itself. And IPv6 can be off for the adapter or for Windows.
+        $ip = @(Get-NetIPInterface -InterfaceIndex $a.ifIndex -ErrorAction SilentlyContinue | ForEach-Object { "$($_.AddressFamily)" })
+        if (-not $ip.Count) { Write-Skip "$($a.Name): carries no IP itself, nothing to set"; continue }
         $now = Get-CsStaticDns $guid
         if (-not $now.Readable) { Write-Skip "$($a.Name): holds something that is not an address, left alone"; continue }
         if ($now.PerNetwork) { Write-Skip "$($a.Name): DNS is set for this network in Windows Settings, which wins over this. Change it there"; continue }
         $new = @{ IPv4 = $choice.IPv4; IPv6 = $choice.IPv6 }
         if ($choice.Name -ne 'Automatic') {
-            # Setting IPv6 servers fails on an adapter without IPv6. A family without new servers stays as it is.
-            $v6 = Get-NetAdapterBinding -Name $a.Name -ComponentID 'ms_tcpip6' -ErrorAction SilentlyContinue
-            if (-not $v6 -or -not $v6.Enabled) { $new.IPv6 = @() }
+            # A family without new servers stays as it is.
+            foreach ($f in 'IPv4', 'IPv6') { if ($ip -notcontains $f) { $new[$f] = @() } }
             if (-not $new.IPv4.Count) { $new.IPv4 = $now.IPv4 }
             if (-not $new.IPv6.Count) { $new.IPv6 = $now.IPv6 }
             if (-not $choice.IPv4.Count -or -not $choice.IPv6.Count) { Write-Skip "$($a.Name): only one of IPv4 and IPv6 was given, Windows keeps using the current servers of the other one too" }

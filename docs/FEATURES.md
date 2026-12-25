@@ -33,7 +33,7 @@ For `Preview.ps1`, `Apply.ps1` and `Install.ps1`.
 | `-KeepOneDrive` | OneDrive is not removed (Aggressive, Extreme) |
 | `-KeepStartup <names>` | these startup apps stay on |
 | `-KeepService <names>` | these services stay as they are |
-| `-PowerProfile <name>` | `Auto` (default), `Balanced`, `LowLatency`, `MaxPerformance`, `IntelHybrid`, `AmdX3D`, `None` |
+| `-PowerProfile <name>` | `Auto` (default), `Balanced`, `LowLatency`, `MaxPerformance`, `IntelHybrid`, `AmdX3D`, `WindowsBalanced`, `None` |
 | `-PowerPlanOnLaptop` | the power plan also changes on a laptop, plugged-in values only |
 | `-ResetCpuTweaks` | scheduler and timer values back to the Windows defaults |
 | `-ResetTcp` | TCP settings back to the Windows defaults |

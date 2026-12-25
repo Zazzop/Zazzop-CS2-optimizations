@@ -302,7 +302,8 @@ Describe 'DNS step' {
             Mock Start-Sleep { }
             Mock Get-CsPhysicalAdapters { New-TestAdapter; New-TestAdapter @{ Name = 'Wi-Fi'; Status = 'Disconnected' } }
             Mock Get-NetAdapter { New-TestAdapter }
-            Mock Get-NetAdapterBinding { [pscustomobject]@{ ComponentID = 'ms_tcpip6'; Enabled = $script:v6on } }
+            $script:v4on = $true
+            Mock Get-NetIPInterface { if ($script:v4on) { [pscustomobject]@{ AddressFamily = 'IPv4' } }; if ($script:v6on) { [pscustomobject]@{ AddressFamily = 'IPv6' } } }
             Mock Get-CsStaticDns { $script:dns.Clone() }
             # Behaves like the cmdlet: reset clears both families, addresses replace only their own family.
             Mock Set-DnsClientServerAddress {
@@ -357,6 +358,8 @@ Describe 'DNS step' {
             $script:v6on = $false
             $c = @(Step-Dns (Get-CsCatalog) @{ Dns = 'Cloudflare' })[0]
             $c.New.IPv4.Count | Should -Be 2; @($c.New.IPv6).Count | Should -Be 0
+            $script:v4on = $false   # half of a bridge
+            @(Step-Dns (Get-CsCatalog) @{ Dns = 'Cloudflare' }).Count | Should -Be 0
         }
     }
     It 'leaves alone <Case>' -ForEach @(

@@ -19,7 +19,7 @@ Undo one run alone only if it is the newest one. If a newer run changed the same
 
 `C:\ProgramData\Zazzop-CS2`, one `backup-<date>-<time>.json` per run. Only administrators and SYSTEM can open the folder. Finished backups move to the subfolder `restored`, complete, so nothing is lost.
 
-A restore point is made before a run too, when Windows allows it. It is a second way out, not the first: System Restore also takes back updates and programs installed since.
+A restore point is made before a run too, when Windows allows it and there is something to change. If System Protection is off for the Windows drive, this turns it on, and Restore leaves it on. It is a second way out, not the first: System Restore also takes back updates and programs installed since.
 
 ## What Restore puts back
 

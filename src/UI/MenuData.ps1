@@ -54,9 +54,9 @@ function Get-CsMenu {
         New-CsMenuItem '' 'Set the TCP settings back to the Windows defaults' 'Apply' '' @{ Steps = @('Network'); ResetTcp = $true } 'Yes' 'Undoes TCP tweaks of other tools. CS2 itself uses UDP'
     )
     New-CsAreaMenu '11' 'Power Plan Manager' 'Show the power plans' 'PowerPlan.ps1' @('PowerPlan') @(
-        New-CsMenuItem '' 'Use the low latency plan' 'Apply' '' @{ Steps = @('PowerPlan'); PowerProfile = 'LowLatency' } 'Yes' 'More power use and heat than Balanced'
-        New-CsMenuItem '' 'Use the maximum performance plan' 'Apply' '' @{ Steps = @('PowerPlan'); PowerProfile = 'MaxPerformance' } 'Yes' 'The most power use and heat; may lower the boost clock when cooling is weak'
-        New-CsMenuItem '' 'Use the Balanced plan of Windows' 'Apply' '' @{ Steps = @('PowerPlan'); PowerProfile = 'Balanced' } 'Yes'
+        New-CsMenuItem '' 'Use the low latency plan' 'Apply' '' @{ Steps = @('PowerPlan'); PowerProfile = 'LowLatency'; PowerPlanOnLaptop = $true } 'Yes' 'More power use and heat than Balanced. On a laptop it replaces the tuning of the maker while plugged in'
+        New-CsMenuItem '' 'Use the maximum performance plan' 'Apply' '' @{ Steps = @('PowerPlan'); PowerProfile = 'MaxPerformance'; PowerPlanOnLaptop = $true } 'Yes' 'The most power use and heat; may lower the boost clock when cooling is weak'
+        New-CsMenuItem '' 'Use the Balanced plan of Windows' 'Apply' '' @{ Steps = @('PowerPlan'); PowerProfile = 'WindowsBalanced'; PowerPlanOnLaptop = $true } 'Yes'
     )
     New-CsAreaMenu '12' 'CS2 Optimization' 'Analyse the CS2 installation' 'Cs2.ps1' @('CS2') @(
         New-CsMenuItem '' 'Check the launch options' 'Script' 'Cs2.ps1' @{ LaunchOptions = $true }

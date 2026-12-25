@@ -24,6 +24,7 @@ function Invoke-CsStep([string]$Step, $State, $Catalog, $Options) {
         Write-Host "  $($changes.Count) change(s) planned" -ForegroundColor White
     } else {
         if ($changes.Count) {
+            Confirm-CsRestorePoint
             foreach ($c in $changes) { [void]$State.($c.List).Add($c.Entry) }
             Save-CsState $State   # on the disk before the first change
         }
@@ -72,6 +73,14 @@ function New-CsRestorePoint([string]$Text) {
         }
         Write-Ok 'Restore point created'
     } catch { Write-Bad "No restore point: $(Get-CsErrorText $_). The JSON backup still covers every change." }
+}
+
+# Right before the first change of a run, and only then: a run that finds nothing to do leaves no trace.
+function Confirm-CsRestorePoint {
+    if ($script:Preview -or -not $script:RestorePointText) { return }
+    $text = $script:RestorePointText
+    $script:RestorePointText = ''
+    New-CsRestorePoint $text
 }
 
 # FACEIT checks with a worse status than before the run: ok -> warn counts too, because VBS, IOMMU and HVCI only warn.
@@ -149,7 +158,7 @@ function Invoke-CsRun {
             $log = Join-Path $script:BackupDir ("log-{0}.txt" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
             Start-Transcript -Path $log -Force | Out-Null
             $result.Log = $log
-            New-CsRestorePoint "$($script:ToolName): $(if ($ProfileName) { $ProfileName } else { $wanted -join ', ' })"
+            $script:RestorePointText = "$($script:ToolName): $(if ($ProfileName) { $ProfileName } else { $wanted -join ', ' })"
         }
         $state = New-CsState @($ordered | ForEach-Object { $_.Name }) $ProfileName (Get-CsTier $opt)
         $items = New-Object System.Collections.ArrayList
@@ -179,7 +188,9 @@ function Invoke-CsRun {
             Write-Bad "$($result.Failed) change(s) failed$(if ($result.FailedSteps.Count) { ", steps that stopped early: $($result.FailedSteps -join ', ')" }). See the [!] lines above."
         }
         if ($result.Blocked) { Write-Bad "$($result.Blocked) change(s) were blocked by the FACEIT guard and not made." }
-        if ($Preview) { Write-Host "  Preview finished: $($result.Changed) change(s) planned. Nothing was changed." -ForegroundColor Magenta }
+        if ($Preview) { Write-Host "  Preview finished: $($result.Changed) change(s) planned. Nothing was changed." -ForegroundColor Magenta
+            if ($result.Changed) { Write-Host "  Before the first change Apply makes a restore point. If System Protection for $env:SystemDrive is off, that turns it on for good." }
+        }
         else {
             if ($result.FaceitWorse.Count) {
                 Write-Bad 'These FACEIT checks are worse than before this run. Run scripts\Restore.ps1:'
@@ -191,6 +202,7 @@ function Invoke-CsRun {
         }
     } finally {
         if ($log) { Stop-Transcript | Out-Null }
+        $script:RestorePointText = ''
         $script:Preview = $false
     }
     $result

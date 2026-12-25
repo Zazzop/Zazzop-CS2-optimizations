@@ -18,6 +18,7 @@ $script:RepoRoot    = Split-Path -Parent $PSScriptRoot
 $script:BackupDir   = Join-Path $env:ProgramData 'Zazzop-CS2'
 $script:UserDir     = Join-Path $env:LOCALAPPDATA 'Zazzop-CS2'
 $script:Preview     = $false
+$script:RestorePointText = ''
 $script:HwCache     = @{}
 $script:Tiers       = @('Safe', 'Aggressive', 'Extreme')
 $script:ChangeTypes = [ordered]@{}

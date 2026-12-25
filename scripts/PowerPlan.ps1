@@ -10,11 +10,15 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Auto', 'LowLatency', 'MaxPerformance', 'Balanced', 'AmdX3D', 'IntelHybrid')][string]$Set,
+    [ValidateSet('Auto', 'LowLatency', 'MaxPerformance', 'Balanced', 'AmdX3D', 'IntelHybrid', 'WindowsBalanced')][string]$Set,
     [ValidateSet('Safe', 'Aggressive', 'Extreme')][string]$Tier = 'Safe',
     [switch]$PowerPlanOnLaptop,
     [switch]$Preview
 )
+if ($PSVersionTable.PSEdition -ne 'Core' -and ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    # Not from Documents: every program of the user can put a module there, and here it would run as administrator.
+    $env:PSModulePath = "$PSHOME\Modules;$([Environment]::GetFolderPath('ProgramFiles'))\WindowsPowerShell\Modules"
+}
 Import-Module ([WildcardPattern]::Escape((Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1'))) -Force -DisableNameChecking
 $options = @{ Tier = $Tier; PowerPlanOnLaptop = [bool]$PowerPlanOnLaptop }
 if (-not $Set) { Show-CsPowerReport -Options $options; return }

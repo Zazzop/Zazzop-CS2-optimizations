@@ -18,6 +18,10 @@ param(
     [Parameter(ParameterSetName = 'Monitor', Mandatory)][string]$Csv,
     [switch]$Json
 )
+if ($PSVersionTable.PSEdition -ne 'Core' -and ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    # Not from Documents: every program of the user can put a module there, and here it would run as administrator.
+    $env:PSModulePath = "$PSHOME\Modules;$([Environment]::GetFolderPath('ProgramFiles'))\WindowsPowerShell\Modules"
+}
 $ErrorActionPreference = 'Stop'   # a refused parameter has to end in exit code 1
 Import-Module ([WildcardPattern]::Escape((Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1'))) -Force -DisableNameChecking
 if ($Monitor) {

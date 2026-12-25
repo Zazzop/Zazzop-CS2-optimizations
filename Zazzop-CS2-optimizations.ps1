@@ -5,6 +5,10 @@
   -Open 9.4 presses these keys first.
 #>
 [CmdletBinding()] param([ValidatePattern('^[0-9.]*$')][string]$Open)
+if ($PSVersionTable.PSEdition -ne 'Core' -and ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    # Not from Documents: every program of the user can put a module there, and here it would run as administrator.
+    $env:PSModulePath = "$PSHOME\Modules;$([Environment]::GetFolderPath('ProgramFiles'))\WindowsPowerShell\Modules"
+}
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSEdition -eq 'Core') {
     Write-Host '  This needs Windows PowerShell 5.1, not PowerShell 7: powershell -ExecutionPolicy Bypass -File Zazzop-CS2-optimizations.ps1' -ForegroundColor Yellow

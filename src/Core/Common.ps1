@@ -33,7 +33,7 @@ function Invoke-CsNative([string]$File, [string[]]$Arguments) {
 function Get-CsUserMismatch {
     try {
         $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-        $shell = Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" -ErrorAction Stop | Select-Object -First 1
+        $shell = Get-CimInstance Win32_Process -Filter "Name='explorer.exe' AND SessionId=$([Diagnostics.Process]::GetCurrentProcess().SessionId)" -ErrorAction Stop | Select-Object -First 1
         if (-not $shell) { return $null }
         $owner = Invoke-CimMethod -InputObject $shell -MethodName GetOwnerSid -ErrorAction Stop
         if ($owner.Sid -and $owner.Sid -ne $sid) {

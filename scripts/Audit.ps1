@@ -14,6 +14,10 @@ param(
     [Parameter(ParameterSetName = 'Compare', Mandatory)][string[]]$Compare,
     [Parameter(ParameterSetName = 'Compare')][string]$With
 )
+if ($PSVersionTable.PSEdition -ne 'Core' -and ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    # Not from Documents: every program of the user can put a module there, and here it would run as administrator.
+    $env:PSModulePath = "$PSHOME\Modules;$([Environment]::GetFolderPath('ProgramFiles'))\WindowsPowerShell\Modules"
+}
 Import-Module ([WildcardPattern]::Escape((Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1'))) -Force -DisableNameChecking
 if ($Compare) {
     if (-not ($Compare -like '*.json')) { throw 'Give a report file: -Compare before.json. Measurements are compared with Benchmark.ps1 -Compare before,after' }
