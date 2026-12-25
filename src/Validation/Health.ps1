@@ -111,11 +111,9 @@ function Get-CsWindowsHealth($C) {
 
     $free = [math]::Round((New-Object System.IO.DriveInfo $env:SystemDrive).AvailableFreeSpace / 1GB, 1)
     $min = $C.FACEIT.Health.MinFreeGB
-    New-CsCheck 'Free space' $(if ($free -lt $min) { 'warn' } else { 'ok' }) "$(Format-CsNumber $free) GB on the Windows drive$(if ($free -lt $min) { ": less than $min GB, updates may fail" })"
+    New-CsCheck 'Free space' $(if ($free -lt $min) { 'warn' } else { 'ok' }) "$($free.ToString('0.#', [Globalization.CultureInfo]::InvariantCulture)) GB on the Windows drive$(if ($free -lt $min) { ": less than $min GB, updates may fail" })"
     New-CsCheck 'System files' 'skip' 'not checked here. If something does not work: "DISM /Online /Cleanup-Image /RestoreHealth", then "sfc /scannow" (administrator)'
 }
-
-function Format-CsNumber([double]$Value) { $Value.ToString('0.#', [Globalization.CultureInfo]::InvariantCulture) }
 
 # Errors that matter for a gaming PC since the last start. Only counts and event numbers: event texts can hold names.
 function Get-CsEventHealth($C, [datetime]$Since) {
