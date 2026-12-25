@@ -1,25 +1,29 @@
 # Security
 
-Zazzop CS2 Optimizations runs as administrator and changes system settings. This page describes what it trusts, what it protects, and how to report a problem.
+Zazzop CS2 Optimizations runs as administrator and changes system settings. This page says what it trusts, what it protects, and how to report a problem.
 
 ## Reporting a vulnerability
 
-Open a [private security advisory](https://github.com/Zazzop/Zazzop CS2 Optimizations/security/advisories/new). Do not file a public issue for a vulnerability.
+Open a private security advisory: the Security tab of this repository, "Report a vulnerability". Do not open a public issue for it.
 
 ## Security model
 
 | Threat | Protection |
 |---|---|
-| A tampered download | Install from a tagged release and check the file's SHA-256 against the release notes before you run it. |
-| Scripts edited after download, before elevation | Run Zazzop CS2 Optimizations from a folder only you can write to. The menu asks for elevation once. From outside its own folder it only starts Windows' own tools and winget from its installed package. |
-| A planted backup that turns Restore into an arbitrary registry writer | The backup folder `C:\ProgramData\Zazzop CS2 Optimizations` is locked to Administrators and SYSTEM, with inheritance off. Restore skips any backup not owned by Administrators or SYSTEM. It also rejects every entry that Zazzop CS2 Optimizations could not have written: registry paths outside the profile, unknown services or tasks, adapter keywords outside the list. The list includes settings that only older versions changed (`Retired` in `src/profile.psd1`), so those can still be undone. Rejected entries are shown and stay in the backup file. |
-| Weakening anti-cheat or kernel integrity | The code never changes boot settings (Audit reads them with `bcdedit /enum`) and never changes VBS, HVCI, Secure Boot, TPM, mitigations or the vulnerable-driver blocklist. `tests/Static.Tests.ps1` enforces this, and CI runs it on every push. |
-| Falling behind on patches | Windows Update, Edge and WebView2 keep updating. Windows Update only avoids restarts during active hours. Versions up to 1.1.0 switched the Edge and WebView2 updaters off: undo that with `scripts\Restore.ps1 -Retired`. FACEIT also refuses unpatched systems. |
-| Weaker isolation between services | Only `-Extended` groups services into shared `svchost.exe` processes and switches crash reports off. The default set does neither. |
-| Antivirus blind spots | Defender stays on, and no exclusion is added by default. `-DefenderExclusion` excludes the CS2 folder. Steam libraries are user-writable, so malware could hide there. Use it only if you accept that. |
-| Settings applied to the wrong account | If the signed-in user differs from the elevated account (for example, a parent typed an admin password), Zazzop CS2 Optimizations warns you. Per-user settings would go to the admin profile. |
+| A tampered download | Install from a tagged release and compare the SHA-256 of the file with the release notes before you run it. |
+| Scripts changed after the download, before you confirm the administrator prompt | Keep the project in a folder only you can write to. A program running as you can still edit it there: the project cannot prevent that. |
+| A planted or edited backup that turns Restore into a way to write any setting as administrator | The backup folder `C:\ProgramData\Zazzop-CS2` is locked to Administrators and SYSTEM, without inherited permissions. If it is a link, or somebody without administrator rights made it, the tool stops. Restore skips a file that others own or can change. It checks every entry: registry values, services, tasks and adapter settings that this tool does not write are shown, refused and kept in the file. |
+| A careless or hostile change to a module | The guard (`src/Validation/Guard.ps1`) judges every change of every module before it is made. It blocks types it does not know, second spellings of a registry path, and everything in `Guard` of `modules/FACEIT/FACEIT.psd1`. |
+| Damaged or weakened guard rules | They are tested against a fixed list in the code. If one no longer protects what it must, nothing is changed. |
+| Weaker anti-cheat or kernel protection | Boot settings are only read (`bcdedit /enum`). VBS, HVCI, Secure Boot, TPM, IOMMU, driver signing, mitigations and the vulnerable driver blocklist are never changed. `tests/Compatibility` checks this in the code and the data. See [FACEIT_COMPATIBILITY.md](docs/FACEIT_COMPATIBILITY.md). |
+| Falling behind on patches | Windows Update keeps working. The tool only sets active hours, and whether drivers come with quality updates. |
+| Antivirus blind spots | Defender stays on and no exclusion is made by default. `-DefenderExclusion` excludes the CS2 folder, and the guard accepts no other folder. Every program you run can write to a Steam library, so malware could hide there. Use it only if you accept that. |
+| Manipulated name servers | DNS changes only when you ask for it. The providers offered by name must be on a fixed list. An address you type yourself is your decision. |
+| Settings that end up in the wrong account | The tool warns when the signed-in user is not the account it runs as. Restore leaves the per-user settings of another account in the backup. |
+| Private data in reports | `FaceitCheck.ps1` and `HealthCheck.ps1` print no computer name, account name or serial number of their own accord, and send nothing. The name of a setting can contain a folder path, so read the output before you post it. Backups hold the computer name and the account's SID, and stay on the PC. |
 
 ## What it does not protect against
 
-- **Malware already running as administrator.** It can change anything, including these scripts.
-- **App removal.** Removing apps cannot be undone by Restore. Use **Preview ALL** first. Apps that can hold your own data are removed only with `-Extended`.
+- **Malware that already runs as administrator.** It can change anything, including these scripts and the backups.
+- **Somebody who edits the code.** The guard stops mistakes and bad data, not a rewritten guard. Read a fork before you run it.
+- **App removal.** Restore cannot bring apps back. Run Preview first.

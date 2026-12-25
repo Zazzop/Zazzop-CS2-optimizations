@@ -72,6 +72,10 @@ Describe 'No module asks for something the guard forbids' {
         }
     }
     It 'no code writes boot settings, mitigations or driver blocklists, or runs something it downloaded' {
+        # The samples the guard must stop name such settings on purpose. They are data for its self-test and are never applied.
+        $samples = [regex]::Match($code, '(?ms)^\$script:GuardSamples = @\{.*?^\}')
+        $samples.Success | Should -BeTrue
+        $code = $code.Remove($samples.Index, $samples.Length)
         foreach ($bad in 'bcdedit\W*/(set|deletevalue|debug|import)', 'Set-ProcessMitigation', 'Set-MpPreference\s+-Disable', 'DisableAntiSpyware', 'Invoke-Expression', '\biex\b', 'DownloadString', 'DownloadFile', '-EncodedCommand') {
             [regex]::Match($code, $bad).Value | Should -BeNullOrEmpty
         }

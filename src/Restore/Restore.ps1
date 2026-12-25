@@ -12,6 +12,12 @@ function Get-CsEntryText([string]$List, $Entry) {
     try { "$(& $script:ChangeTypes[$List].Text $Entry)" } catch { "$List $Entry" }
 }
 
+# Tells the settings of one type apart. Two adapters can have had the same name at different times, so their GUID counts too.
+function Get-CsEntryKey([string]$List, $Entry) {
+    $text = Get-CsEntryText $List $Entry
+    if ($List -like 'Nic*' -and $Entry.PSObject.Properties['Guid']) { "$text $($Entry.Guid)" } else { $text }
+}
+
 # Returns Done, Gone or Waiting (see Register-CsChangeType). Throws when it could not be done.
 function Restore-CsEntry([string]$List, $Entry) { @(& $script:ChangeTypes[$List].Restore $Entry)[-1] }
 
@@ -24,6 +30,7 @@ function Restore-CsBackup([string]$File, $Backup, $Catalog) {
     $user = if ($Backup.PSObject.Properties['User']) { "$($Backup.User)" } else { '' }
     $foreign = $user -and $user -ne [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $foreignCount = 0
+    if ($Backup.PSObject.Properties['Computer'] -and "$($Backup.Computer)" -ne $env:COMPUTERNAME) { Write-Bad "This backup was made on a PC named $($Backup.Computer). Go on only if that is this PC and it was renamed." }
     # The kinds of changes backwards too, so that the last thing done is the first one undone.
     $types = @($script:ChangeTypes.Keys); [array]::Reverse($types)
     foreach ($list in $types) {
@@ -32,9 +39,7 @@ function Restore-CsBackup([string]$File, $Backup, $Catalog) {
         $n = 0; $gone = 0
         foreach ($e in $entries) {
             $text = Get-CsEntryText $list $e
-            $item = [pscustomobject]@{ List = $list; Entry = $e; Text = $text; Key = $text; Why = '' }
-            # Two adapters can have had the same name at different times.
-            if ($list -like 'Nic*' -and $e.PSObject.Properties['Guid']) { $item.Key = "$text $($e.Guid)" }
+            $item = [pscustomobject]@{ List = $list; Entry = $e; Text = $text; Key = (Get-CsEntryKey $list $e); Why = '' }
             if (-not (Test-CsRestoreEntry $list $e $Catalog)) { $item.Why = 'Rejected'; Write-Bad "rejected (not a setting of this tool): $text" }
             elseif ($foreign -and $list -eq 'Registry' -and $e.Path -like 'HKCU:*') { $item.Why = 'OtherUser'; $foreignCount++ }
             else {
@@ -52,6 +57,12 @@ function Restore-CsBackup([string]$File, $Backup, $Catalog) {
         }
         if ($n -or $gone) { Write-Ok "${list}: $n restored$(if ($gone) { ", $gone no longer exist on this PC" })" }
     }
+    # Never dropped: a newer version of this tool can still undo them.
+    foreach ($list in @(Get-CsUnknownLists $Backup)) {
+        $entries = @($Backup.$list)
+        foreach ($e in $entries) { [void]$left.Add([pscustomobject]@{ List = $list; Entry = $e; Text = $list; Key = $list; Why = 'Unknown' }) }
+        Write-Bad "${list}: $($entries.Count) change(s) this version does not know. They stay in the backup: restore them with the version that made it."
+    }
     if ($foreignCount) {
         $name = try { (New-Object Security.Principal.SecurityIdentifier $user).Translate([Security.Principal.NTAccount]).Value } catch { $user }
         Write-Bad "$foreignCount per-user settings belong to $name and stay in the backup. Run Restore from that account to undo them."
@@ -68,7 +79,11 @@ function Complete-CsBackup($Result, $Left) {
     if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
     $copy = Join-Path $dir (Split-Path $Result.File -Leaf)
     if ($copy -eq $Result.File) { return }   # somebody restored a filed backup by hand: keep it
-    if (-not (Test-Path -LiteralPath $copy)) { Copy-Item -LiteralPath $Result.File -Destination $copy }
+    if (-not (Test-Path -LiteralPath $copy)) {
+        # Under another name first: a power cut must not leave half a file that looks like the whole original.
+        Copy-Item -LiteralPath $Result.File -Destination "$copy.tmp" -Force
+        Move-Item -LiteralPath "$copy.tmp" -Destination $copy
+    }
     if (-not $Left.Count) { Remove-Item -LiteralPath $Result.File -Force; return }
     foreach ($list in $script:ChangeTypes.Keys) {
         if (-not $Result.Backup.PSObject.Properties[$list]) { continue }
@@ -79,9 +94,23 @@ function Complete-CsBackup($Result, $Left) {
     Write-CsBackupFile $Result.File $Result.Backup
 }
 
+# How many settings of this backup were changed again by a newer run. Undoing only the older run brings back its original
+# values, but a later Restore of the newer run would then put the values in between on top of them.
+function Get-CsNewerChanges([string]$File, $Backup) {
+    $mine = @{}
+    foreach ($list in $script:ChangeTypes.Keys) { foreach ($e in @(Get-CsBackupEntries $Backup $list)) { $mine["$list|$(Get-CsEntryKey $list $e)"] = $true } }
+    $again = @{}
+    $name = Split-Path $File -Leaf
+    foreach ($f in @(Get-CsBackupFiles | Where-Object { [string]::CompareOrdinal($_.Name, $name) -gt 0 })) {
+        try { $newer = Read-CsBackup $f.FullName } catch { continue }   # Restore of that file says what is wrong with it
+        foreach ($list in $script:ChangeTypes.Keys) { foreach ($e in @(Get-CsBackupEntries $newer $list)) { $key = "$list|$(Get-CsEntryKey $list $e)"; if ($mine.ContainsKey($key)) { $again[$key] = $true } } }
+    }
+    $again.Count
+}
+
 function Invoke-CsRestore {
     <#
-      Undoes every run, newest first, then moves the finished backups to .\restored.
+      Undoes every run, newest first, then moves the finished backups to .\restored. -BackupFile: only this run.
       Returns one object: Restored (finished backups), Left (entries still to do), Skipped (unreadable files).
     #>
     [CmdletBinding()]
@@ -100,11 +129,14 @@ function Invoke-CsRestore {
 
     $runs = @(foreach ($f in $files) {
             try {
-                if (-not (Test-CsTrustedFile $f.FullName)) { throw 'not owned by Administrators or SYSTEM' }
-                Restore-CsBackup $f.FullName (Read-CsBackup $f.FullName) $catalog
+                if (-not (Test-CsTrustedFile $f.FullName)) { throw 'it does not belong to Administrators or SYSTEM, or others may change it' }
+                $backup = Read-CsBackup $f.FullName
+                $again = if ($BackupFile) { Get-CsNewerChanges $f.FullName $backup } else { 0 }
+                if ($again) { Write-Bad "$again setting(s) of this run were changed again by a newer run. To undo everything, run Restore without -BackupFile instead." }
+                Restore-CsBackup $f.FullName $backup $catalog
             } catch {
                 $result.Skipped++
-                Write-Bad "Skipped $($f.Name): $(Get-CsErrorText $_). The other backups are still restored."
+                Write-Bad "Skipped $($f.Name): $(Get-CsErrorText $_)$(if ($files.Count -gt 1) { '. The other backups are still restored' })."
             }
         })
 
