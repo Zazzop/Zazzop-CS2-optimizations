@@ -144,3 +144,12 @@ Describe 'Engine' {
         }
     }
 }
+
+Describe 'Which steps run' {
+    It 'an empty, unknown or foreign step never becomes the whole profile' {
+        { Invoke-CsRun -Profile SafeCompetitive -Steps @() -Preview } | Should -Throw '*empty*'
+        { Invoke-CsRun -Profile SafeCompetitive -Steps 'Netwrk', 'CPU' -Preview } | Should -Throw "*Unknown step 'Netwrk'*"
+        { Invoke-CsRun -Profile SafeCompetitive -Steps 'Dns', 'CPU' -Preview } | Should -Throw '*has no step Dns*'
+    }
+    It 'takes a tier in any case' { InModuleScope ZazzopCS2 { Test-CsTier @{ Tier = 'extreme' } 'Aggressive' | Should -BeTrue; Get-CsTier @{ Tier = 'aggressive' } | Should -BeExactly 'Aggressive' } }
+}

@@ -173,7 +173,8 @@ try {
 
     Write-Stage 13 'Check after the installation'
     # The same list again, quietly: what is still in it did not stick.
-    $rest = Invoke-CsRun -ProfileName $choice.Name -Steps @($steps | Where-Object { $_ -ne 'Apps' }) -Options $options -Preview 6>$null
+    $again = @($steps | Where-Object { $_ -ne 'Apps' })
+    $rest = if ($again.Count) { Invoke-CsRun -ProfileName $choice.Name -Steps $again -Options $options -Preview 6>$null } else { [pscustomobject]@{ Items = @() } }
     $open = @($rest.Items | Where-Object { $_.Status -eq 'Planned' })
     if ($open.Count) { Write-Note "$($open.Count) setting(s) are not as wanted:"; foreach ($i in $open) { Write-Host "      $($i.Text)" } }
     else { Write-Host '  [+] Every setting reads back as wanted' -ForegroundColor Green }

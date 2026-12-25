@@ -19,7 +19,8 @@ Import-Module ([WildcardPattern]::Escape((Join-Path $PSScriptRoot '..\src\Zazzop
 $options = @{}
 foreach ($k in $PSBoundParameters.Keys) { if ($k -notin 'ProfileName', 'Steps', 'Preview', 'Verbose') { $options[$k] = $PSBoundParameters[$k] } }
 $names = @($Steps -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })   # "powershell -File" passes "a,b" as one text
-$r = Invoke-CsRun -Profile $ProfileName -Steps $names -Options $options -Preview:$Preview
+$only = @{}; if ($PSBoundParameters.ContainsKey('Steps')) { $only['Steps'] = $names }
+$r = Invoke-CsRun -Profile $ProfileName @only -Options $options -Preview:$Preview
 if ($r.Failed -or $r.FailedSteps.Count) { exit 1 }
 if ($r.FaceitWorse.Count) { exit 2 }
 exit 0   # a program that ran in between may have left another exit code

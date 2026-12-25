@@ -232,7 +232,7 @@ Assert-Same $before (Get-Snapshot $catalog $cs2) 'everything is back as it was'
 Write-Host "`n######## 9. DNS servers of the real adapter" -ForegroundColor Cyan
 function Get-DnsState {
     @(foreach ($a in @(Get-NetAdapter -Physical | Where-Object Status -EQ 'Up')) {
-            if (-not (Get-NetAdapterBinding -Name $a.Name -ComponentID 'ms_tcpip').Enabled) { Write-Host "$($a.Name): no IPv4 on it"; continue }
+            if (-not @(Get-NetAdapterBinding -Name $a.Name | Where-Object { $_.ComponentID -eq 'ms_tcpip' -and $_.Enabled }).Count) { Write-Host "$($a.Name): no IPv4 on it"; continue }
             "$($a.Name)=$((Get-DnsClientServerAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4).ServerAddresses -join ',')"
         }) -join ';'
 }

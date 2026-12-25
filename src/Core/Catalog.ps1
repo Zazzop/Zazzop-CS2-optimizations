@@ -13,7 +13,11 @@ function Get-CsCatalog {
 
 function Test-CsOption($O, [string]$Name) { [bool]($O.ContainsKey($Name) -and $O[$Name]) }
 
-function Get-CsTier($O) { if (Test-CsOption $O 'Tier') { "$($O['Tier'])" } else { 'Safe' } }
+function Get-CsTier($O) { 
+    if (-not (Test-CsOption $O 'Tier')) { return 'Safe' }
+    $known = @($script:Tiers | Where-Object { $_ -eq "$($O['Tier'])" })   # "extreme" is Extreme
+    if ($known.Count) { $known[0] } else { "$($O['Tier'])" }
+ }
 
 # True when the chosen profile includes this tier. Aggressive includes Safe, Extreme includes both.
 function Test-CsTier($O, [ValidateSet('Safe', 'Aggressive', 'Extreme')][string]$Tier) {

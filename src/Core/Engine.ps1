@@ -101,11 +101,16 @@ function Invoke-CsRun {
 
     $opt = @{}
     $wanted = @($Steps | Where-Object { $_ })
+    # An empty list is not "everything": that would include the removal of apps.
+    if ($PSBoundParameters.ContainsKey('Steps') -and -not $wanted.Count) { throw 'Nothing to run: the list of steps is empty.' }
+    foreach ($s in $wanted) { if (-not $script:Steps.ContainsKey($s)) { throw "Unknown step '$s'. There are: $((Get-CsSteps | ForEach-Object { $_.Name }) -join ', ')" } }
     if ($ProfileName) {
         $def = Get-CsRunProfile $ProfileName
         if ($def.ContainsKey('Options')) { foreach ($k in $def.Options.Keys) { $opt[$k] = $def.Options[$k] } }
         $opt['Tier'] = $def.Tier
-        $wanted = @(if ($wanted.Count) { $wanted | Where-Object { $def.Steps -contains $_ } } else { $def.Steps })
+        $foreign = @($wanted | Where-Object { $def.Steps -notcontains $_ })
+        if ($foreign.Count) { throw "The profile $ProfileName has no step $($foreign -join ', '). It has: $($def.Steps -join ', ')" }
+        if (-not $wanted.Count) { $wanted = @($def.Steps) }
     }
     foreach ($k in $Options.Keys) { if ($k -ne 'Tier' -or -not $ProfileName) { $opt[$k] = $Options[$k] } }
     if ($script:Tiers -notcontains (Get-CsTier $opt)) { throw "Unknown tier '$(Get-CsTier $opt)'. Use $($script:Tiers -join ', ')." }

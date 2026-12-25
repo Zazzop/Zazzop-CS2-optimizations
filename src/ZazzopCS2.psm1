@@ -10,6 +10,9 @@ Set-StrictMode -Version 2
 # Defender) do not see this variable, so those calls also pass -ErrorAction themselves.
 $ErrorActionPreference = 'Stop'
 
+# A 32-bit PowerShell sees other registry keys: backups would hold wrong values, and Restore would write to the wrong place.
+if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) { throw 'This is the 32-bit Windows PowerShell. Use the 64-bit one (not "x86").' }
+
 $script:ToolName    = 'Zazzop CS2 Optimizations'
 $script:RepoRoot    = Split-Path -Parent $PSScriptRoot
 $script:BackupDir   = Join-Path $env:ProgramData 'Zazzop-CS2'

@@ -113,8 +113,8 @@ function Step-Dns($C, $O) {
     foreach ($a in $adapters) {
         $guid = "$($a.InterfaceGuid)"
         # One half of a bridge, a team or a virtual switch carries no IP itself, and has no name servers to set.
-        $ip = @(Get-NetAdapterBinding -Name $a.Name -ComponentID 'ms_tcpip', 'ms_tcpip6' -ErrorAction SilentlyContinue)
-        if ($ip.Count -eq 2 -and -not @($ip | Where-Object { $_.Enabled }).Count) { Write-Skip "$($a.Name): carries no IP itself, nothing to set"; continue }
+        $bound = @(Get-NetAdapterBinding -Name $a.Name -ErrorAction SilentlyContinue)
+        if ($bound.Count -gt 1 -and -not @($bound | Where-Object { $_.Enabled -and $_.ComponentID -in 'ms_tcpip', 'ms_tcpip6' }).Count) { Write-Skip "$($a.Name): carries no IP itself, nothing to set"; continue }
         $now = Get-CsStaticDns $guid
         if (-not $now.Readable) { Write-Skip "$($a.Name): holds something that is not an address, left alone"; continue }
         if ($now.PerNetwork) { Write-Skip "$($a.Name): DNS is set for this network in Windows Settings, which wins over this. Change it there"; continue }
