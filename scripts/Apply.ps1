@@ -10,7 +10,7 @@
 param(
     [ValidateSet('SafeCompetitive', 'AggressiveCompetitive', 'ExtremeExperimental')][Alias('Profile')][string]$ProfileName = 'SafeCompetitive',
     [string[]]$Steps,
-    [switch]$KeepPrinter, [switch]$KeepBluetooth, [switch]$KeepWifi, [switch]$KeepOneDrive, [string[]]$KeepStartup,
+    [switch]$KeepPrinter, [switch]$KeepBluetooth, [switch]$KeepWifi, [switch]$KeepOneDrive, [string[]]$KeepStartup, [string[]]$KeepService,
     [switch]$DefenderExclusion, [switch]$Hags, [switch]$QosDscp, [switch]$NoFullscreenOptimizations, [switch]$ResetTcp, [switch]$PreferWifi5GHz,
     [switch]$Preview
 )

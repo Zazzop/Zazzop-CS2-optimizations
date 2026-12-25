@@ -16,10 +16,11 @@ function Test-CsTouch {
     ([ZazzopCs2.User32]::GetSystemMetrics(94) -band 0x0F) -ne 0
 }
 
-# One slow listing of all connected devices, shared by every test that needs it.
+# One slow listing of all connected devices, shared by every test that needs it. Get-PnpDevice returns the same list, slower.
 function Get-CsDevices {
     if (-not $script:HwCache.ContainsKey('_Devices')) {
-        $script:HwCache['_Devices'] = @(Get-PnpDevice -PresentOnly -ErrorAction Stop | Select-Object InstanceId, FriendlyName, Class)
+        $script:HwCache['_Devices'] = @(Get-CimInstance Win32_PnPEntity -Property DeviceID, Name, PNPClass, Present -ErrorAction Stop | Where-Object { $_.Present } |
+                ForEach-Object { [pscustomobject]@{ InstanceId = $_.DeviceID; FriendlyName = $_.Name; Class = $_.PNPClass } })
     }
     $script:HwCache['_Devices']
 }

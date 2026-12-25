@@ -33,6 +33,10 @@ $runs = @(
     'Cs2.ps1 -Json'
     'Cs2.ps1 -LaunchOptions'
     'Cs2.ps1 -ListBackups'
+    'Services.ps1'
+    'Services.ps1 -Show Tasks'
+    'Services.ps1 -Show Apps -Json'
+    'Services.ps1 -Show Features'
 )
 $notRun = @('Restore')   # changes the PC; covered by tests\Integration
 $before = Get-BackupListing
