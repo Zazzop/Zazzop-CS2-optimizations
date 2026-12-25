@@ -56,6 +56,8 @@ entry of a backup file may be applied; it has to be as narrow as possible, becau
 
 **Values with PC-dependent paths** (per adapter, per user) are registered with `Register-CsRestorable { param($Entry) ... }`.
 
+**CS2 config files** are user files, not system settings. `scripts\Cs2.ps1` handles them outside the engine, with its own backup.
+
 **Guard.** Rules are data in `modules\FACEIT\FACEIT.psd1`. The guard fails closed.
 
 ## Pitfalls

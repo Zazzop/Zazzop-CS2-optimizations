@@ -26,6 +26,13 @@ $runs = @(
     'Dns.ps1 -Test -Rounds 1'
     'Dns.ps1 -Set Cloudflare -Preview'
     'NetworkTest.ps1 -Rounds 10'
+    'Gpu.ps1'
+    'Gpu.ps1 -Json'
+    'Gpu.ps1 -Bottleneck -Seconds 20'
+    'Cs2.ps1'
+    'Cs2.ps1 -Json'
+    'Cs2.ps1 -LaunchOptions'
+    'Cs2.ps1 -ListBackups'
 )
 $notRun = @('Restore')   # changes the PC; covered by tests\Integration
 $before = Get-BackupListing
