@@ -39,14 +39,6 @@ function Uninstall-CsOneDrive {
     $true
 }
 
-function Get-CsAppTargets($Data, $O) {
-    Get-CsTierItems $Data $O 'Appx'
-    $gameBar = @(Get-CsTierItems $Data $O 'AppxGameBar')
-    if (-not $gameBar.Count) { return }
-    if (Test-CsHardware 'DualCcdX3D') { Write-Skip 'Xbox Game Bar: kept. Windows uses it on this CPU to run games on the V-Cache cores' }
-    else { $gameBar }
-}
-
 function Invoke-CsApps($State, $C, $O) {
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     $items = New-Object System.Collections.ArrayList
@@ -61,23 +53,20 @@ function Invoke-CsApps($State, $C, $O) {
     }
 
     Write-Step 'Built-in apps (not restorable; reinstall from Microsoft Store)'
-    # Both cmdlets throw terminating errors without admin rights (preview): fall back to the current user.
-    $installed = try { @(Get-AppxPackage -AllUsers -ErrorAction Stop) } catch { @(Get-AppxPackage -ErrorAction SilentlyContinue) }
-    $prov = try { @(Get-AppxProvisionedPackage -Online -ErrorAction Stop) } catch { @() }
-    foreach ($name in @(Get-CsAppTargets $C.WindowsDebloat $O)) {
-        if (Test-CsAppProtected $name $C) { Add-Item "remove $name" 'Blocked' 'protected app'; Write-Bad "blocked by the FACEIT guard: $name"; continue }
-        $pkgs = @($installed | Where-Object { $_.Name -eq $name }); $pps = @($prov | Where-Object { $_.DisplayName -eq $name })
-        if (-not ($pkgs.Count + $pps.Count)) { continue }
+    foreach ($app in @(Get-CsAppPlan $C $O @(Get-CsInstalledApps) @(Get-CsProvisionedApps))) {
+        $name = $app.Name
+        if ($app.Action -eq 'Blocked') { Add-Item "remove $name" 'Blocked' $app.Why; Write-Bad "blocked by the FACEIT guard: $name"; continue }
+        if ($app.Action -eq 'Keep') { Write-Skip "kept: $name ($($app.Why))"; continue }
         if ($script:Preview) { Write-Ok "remove $name"; Add-Item "remove $name" 'Planned' ''; continue }
         $hit = $false
-        foreach ($pkg in $pkgs) {
+        foreach ($pkg in $app.Packages) {
             try { Remove-AppxPackage -Package $pkg.PackageFullName -AllUsers -ErrorAction Stop; $hit = $true }
             catch {
                 try { Remove-AppxPackage -Package $pkg.PackageFullName -ErrorAction Stop; $hit = $true }
                 catch { Add-Item "remove $name" 'Failed' (Get-CsErrorText $_); Write-Bad "$name : $(Get-CsErrorText $_)" }
             }
         }
-        foreach ($pp in $pps) {
+        foreach ($pp in $app.Provisioned) {
             try { Remove-AppxProvisionedPackage -Online -PackageName $pp.PackageName -ErrorAction Stop | Out-Null; $hit = $true }
             catch { Add-Item "remove $name (copy for new users)" 'Failed' (Get-CsErrorText $_); Write-Bad "$name (copy for new users): $(Get-CsErrorText $_)" }
         }
