@@ -59,3 +59,11 @@ function Start-CsAndWait([string]$File, [string]$Arguments) {
     $proc = Start-Process -FilePath $File -ArgumentList $Arguments -PassThru -WindowStyle Hidden -ErrorAction Stop
     if (-not $proc.WaitForExit(120000)) { Write-Bad "$(Split-Path $File -Leaf) is still busy after 2 minutes: going on without it" }
 }
+
+# Middle value, or nothing without values.
+function Get-CsMedian([double[]]$Values) {
+    $v = @($Values | Sort-Object)
+    if (-not $v.Count) { return $null }
+    $half = [int][math]::Floor($v.Count / 2)
+    if ($v.Count % 2) { $v[$half] } else { ($v[$half - 1] + $v[$half]) / 2 }
+}

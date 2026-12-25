@@ -96,7 +96,7 @@ it. It never restarts the PC by itself.
 |---|---|
 | 0 | done, or nothing to do, or preview finished |
 | 1 | a change failed, or an error |
-| 2 | a FACEIT check that passed before fails now |
+| 2 | a FACEIT check got worse |
 | 3 | this PC or this window is refused |
 | 4 | stopped by you |
 | 5 | files of the folder are missing or changed |

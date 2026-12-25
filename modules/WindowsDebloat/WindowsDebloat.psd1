@@ -14,8 +14,7 @@
             @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'; Name = 'BackgroundModeEnabled'; Kind = 'DWord'; Value = 0 }
             @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'; Name = 'HubsSidebarEnabled'; Kind = 'DWord'; Value = 0 }
 
-            # --- Windows Update: downloads and installs as usual (FACEIT blocks unpatched PCs), but pushes no drivers ---
-            @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'; Name = 'ExcludeWUDriversInQualityUpdate'; Kind = 'DWord'; Value = 1 }
+            # --- Windows Update itself is left alone (FACEIT blocks unpatched PCs). Only sharing updates with other PCs is off ---
             @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization'; Name = 'DODownloadMode'; Kind = 'DWord'; Value = 0 }
 
             # --- Game Bar / DVR off, Game Mode on ---
@@ -60,7 +59,8 @@
             'Microsoft.WindowsFeedbackHub', 'Microsoft.WindowsMaps', 'Microsoft.ZuneVideo',
             'MicrosoftCorporationII.QuickAssist', 'MSTeams', 'MicrosoftTeams', 'Microsoft.549981C3F5F10',
             'MicrosoftWindows.Client.WebExperience', 'Microsoft.News', 'Microsoft.Messaging', 'Microsoft.OneConnect', 'Microsoft.Print3D',
-            'Microsoft.BingFoodAndDrink', 'Microsoft.BingHealthAndFitness', 'Microsoft.BingTravel', 'king.com.*'
+            'Microsoft.BingFoodAndDrink', 'Microsoft.BingHealthAndFitness', 'Microsoft.BingTravel'
+            'king.com.CandyCrushSaga', 'king.com.CandyCrushSodaSaga', 'king.com.CandyCrushFriends', 'king.com.FarmHeroesSaga', 'king.com.BubbleWitch3Saga'
         )
         # The Xbox app. Safe keeps it while games are installed with it (Gaming Services is there).
         AppxXbox = @('Microsoft.GamingApp')

@@ -24,6 +24,15 @@ BeforeAll {
     function Get-Ast([string]$Path) { [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$null, [ref]$null) }
 }
 
+Describe 'Functions' {
+    It 'defines every function name once' {
+        $names = foreach ($f in Get-ChildItem (Join-Path $root 'src'), (Join-Path $root 'modules') -Recurse -Filter *.ps1) {
+            (Get-Ast $f.FullName).FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false) | ForEach-Object { $_.Name }
+        }
+        $names | Group-Object | Where-Object Count -gt 1 | ForEach-Object Name | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'Catalog' {
     It 'has complete registry entries with a known kind and hive' {
         $registry.Count | Should -BeGreaterThan 50

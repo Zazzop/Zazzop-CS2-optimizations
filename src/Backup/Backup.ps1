@@ -62,7 +62,7 @@ function Get-CsBackupName([datetime]$Now = (Get-Date)) {
     "backup-$stamp.json"
 }
 
-function New-CsState([string[]]$Steps) {
+function New-CsState([string[]]$Steps, [string]$ProfileName, [string]$Tier) {
     $file = Join-Path $script:BackupDir (Get-CsBackupName)
     $state = [ordered]@{
         File     = $file
@@ -71,6 +71,8 @@ function New-CsState([string[]]$Steps) {
         Created  = (Get-Date).ToString('s')
         Computer = $env:COMPUTERNAME
         User     = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value   # whose HKCU values these are
+        Profile  = $ProfileName
+        Tier     = $Tier
         Steps    = $Steps
     }
     foreach ($type in $script:ChangeTypes.Keys) { $state[$type] = New-Object System.Collections.ArrayList }

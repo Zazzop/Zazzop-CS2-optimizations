@@ -27,13 +27,6 @@ function Get-CsCounterStep($First, $Second) {
     $d
 }
 
-function Get-CsMedian([double[]]$Values) {
-    if (-not $Values -or -not $Values.Count) { return $null }
-    $s = @($Values | Sort-Object)
-    $m = [int][math]::Floor($s.Count / 2)
-    if ($s.Count % 2) { $s[$m] } else { ($s[$m - 1] + $s[$m]) / 2 }
-}
-
 # Two samples in, one window of numbers out. A counter that is missing gives $null, never 0.
 function Measure-CsCounterDelta($First, $Second) {
     $out = @{ Processes = $null; Threads = $null; TopCpu = @{} }

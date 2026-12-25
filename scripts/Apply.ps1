@@ -4,7 +4,7 @@
     Apply.ps1                                              Safe Competitive
     Apply.ps1 -Profile AggressiveCompetitive -KeepOneDrive
     Apply.ps1 -Profile SafeCompetitive -Steps Network,GPU  only these steps
-  Exit code 1: a change failed. Exit code 2: a FACEIT check that passed before fails now.
+  Exit code 1: a change failed. Exit code 2: a FACEIT check got worse.
 #>
 [CmdletBinding()]
 param(

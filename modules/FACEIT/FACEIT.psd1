@@ -188,7 +188,7 @@
             '\\Session Manager\\(BootExecute|SetupExecute|PlatformExecute|PendingFileRenameOperations|KnownDLLs|SubSystems|ProtectionMode|SafeDllSearchMode|CWDIllegalInDllSearch|AppCertDlls|Environment)'
             '\\Image File Execution Options\\'
             # Windows Update: no restarts in active hours and no drivers through quality updates, nothing else
-            '\\WindowsUpdate\\(?!(ActiveHoursStart|ActiveHoursEnd|SetActiveHours|ExcludeWUDriversInQualityUpdate)$)'
+            '\\WindowsUpdate\\(?!(ActiveHoursStart|ActiveHoursEnd|SetActiveHours)$)'
             '\\(NoAutoUpdate|AUOptions|DisableWindowsUpdateAccess|NoWindowsUpdate|DoNotConnectToWindowsUpdateInternetLocations)$'
             # User Account Control, SmartScreen, Defender, blocklist, certificates
             '\\CurrentVersion\\Policies\\System\\'

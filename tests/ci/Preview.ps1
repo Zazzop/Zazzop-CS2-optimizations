@@ -33,11 +33,16 @@ $runs = @(
     'Cs2.ps1 -Json'
     'Cs2.ps1 -LaunchOptions'
     'Cs2.ps1 -ListBackups'
+    'FaceitCheck.ps1'
+    'FaceitCheck.ps1 -Json'
+    'HealthCheck.ps1'
+    'HealthCheck.ps1 -Json'
     'Services.ps1'
     'Services.ps1 -Show Tasks'
     'Services.ps1 -Show Apps -Json'
     'Services.ps1 -Show Features'
 )
+$codes = @{ FaceitCheck = 0, 1, 3; HealthCheck = 0, 1 }   # these report the state of the PC in the exit code
 $notRun = @('Restore')   # changes the PC; covered by tests\Integration
 $before = Get-BackupListing
 $failed = @()
@@ -51,7 +56,8 @@ foreach ($run in $runs) {
     $p = Start-Process $ps -ArgumentList $argList -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $err
     $errText = "$(Get-Content $err -Raw)".Trim()
     $problems = @()
-    if ($p.ExitCode) { $problems += "exit code $($p.ExitCode)" }
+    $fine = $codes[($name -replace '\.ps1$', '')]; if (-not $fine) { $fine = @(0) }
+    if ($fine -notcontains $p.ExitCode) { $problems += "exit code $($p.ExitCode)" }
     if ($errText) { $problems += 'error output' }
     if ((Get-BackupListing) -ne $before) { $problems += "changed $backup" }
     if ($problems) {

@@ -15,13 +15,6 @@ function Get-CsLoadSample([int]$ProcessId) {
     [pscustomobject]@{ Gpu = $gpu; MaxCore = $m.Maximum; AllCores = [math]::Round($m.Average, 1) }
 }
 
-function Get-CsMedian([double[]]$Values) {
-    $v = @($Values | Sort-Object)
-    if (-not $v.Count) { return $null }
-    $half = [int][math]::Floor($v.Count / 2)
-    if ($v.Count % 2) { $v[$half] } else { ($v[$half - 1] + $v[$half]) / 2 }
-}
-
 # Limits the player has set in CS2 itself, as text. The driver and tools such as RTSS can hold another one.
 function Get-CsFrameLimits {
     $a = @((Get-CsCs2Info).Accounts) | Select-Object -First 1

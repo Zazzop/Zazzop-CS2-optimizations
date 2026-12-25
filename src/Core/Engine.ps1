@@ -74,12 +74,15 @@ function New-CsRestorePoint([string]$Text) {
     } catch { Write-Bad "No restore point: $(Get-CsErrorText $_). The JSON backup still covers every change." }
 }
 
-# FACEIT checks that passed before the run and do not any more.
+# FACEIT checks with a worse status than before the run: ok -> warn counts too, because VBS, IOMMU and HVCI only warn.
 function Compare-CsFaceitChecks($Before, $After) {
+    $rank = @{ ok = 0; warn = 1; fail = 2 }
     $was = @{}
     foreach ($c in @($Before | Where-Object { $_ })) { $was[$c.Check] = $c.Status }
-    foreach ($c in @($After | Where-Object { $_ })) {
-        if ($c.Status -eq 'fail' -and (-not $was.ContainsKey($c.Check) -or $was[$c.Check] -ne 'fail')) { $c }
+    foreach ($c in @($After | Where-Object { $_ -and $rank.ContainsKey("$($_.Status)") })) {
+        $old = $was[$c.Check]
+        if ($null -eq $old -or -not $rank.ContainsKey("$old")) { if ($c.Status -eq 'fail') { $c } }   # was unknown: only a clear failure counts
+        elseif ($rank[$c.Status] -gt $rank[$old]) { $c }
     }
 }
 
@@ -119,6 +122,7 @@ function Invoke-CsRun {
     try {
         if (-not $Preview -and -not (Test-CsAdmin)) { throw 'Administrator rights are required (Preview works without them).' }
         $catalog = Get-CsCatalog
+        Assert-CsGuard $catalog
         $ordered = @(Get-CsSteps | Where-Object { $wanted -contains $_.Name })
         if ($Preview) { Write-Host "`n  PREVIEW: nothing will be changed." -ForegroundColor Magenta }
         Write-Host "  Profile: $(if ($ProfileName) { $ProfileName } else { 'single steps' }), tier: $(Get-CsTier $opt)" -ForegroundColor White
@@ -173,7 +177,7 @@ function Invoke-CsRun {
         if ($Preview) { Write-Host "  Preview finished: $($result.Changed) change(s) planned. Nothing was changed." -ForegroundColor Magenta }
         else {
             if ($result.FaceitWorse.Count) {
-                Write-Bad 'These FACEIT checks passed before this run and fail now. Run scripts\Restore.ps1:'
+                Write-Bad 'These FACEIT checks are worse than before this run. Run scripts\Restore.ps1:'
                 foreach ($c in $result.FaceitWorse) { Show-CsCheck $c }
             } else { Write-Ok 'FACEIT checks: nothing got worse' }
             Write-Host "  Backup: $(if ($result.Backup) { $result.Backup } else { 'none, nothing had to be changed' })"

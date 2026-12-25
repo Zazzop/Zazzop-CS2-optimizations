@@ -6,7 +6,7 @@
     Install.ps1 -Profile SafeCompetitive -AcceptChanges  unattended, from an administrator window. Never restarts the PC
   -SkipApps keeps the built-in apps. -SkipSteps leaves out steps, for example Network,Startup.
   -Ignore goes on although a check refuses this PC: Edition, Windows, Architecture, Disk, Update, Games. For test machines only.
-  Exit codes: 0 done, 1 a change failed or an error, 2 a FACEIT check that passed before fails now, 3 this PC or this window is
+  Exit codes: 0 done, 1 a change failed or an error, 2 a FACEIT check got worse, 3 this PC or this window is
   refused, 4 stopped by you, 5 files of this folder are missing or changed, 9 goes on in the administrator window.
 #>
 [CmdletBinding()]
@@ -182,7 +182,7 @@ try {
     if ($open.Count) { Write-Note "$($open.Count) setting(s) are not as wanted:"; foreach ($i in $open) { Write-Host "      $($i.Text)" } }
     else { Write-Host '  [+] Every setting reads back as wanted' -ForegroundColor Green }
     if ($run.FaceitWorse.Count) {
-        Write-Note 'FACEIT checks that passed before and fail now. Undo this run with scripts\Restore.ps1:'
+        Write-Note 'FACEIT checks that are worse than before. Undo this run with scripts\Restore.ps1:'
         foreach ($c in $run.FaceitWorse) { Show-CsCheck $c }
     } else { Write-Host '  [+] No FACEIT check got worse' -ForegroundColor Green }
 

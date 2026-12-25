@@ -58,18 +58,20 @@ function New-CsServiceChange([string]$Name, [switch]$UserTemplate) {
     if ($null -eq $start) { return }   # not installed
     $flags = Get-CsRegValue $key 'UserServiceFlags'
     if ($start -eq 4 -and (-not $UserTemplate -or $flags -eq 0)) { return }
-    $entry = [pscustomobject]@{ Name = $Name; Start = $start; UserTemplate = [bool]$UserTemplate; UserServiceFlags = $flags }
+    $entry = [pscustomobject]@{ Name = $Name; Start = $start; UserTemplate = [bool]$UserTemplate; UserServiceFlags = $flags
+        Delayed = (Get-CsRegValue $key 'DelayedAutostart') -eq 1 }
     New-CsChange 'Services' $entry "disable service $Name" $null -Quiet
 }
 
 # A few service keys (DPS, TrkWks, WdiServiceHost, WdiSystemHost) are read-only even for administrators.
 # The service manager may still accept the change.
-function Set-CsServiceStartValue([string]$Name, [int]$Start) {
+function Set-CsServiceStartValue([string]$Name, [int]$Start, [bool]$Delayed) {
     $key = "HKLM:\SYSTEM\CurrentControlSet\Services\$Name"
-    try { Write-CsRegValue $key 'Start' 'DWord' $Start }
+    try { Write-CsRegValue $key 'Start' 'DWord' $Start }   # leaves DelayedAutostart as it is
     catch {
         $mode = @{ 2 = 'auto'; 3 = 'demand'; 4 = 'disabled' }[$Start]
         if (-not $mode) { throw }
+        if ($Start -eq 2 -and $Delayed) { $mode = 'delayed-auto' }   # plain "auto" would clear the delay
         & sc.exe config $Name start= $mode | Out-Null
         if ((Get-CsRegValue $key 'Start') -ne $Start) { throw }
     }
@@ -107,13 +109,13 @@ Register-CsChangeType 'Services' -Apply {
     Set-CsServiceStartValue $Entry.Name 4
     if ($Entry.UserTemplate) {
         try { Write-CsRegValue "HKLM:\SYSTEM\CurrentControlSet\Services\$($Entry.Name)" 'UserServiceFlags' 'DWord' 0 }
-        catch { Set-CsServiceStartValue $Entry.Name ([int]$Entry.Start); throw }
+        catch { Set-CsServiceStartValue $Entry.Name ([int]$Entry.Start) ([bool]$Entry.Delayed); throw }
     }
 } -Restore {
     param($Entry)
     $key = "HKLM:\SYSTEM\CurrentControlSet\Services\$($Entry.Name)"
     if (-not (Test-Path -LiteralPath $key)) { return 'Gone' }
-    if ($null -ne $Entry.Start -and (Get-CsRegValue $key 'Start') -ne [int]$Entry.Start) { Set-CsServiceStartValue $Entry.Name ([int]$Entry.Start) }
+    if ($null -ne $Entry.Start -and (Get-CsRegValue $key 'Start') -ne [int]$Entry.Start) { Set-CsServiceStartValue $Entry.Name ([int]$Entry.Start) ([bool]$Entry.Delayed) }
     if ($Entry.UserTemplate) {
         if ($null -eq $Entry.UserServiceFlags) { Remove-CsRegValue $key 'UserServiceFlags' }
         elseif ((Get-CsRegValue $key 'UserServiceFlags') -ne [int]$Entry.UserServiceFlags) { Write-CsRegValue $key 'UserServiceFlags' 'DWord' ([int]$Entry.UserServiceFlags) }
@@ -123,7 +125,7 @@ Register-CsChangeType 'Services' -Apply {
     param($Entry, $Catalog)
     $names = @(Get-CsAllItems $Catalog.Services 'Services') + @(Get-CsAllItems $Catalog.Services 'UserServices') +
         @(Get-CsAllItems $Catalog.Services 'Groups' | ForEach-Object { $_.Services; $_.UserServices })
-    $names -contains $Entry.Name -and ($null -eq $Entry.Start -or [int]$Entry.Start -in 0..4)
+    $names -contains $Entry.Name -and ($null -eq $Entry.Start -or [int]$Entry.Start -in 2..4)   # 0 and 1 are drivers
 } -Text { param($Entry) "service $($Entry.Name)" }
 
 Register-CsChangeType 'Tasks' -Apply {
