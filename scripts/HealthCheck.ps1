@@ -8,7 +8,7 @@
 #>
 [CmdletBinding()]
 param([switch]$Json)
-Import-Module (Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1') -Force -DisableNameChecking
+Import-Module ([WildcardPattern]::Escape((Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1'))) -Force -DisableNameChecking
 $r = Get-CsHealth
 if ($Json) { $r | ConvertTo-Json -Depth 4 } else { Show-CsHealth $r }
 if ($r.Verdict -ne 'healthy') { exit 1 }

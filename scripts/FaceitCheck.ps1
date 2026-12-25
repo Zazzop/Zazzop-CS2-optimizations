@@ -8,7 +8,7 @@
 #>
 [CmdletBinding()]
 param([switch]$Json, [string]$RequirementsFile)
-Import-Module (Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1') -Force -DisableNameChecking
+Import-Module ([WildcardPattern]::Escape((Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1'))) -Force -DisableNameChecking
 try { $r = Get-CsFaceitReport -RequirementsFile $RequirementsFile }
 catch {
     if (-not $RequirementsFile) { throw }

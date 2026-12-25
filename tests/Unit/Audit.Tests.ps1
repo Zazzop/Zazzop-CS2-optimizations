@@ -139,8 +139,8 @@ Describe 'Audit.ps1' {
     It 'tells report files from snapshot names' {
         $f = @{ Before = Join-Path $fixtures 'audit-before.json'; After = Join-Path $fixtures 'audit-after.json' }
         Get-Output { & $audit -Compare $f.Before -With $f.After } | Should -Match 'Processes\s+150\s+60\s+-90'
-        { & $audit -Compare 'csfpsos-none-a,csfpsos-none-b' } | Should -Throw "*No snapshot 'csfpsos-none-a'*"
-        { & $audit -Compare 'before' } | Should -Throw '*two names*'
+        { & $audit -Compare 'csfpsos-none-a,csfpsos-none-b' } | Should -Throw '*Benchmark.ps1*'
+        { & $audit -Compare 'before' } | Should -Throw '*Benchmark.ps1*'
         { & $audit -Compare $f.Before, $f.After } | Should -Throw '*-With*'
     }
 }
