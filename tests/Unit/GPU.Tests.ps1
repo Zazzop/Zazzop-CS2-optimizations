@@ -119,3 +119,206 @@ Describe 'GPU profile and restore' {
         }
     }
 }
+
+Describe 'GPU driver version in the format of the vendor' {
+    It '<Vendor> <Version> is <Expected>' -ForEach @(
+        @{ Vendor = 'NVIDIA'; Version = '32.0.15.6094'; Expected = '560.94' }
+        @{ Vendor = 'NVIDIA'; Version = '32.0.16.2147'; Expected = '621.47' }
+        @{ Vendor = 'NVIDIA'; Version = '31.0.15.71'; Expected = '500.71' }
+        @{ Vendor = 'NVIDIA'; Version = '1.2'; Expected = $null }
+        @{ Vendor = 'Intel'; Version = '32.0.101.6876'; Expected = '101.6876' }
+        @{ Vendor = 'Intel'; Version = '10.18.15.4256'; Expected = $null }
+        @{ Vendor = 'Other'; Version = '1.2.3.4'; Expected = $null }
+    ) {
+        InModuleScope ZazzopCS2 -Parameters @{ V = $Vendor; N = $Version; E = $Expected } { param($V, $N, $E) ConvertTo-CsVendorVersion $V $N '' | Should -Be $E }
+    }
+    It 'takes the Adrenalin version from the driver key, and says nothing without one' {
+        InModuleScope ZazzopCS2 {
+            Mock Get-CsRegValue { '24.6.1' }
+            ConvertTo-CsVendorVersion 'AMD' '32.0.11021.1011' 'HKLM:\x' | Should -Be '24.6.1'
+            ConvertTo-CsVendorVersion 'AMD' '32.0.11021.1011' '' | Should -BeNullOrEmpty
+        }
+    }
+}
+
+Describe 'PCIe link and Resizable BAR' {
+    BeforeAll {
+        # A card with a switch on it: root port, upstream port, downstream port, GPU.
+        function Set-TestBus([string]$Vendor) {
+            InModuleScope ZazzopCS2 -Parameters @{ Ven = $Vendor } {
+                param($Ven)
+                $script:TestParent = @{ "PCI\VEN_$Ven&DEV_GPU" = "PCI\VEN_$Ven&DEV_DOWN"; "PCI\VEN_$Ven&DEV_DOWN" = "PCI\VEN_$Ven&DEV_UP"; "PCI\VEN_$Ven&DEV_UP" = 'PCI\VEN_1022&DEV_ROOT' }
+                $script:TestPci = @{
+                    "PCI\VEN_$Ven&DEV_GPU" = @{ 1 = 3; 9 = 4; 10 = 16; 11 = 4; 12 = 16 }
+                    "PCI\VEN_$Ven&DEV_DOWN" = @{ 1 = 10 }
+                    "PCI\VEN_$Ven&DEV_UP" = @{ 1 = 9; 9 = 3; 10 = 4; 11 = 4; 12 = 16 }
+                }
+                Mock Get-CsDeviceParent { $script:TestParent[$Id] }
+                Mock Get-CsPciNumber { if ($script:TestPci.ContainsKey($Id)) { $script:TestPci[$Id][$Property] } }
+            }
+        }
+    }
+    It 'reads the slot link of a card that carries its own switch' {
+        Set-TestBus '1002'
+        $l = InModuleScope ZazzopCS2 { Get-CsGpuLink 'PCI\VEN_1002&DEV_GPU' }
+        $l.Width | Should -Be 4
+        $l.Generation | Should -Be 3
+    }
+    It 'reads the card itself when the ports above belong to the mainboard' {
+        Set-TestBus '1002'
+        $l = InModuleScope ZazzopCS2 { $script:TestParent['PCI\VEN_1002&DEV_GPU'] = 'PCI\VEN_1022&DEV_ROOT'; Get-CsGpuLink 'PCI\VEN_1002&DEV_GPU' }
+        $l.Width | Should -Be 16
+    }
+    It 'returns nothing when Windows does not report a link' {
+        InModuleScope ZazzopCS2 { Mock Get-CsDeviceParent { }; Mock Get-CsPciNumber { }; Get-CsGpuLink 'PCI\VEN_8086&DEV_1' } | Should -BeNullOrEmpty
+    }
+    It '<MB> MB on <Case> is <Expected>' -ForEach @(
+        @{ Case = 'a card'; Discrete = $true; MB = 256; Expected = $false }
+        @{ Case = 'a card'; Discrete = $true; MB = 16384; Expected = $true }
+        @{ Case = 'a card'; Discrete = $true; MB = 0; Expected = $null }
+        @{ Case = 'integrated graphics'; Discrete = $false; MB = 4096; Expected = $null }
+    ) {
+        InModuleScope ZazzopCS2 -Parameters @{ D = $Discrete; M = $MB; E = $Expected } {
+            param($D, $M, $E)
+            Mock Get-CsDeviceMemoryMB { $M }
+            Test-CsResizableBar ([pscustomobject]@{ IsDiscrete = $D; PnpDeviceId = 'x' }) | Should -Be $E
+        }
+    }
+    It 'warns about missing lanes, not about an idle link speed' {
+        InModuleScope ZazzopCS2 {
+            $g = [pscustomobject]@{ Name = 'Card'; DriverDate = '2020-01-01'; DriverAgeDays = 400; ResizableBar = $null; PcieLink = [pscustomobject]@{ Generation = 1; MaxGeneration = 4; Width = 16; MaxWidth = 16 } }
+            @(Get-CsGpuChecks $g | ForEach-Object Status) | Should -Be @('warn', 'ok')
+            $g.PcieLink.Width = 4; $g.DriverAgeDays = 10
+            @(Get-CsGpuChecks $g | ForEach-Object Status) | Should -Be @('ok', 'warn')
+        }
+    }
+}
+
+Describe 'Display on the wrong GPU' {
+    BeforeAll {
+        function Get-Verdict([string[]]$Displays, [bool]$Laptop, [switch]$OneGpu) {
+            InModuleScope ZazzopCS2 -Parameters @{ D = $Displays; L = $Laptop; One = [bool]$OneGpu } {
+                param($D, $L, $One)
+                $gpus = @([pscustomobject]@{ Name = 'Fast'; PnpDeviceId = 'PCI\VEN_10DE&DEV_1\4&1'; IsDiscrete = $true })
+                if (-not $One) { $gpus += [pscustomobject]@{ Name = 'Slow'; PnpDeviceId = 'PCI\VEN_8086&DEV_2\3&1'; IsDiscrete = $false } }
+                Get-CsMonitorCheck $gpus @($D | ForEach-Object { [pscustomobject]@{ Id = $_; Primary = $true } }) $L | ForEach-Object Status
+            }
+        }
+    }
+    It 'warns on a desktop only' {
+        Get-Verdict 'PCI\VEN_8086&DEV_2' $false | Should -Be 'warn'
+        Get-Verdict 'PCI\VEN_8086&DEV_2' $true | Should -Be 'skip'
+        Get-Verdict 'pci\ven_10de&dev_1' $false | Should -Be 'ok'
+        Get-Verdict 'PCI\VEN_10DE&DEV_1' $false -OneGpu | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Bottleneck verdict' {
+    BeforeAll {
+        function Get-Verdict($Gpu, $Core, [string[]]$Limits = @(), [int]$Count = 10) {
+            InModuleScope ZazzopCS2 -Parameters @{ G = $Gpu; C = $Core; L = $Limits; N = $Count } {
+                param($G, $C, $L, $N)
+                Get-CsBottleneckVerdict @(for ($i = 0; $i -lt $N; $i++) { [pscustomobject]@{ Gpu = $G; MaxCore = $C; AllCores = 30 } }) $L
+            }
+        }
+    }
+    It 'GPU <Gpu> %, core <Core> %, limit "<Limit>" is <Expected>' -ForEach @(
+        @{ Gpu = 97; Core = 90; Limit = ''; Expected = 'GPU-bound' }
+        @{ Gpu = 97; Core = 90; Limit = 'fps_max 400'; Expected = 'GPU-bound' }
+        @{ Gpu = 60; Core = 95; Limit = ''; Expected = 'CPU-bound' }
+        @{ Gpu = 60; Core = 50; Limit = 'fps_max 200'; Expected = 'fps-capped' }
+        @{ Gpu = 60; Core = 95; Limit = 'fps_max 200'; Expected = 'unclear' }
+        @{ Gpu = 60; Core = 50; Limit = ''; Expected = 'unclear' }
+        @{ Gpu = 88; Core = 90; Limit = ''; Expected = 'unclear' }
+    ) {
+        $r = Get-Verdict $Gpu $Core @($Limit)
+        $r.Verdict | Should -Be $Expected
+        $r.Reason | Should -Not -BeNullOrEmpty
+    }
+    It 'does not judge a minimized game, missing counters or a handful of readings' {
+        (Get-Verdict 1 90).Verdict | Should -Be 'unclear'
+        (Get-Verdict $null 90).Samples | Should -Be 0
+        (Get-Verdict 99 90 @() 4).Verdict | Should -Be 'unclear'
+        InModuleScope ZazzopCS2 { (Get-CsBottleneckVerdict @() @()).Verdict } | Should -Be 'unclear'
+    }
+    It 'takes the median, so that one loading screen does not decide' {
+        InModuleScope ZazzopCS2 {
+            Get-CsMedian @(9, 1, 5) | Should -Be 5
+            Get-CsMedian @(1, 2, 3, 10) | Should -Be 2.5
+            Get-CsMedian @() | Should -BeNullOrEmpty
+        }
+    }
+    It 'measures nothing while CS2 is not running' {
+        InModuleScope ZazzopCS2 {
+            Mock Get-Process { }
+            Mock Get-CimInstance { throw 'not expected' }
+            (Get-CsBottleneck -Seconds 20).Verdict | Should -Be 'unclear'
+            Should -Invoke Get-CimInstance -Times 0 -Exactly
+        }
+    }
+    It 'reads only the 3D engines of the game and ignores the totals of the CPU' {
+        InModuleScope ZazzopCS2 {
+            Mock Get-CimInstance {
+                [pscustomobject]@{ Name = 'pid_42_luid_0x0_phys_0_eng_0_engtype_3D'; UtilizationPercentage = 70 }
+                [pscustomobject]@{ Name = 'pid_42_luid_0x0_phys_0_eng_3_engtype_VideoEncode'; UtilizationPercentage = 99 }
+            } -ParameterFilter { $ClassName -like '*GPUEngine' }
+            Mock Get-CimInstance { foreach ($x in @('0,0', 20), @('0,1', 80), @('0,_Total', 50), @('_Total', 50)) { [pscustomobject]@{ Name = $x[0]; PercentProcessorTime = $x[1] } } } -ParameterFilter { $ClassName -like '*ProcessorInformation' }
+            $s = Get-CsLoadSample 42
+            $s.Gpu | Should -Be 70
+            $s.MaxCore | Should -Be 80
+            $s.AllCores | Should -Be 50
+        }
+    }
+    It 'takes the limit of the launch options before the saved one' {
+        InModuleScope ZazzopCS2 {
+            Mock Get-CsCs2Info { [pscustomobject]@{ Accounts = @([pscustomobject]@{ FpsMax = '400'; Video = [pscustomobject]@{ VSync = $true }; LaunchOptions = @([pscustomobject]@{ Name = '+fps_max'; Value = '0' }) }) } }
+            Get-CsFrameLimits | Should -Be @('V-Sync')
+            Mock Get-CsCs2Info { [pscustomobject]@{ Accounts = @([pscustomobject]@{ FpsMax = '400'; Video = $null; LaunchOptions = @() }) } }
+            Get-CsFrameLimits | Should -Be @('fps_max 400')
+        }
+    }
+}
+
+Describe 'GPU report' {
+    It 'gives every vendor guidance with a level and a source, and nothing a step could write' {
+        foreach ($v in 'NVIDIA', 'AMD', 'Intel', 'All') {
+            foreach ($x in $cfg.GPU.Guidance[$v]) {
+                $x.Level | Should -BeIn @('Recommended', 'Optional', 'Experimental')
+                $x.Source | Should -Match '^https://'
+                $x.Keys | Should -Not -Contain 'Kind'
+            }
+        }
+        foreach ($v in 'NVIDIA', 'AMD', 'Intel') { @($cfg.GPU.Guidance[$v].Level) | Should -Contain 'Recommended' }
+    }
+    It 'reads the per-user graphics settings' {
+        InModuleScope ZazzopCS2 {
+            Mock Get-CsRegValue { 'SwapEffectUpgradeEnable=1;VRROptimizeEnable=0;' }
+            $s = Get-CsGraphicsSettings
+            $s.WindowedOptimizations | Should -BeTrue
+            $s.VariableRefreshRate | Should -BeFalse
+            Mock Get-CsRegValue { }
+            (Get-CsGraphicsSettings).VariableRefreshRate | Should -BeNullOrEmpty
+        }
+    }
+    It 'measures shader caches without naming the user' {
+        InModuleScope ZazzopCS2 -Parameters @{ Dir = "$TestDrive" } {
+            param($Dir)
+            New-Item -ItemType Directory "$Dir\DXCache" | Out-Null
+            [IO.File]::WriteAllBytes("$Dir\DXCache\a.bin", (New-Object byte[] 2097152))
+            $env:ZAZZOP_TEST = $Dir
+            Mock Get-CsSteamLibraries { }
+            try { $r = @(Get-CsShaderCaches @{ GPU = @{ ShaderCaches = @(@{ Name = 'A'; Folder = '%ZAZZOP_TEST%\DXCache' }, @{ Name = 'B'; Folder = '%ZAZZOP_TEST%\none' }) } }) } finally { $env:ZAZZOP_TEST = $null }
+            $r.Count | Should -Be 1
+            $r[0].MB | Should -Be 2
+            $r[0].Path | Should -Be '%ZAZZOP_TEST%\DXCache'
+        }
+    }
+    It 'works on a PC without a GPU' {
+        InModuleScope ZazzopCS2 {
+            Mock Get-CimInstance { }
+            Mock Get-CsShaderCaches { }
+            Mock Write-Host { }
+            { Show-CsGpuDetails } | Should -Not -Throw
+        }
+    }
+}

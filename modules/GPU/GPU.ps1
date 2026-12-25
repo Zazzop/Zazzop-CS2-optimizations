@@ -28,13 +28,39 @@ function Test-CsGpuDiscrete([string]$Vendor, [string]$Name) {
 function Get-CsGpuMemoryGB([string]$PnpDeviceId, $AdapterRam) {
     $bytes = $null
     try {
-        $driver = Get-CsRegValue "HKLM:\SYSTEM\CurrentControlSet\Enum\$PnpDeviceId" 'Driver'
-        if ($driver) { $bytes = Get-CsRegValue "HKLM:\SYSTEM\CurrentControlSet\Control\Class\$driver" 'HardwareInformation.qwMemorySize' }
+        $key = Get-CsGpuDriverKey $PnpDeviceId
+        if ($key) { $bytes = Get-CsRegValue $key 'HardwareInformation.qwMemorySize' }
         if ($bytes -is [byte[]]) { $bytes = if ($bytes.Length -ge 8) { [BitConverter]::ToUInt64($bytes, 0) } else { $null } }
     } catch { Write-Verbose "GPU memory size: $($_.Exception.Message)" }
     if (-not $bytes) { $bytes = $AdapterRam }
     if (-not $bytes) { return $null }
     [math]::Round([double]$bytes / 1GB, 1)
+}
+
+# The version as the vendor writes it on its website. $null when it cannot be told.
+#   NVIDIA  32.0.15.6094 is 560.94: the last five digits.
+#   Intel   32.0.101.6876 is 101.6876 in the release notes.
+#   AMD     Windows only has an internal number. The Adrenalin version is in the driver key (RadeonSoftwareVersion).
+function ConvertTo-CsVendorVersion([string]$Vendor, [string]$Version, [string]$DriverKey) {
+    $p = @($Version -split '\.')
+    switch ($Vendor) {
+        'NVIDIA' {
+            if ($p.Count -ne 4 -or $p[2] -notmatch '^\d+$' -or $p[3] -notmatch '^\d{1,4}$') { return $null }
+            $digits = $p[2] + $p[3].PadLeft(4, '0')
+            if ($digits.Length -ge 5) { $digits.Substring($digits.Length - 5, 3) + '.' + $digits.Substring($digits.Length - 2) }
+        }
+        'Intel' { if ($p.Count -eq 4 -and $p[2] -match '^\d{3,5}$') { "$($p[2]).$($p[3])" } }
+        'AMD' {
+            $v = if ($DriverKey) { Get-CsRegValue $DriverKey 'RadeonSoftwareVersion' }
+            if ("$v" -match '^\d+\.\d+(\.\d+)?') { "$v" }
+        }
+    }
+}
+
+# The driver key of a device under Control\Class. Nothing when it has no driver.
+function Get-CsGpuDriverKey([string]$PnpDeviceId) {
+    $driver = Get-CsRegValue "HKLM:\SYSTEM\CurrentControlSet\Enum\$PnpDeviceId" 'Driver'
+    if ($driver) { "HKLM:\SYSTEM\CurrentControlSet\Control\Class\$driver" }
 }
 
 function Get-CsGpus {
@@ -52,7 +78,9 @@ function Get-CsGpus {
             Vendor        = $vendor
             PnpDeviceId   = [string]$v.PNPDeviceID
             DriverVersion = [string]$v.DriverVersion
+            VendorVersion = ConvertTo-CsVendorVersion $vendor ([string]$v.DriverVersion) (Get-CsGpuDriverKey ([string]$v.PNPDeviceID))
             DriverDate    = $(if ($v.DriverDate) { ([datetime]$v.DriverDate).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) } else { $null })
+            DriverAgeDays = $(if ($v.DriverDate) { [int][math]::Max(0, [math]::Floor(((Get-Date) - [datetime]$v.DriverDate).TotalDays)) } else { $null })
             IsDiscrete    = Test-CsGpuDiscrete $vendor ([string]$v.Name)
             AdapterRamGB  = Get-CsGpuMemoryGB ([string]$v.PNPDeviceID) $v.AdapterRAM
         }
@@ -140,15 +168,21 @@ function Get-CsGpuState {
     }
 }
 
+# Get-CsProp: a caller may pass a GPU object without the newer fields.
+function Get-CsDriverText($Gpu) {
+    $own = Get-CsProp $Gpu 'VendorVersion'
+    if ($own) { "$own ($($Gpu.DriverVersion)), $($Gpu.DriverDate)" } else { "$($Gpu.DriverVersion), $($Gpu.DriverDate)" }
+}
+
 function Show-CsGpuReport {
-    <# Prints the GPUs and their state. Changes nothing. #>
-    [CmdletBinding()] param()
+    <# Prints the GPUs and their state. Changes nothing. -Gpus: from Get-CsGpus, which can take half a minute on a busy PC. #>
+    [CmdletBinding()] param([object[]]$Gpus = @(Get-CsGpus))
     Write-Step 'GPU'
-    $gpus = @(Get-CsGpus)
+    $gpus = @($Gpus | Where-Object { $_ })
     if (-not $gpus.Count) { Write-Skip 'No NVIDIA, AMD, Intel or other PCI GPU found'; return }
     foreach ($g in $gpus) {
         $kind = if ($null -eq $g.IsDiscrete) { '' } elseif ($g.IsDiscrete) { ', discrete' } else { ', integrated' }
-        Write-Host "  $($g.Name) ($($g.Vendor)$kind), driver $($g.DriverVersion) $($g.DriverDate)" -ForegroundColor White
+        Write-Host "  $($g.Name) ($($g.Vendor)$kind), driver $(Get-CsDriverText $g)" -ForegroundColor White
     }
     $s = Get-CsGpuState
     $hags = if ($null -eq $s.HagsSupported) { 'unknown (Windows did not report it)' }
@@ -160,8 +194,9 @@ function Show-CsGpuReport {
 
 # Read-only, like every step: returns the changes it wants.
 function Step-GPU($C, $O) {
-    Show-CsGpuReport
-    if (-not @(Get-CsGpus).Count) { return }
+    $gpus = @(Get-CsGpus)
+    Show-CsGpuReport $gpus
+    if (-not $gpus.Count) { return }
     foreach ($s in $C.GPU.Settings) {
         if (-not (Test-CsOption $O $s.Option)) { Write-Skip "$($s.Label): left as it is (opt-in: -$($s.Option))"; continue }
         $now = Get-CsGpuState
