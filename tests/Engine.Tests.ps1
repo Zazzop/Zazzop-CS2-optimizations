@@ -1,0 +1,146 @@
+# Unit tests for the engine: what a step plans, preview, and the order of Restore. Run: Invoke-Pester .\tests
+# The write path itself (backup before change, failed changes, damaged backups) is covered in Static.Tests.ps1.
+# Every function that could change the PC is mocked in BeforeEach; files go to TestDrive only.
+
+BeforeAll {
+    $root = Split-Path -Parent $PSScriptRoot
+    Import-Module (Join-Path $root 'src\CSFPSOS.psm1') -Force -DisableNameChecking
+    function New-Entry([bool]$Existed, [string]$Kind, $Value) { [pscustomobject]@{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Dsh'; Name = 'AllowNewsAndInterests'; Existed = $Existed; Kind = $Kind; Value = $Value } }
+}
+
+Describe 'Engine' {
+    BeforeEach {
+        # Safety net: nothing below may reach the real system.
+        foreach ($c in 'Write-CsRegValue', 'Remove-CsRegValue', 'Set-CsServiceStartValue', 'Set-Acl', 'Enable-ScheduledTask', 'Disable-ScheduledTask',
+            'Set-NetAdapterAdvancedProperty', 'Set-NetAdapterPowerManagement', 'Enable-NetAdapterBinding', 'Remove-NetQosPolicy', 'Remove-MpPreference', 'Get-NetAdapter', 'Write-Host') {
+            Mock $c -ModuleName CSFPSOS { }
+        }
+        $dir = Join-Path $TestDrive ([guid]::NewGuid())
+        New-Item -ItemType Directory $dir | Out-Null
+        InModuleScope CSFPSOS -Parameters @{ Dir = "$dir" } { param($Dir) $script:BackupDir = $Dir; $script:HwCache = @{} }
+    }
+
+    Context 'Planning a registry change' {
+        BeforeAll {
+            function Get-Plan([hashtable]$Now, [string]$Kind, $Value) {
+                Mock Get-CsRegState -ModuleName CSFPSOS { $Now }.GetNewClosure()
+                InModuleScope CSFPSOS -Parameters @{ K = $Kind; V = $Value } { param($K, $V) New-CsRegChange 'HKLM:\SOFTWARE\CsFpsOsTest' 'Sample' $K $V 'text' }
+            }
+        }
+        It 'records the old value and kind' {
+            $c = Get-Plan @{ Existed = $true; Kind = 'DWord'; Value = 1 } 'DWord' 0
+            $c.List | Should -Be 'Registry'
+            $c.New.Value | Should -Be 0
+            $c.Entry.Existed | Should -BeTrue
+            $c.Entry.Kind | Should -Be 'DWord'
+            $c.Entry.Value | Should -Be 1
+        }
+        It 'records that a value did not exist, so Restore removes it' {
+            (Get-Plan @{ Existed = $false; Kind = $null; Value = $null } 'DWord' 0).Entry.Existed | Should -BeFalse
+        }
+        It 'plans nothing when the value is already set' {
+            Get-Plan @{ Existed = $true; Kind = 'DWord'; Value = 1 } 'DWord' 1 | Should -BeNullOrEmpty
+        }
+        It 'treats 0xFFFFFFFF and the stored -1 as the same DWord' {
+            Get-Plan @{ Existed = $true; Kind = 'DWord'; Value = -1 } 'DWord' 4294967295 | Should -BeNullOrEmpty
+        }
+        It 'plans a change when only the kind differs' {
+            Get-Plan @{ Existed = $true; Kind = 'String'; Value = '1' } 'DWord' 1 | Should -Not -BeNullOrEmpty
+        }
+    }
+
+    Context 'Planning a service change' {
+        BeforeAll {
+            function Get-Plan([hashtable]$Now, [bool]$UserTemplate) {
+                $script:svcKey = $Now
+                Mock Get-CsRegValue -ModuleName CSFPSOS { $script:svcKey[$Name] }
+                InModuleScope CSFPSOS -Parameters @{ U = $UserTemplate } { param($U) New-CsServiceChange 'CsFpsOsTestSvc' -UserTemplate:$U }
+            }
+        }
+        It 'skips a service that is not installed' { Get-Plan @{} $false | Should -BeNullOrEmpty }
+        It 'leaves an already disabled service alone' { Get-Plan @{ Start = 4 } $false | Should -BeNullOrEmpty }
+        It 'records the old start type and UserServiceFlags' {
+            $e = (Get-Plan @{ Start = 3; UserServiceFlags = 3 } $true).Entry
+            $e.Name | Should -Be 'CsFpsOsTestSvc'
+            $e.Start | Should -Be 3
+            $e.UserTemplate | Should -BeTrue
+            $e.UserServiceFlags | Should -Be 3
+        }
+        It 'still changes a disabled template that Windows would copy at sign-in' { Get-Plan @{ Start = 4; UserServiceFlags = 3 } $true | Should -Not -BeNullOrEmpty }
+    }
+
+    Context 'Invoke-CsRun' {
+        It 'refuses to apply without administrator rights' {
+            Mock Test-CsAdmin -ModuleName CSFPSOS { $false }
+            Mock Step-CS2 -ModuleName CSFPSOS { }
+            { Invoke-CsRun -Steps CS2 } | Should -Throw '*Administrator*'
+            Should -Invoke Step-CS2 -ModuleName CSFPSOS -Times 0 -Exactly
+        }
+        It 'changes and writes nothing in Preview' {
+            InModuleScope CSFPSOS {
+                Mock Get-CsUserMismatch { $null }
+                Mock Step-CS2 { New-CsChange 'Registry' ([pscustomobject]@{ Path = 'HKLM:\SOFTWARE\CsFpsOsTest'; Name = 'a'; Existed = $false; Kind = $null; Value = $null }) 'a' @{ Kind = 'DWord'; Value = 1 } }
+                (Invoke-CsRun -Steps CS2 -Preview).Changed | Should -Be 1
+            }
+            Should -Invoke Write-CsRegValue -ModuleName CSFPSOS -Times 0 -Exactly
+            @(Get-ChildItem $dir).Count | Should -Be 0
+        }
+    }
+
+    Context 'Invoke-CsRestore' {
+        BeforeEach {
+            Mock Test-CsAdmin -ModuleName CSFPSOS { $true }
+            Mock Get-CsUserMismatch -ModuleName CSFPSOS { $null }
+            Mock Initialize-CsBackupDir -ModuleName CSFPSOS { }
+            Mock Test-CsTrustedFile -ModuleName CSFPSOS { $true }
+            Mock Get-CsRegState -ModuleName CSFPSOS { @{ Existed = $true; Kind = 'DWord'; Value = 99 } }
+            $script:written = New-Object System.Collections.ArrayList
+            Mock Write-CsRegValue -ModuleName CSFPSOS { [void]$script:written.Add($Value) }
+            function New-Backup([string]$Day, $Registry, $Qos = @()) {
+                @{ Version = 3; Created = "$Day"; Registry = @($Registry); Services = @(); QosPolicies = @($Qos) } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $dir "backup-$Day-000000.json") -Encoding UTF8
+            }
+        }
+        It 'restores when there is exactly one backup (v1.1.0 regression)' {
+            New-Backup '20260101' (New-Entry $true 'DWord' 1)
+            (Invoke-CsRestore).Restored | Should -Be 1
+            @($script:written) | Should -Be @(1)
+        }
+        It 'restores only the file given with -BackupFile' {
+            New-Backup '20260101' (New-Entry $true 'DWord' 1)
+            New-Backup '20260102' (New-Entry $true 'DWord' 2)
+            (Invoke-CsRestore -BackupFile (Join-Path $dir 'backup-20260101-000000.json')).Restored | Should -Be 1
+            @($script:written) | Should -Be @(1)
+        }
+        It 'restores several backups newest first, and each one in reverse' {
+            New-Backup '20260102' @((New-Entry $true 'DWord' 21), (New-Entry $true 'DWord' 22))
+            New-Backup '20260103' (New-Entry $true 'DWord' 3)
+            New-Backup '20260101' (New-Entry $true 'DWord' 1)
+            (Invoke-CsRestore).Restored | Should -Be 3
+            @($script:written) | Should -Be @(3, 22, 21, 1)
+        }
+        It 'removes a value that did not exist before' {
+            New-Backup '20260101' (New-Entry $false $null $null)
+            [void](Invoke-CsRestore)
+            Should -Invoke Remove-CsRegValue -ModuleName CSFPSOS -Times 1 -Exactly -ParameterFilter { $Name -eq 'AllowNewsAndInterests' }
+            $script:written.Count | Should -Be 0
+        }
+        It 'does nothing when there is no backup' { (Invoke-CsRestore).Restored | Should -Be 0 }
+        It 'skips a backup with an untrusted owner and leaves it in place' {
+            New-Backup '20260101' (New-Entry $true 'DWord' 1)
+            Mock Test-CsTrustedFile -ModuleName CSFPSOS { $false }
+            (Invoke-CsRestore).Skipped | Should -Be 1
+            $script:written.Count | Should -Be 0
+            Join-Path $dir 'backup-20260101-000000.json' | Should -Exist
+        }
+        It 'removes only its own QoS policy' {
+            Mock Get-NetQosPolicy -ModuleName CSFPSOS { 'policy' }
+            New-Backup '20260101' @() @('Company VoIP', 'CS-FPS-OS CS2')
+            (Invoke-CsRestore).Left | Should -Be 1
+            Should -Invoke Remove-NetQosPolicy -ModuleName CSFPSOS -Times 1 -Exactly
+            Should -Invoke Remove-NetQosPolicy -ModuleName CSFPSOS -Times 1 -Exactly -ParameterFilter { "$Name" -eq 'CS-FPS-OS CS2' }
+        }
+        It 'reports a service that is gone as gone, not as failed' {
+            InModuleScope CSFPSOS { Restore-CsEntry 'Services' ([pscustomobject]@{ Name = 'CsFpsOsNoSuchService'; Start = 3; UserTemplate = $false; UserServiceFlags = $null }) } | Should -Be 'Gone'
+        }
+    }
+}

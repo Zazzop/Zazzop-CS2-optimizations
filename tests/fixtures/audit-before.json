@@ -1,0 +1,19 @@
+{
+  "Tool": "CS-FPS-OS",
+  "ToolVersion": "1.2.0",
+  "SchemaVersion": 1,
+  "Created": "2026-12-20 18:00:00",
+  "Elevated": false,
+  "OtherUser": false,
+  "System": { "Processes": 150, "Svchost": 80, "RunningServices": 110, "RamUsedGB": 4.2, "RamTotalGB": 15.9, "UptimeMinutes": 30, "TopProcesses": [] },
+  "Hardware": {},
+  "Gpus": [],
+  "Displays": [],
+  "Network": [],
+  "Settings": [ { "Check": "Game Mode", "Status": "warn", "Detail": "off" } ],
+  "Faceit": [
+    { "Check": "Secure Boot, TPM, bcdedit", "Status": "skip", "Detail": "not elevated" },
+    { "Check": "VBS", "Status": "ok", "Detail": "running" }
+  ],
+  "Verdict": "incomplete"
+}
