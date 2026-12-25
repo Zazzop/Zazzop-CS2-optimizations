@@ -36,11 +36,14 @@ function Get-CsMenu {
     New-CsMenuItem '5' 'Apply Aggressive Competitive Profile' 'Install' '' @{ Profile = 'AggressiveCompetitive' } 'Yes'
     New-CsMenuItem '6' 'Extreme Experimental Profile' 'Install' '' @{ Profile = 'ExtremeExperimental' } 'Yes'
     New-CsAreaMenu '7' 'Windows Debloat' 'Analyse services' 'Services.ps1' @('Services', 'Privacy', 'Shell', 'Tasks', 'Startup') @(
+        New-CsMenuItem '' 'Analyse scheduled tasks' 'Script' 'Services.ps1' @{ Show = 'Tasks' }
+        New-CsMenuItem '' 'Analyse installed apps' 'Script' 'Services.ps1' @{ Show = 'Apps' } 'Better'
         New-CsMenuItem '' 'Preview the removal of built-in apps' 'Preview' '' @{ Steps = @('Apps') }
         New-CsMenuItem '' 'Remove built-in apps (cannot be undone)' 'Apply' '' @{ Steps = @('Apps') } 'Yes' 'Removed apps are gone for good: only Microsoft Store brings them back'
     )
     New-CsAreaMenu '8' 'CPU Optimization' 'Analyse the processor' 'Hardware.ps1' @('CPU')
     New-CsAreaMenu '9' 'GPU Optimization' 'Analyse the graphics card and driver' 'Gpu.ps1' @('GPU') @(
+        New-CsMenuItem '' 'Find out what limits the frame rate (start, then play)' 'Script' 'Gpu.ps1' @{ Bottleneck = $true }
         New-CsMenuItem '' 'Turn on GPU scheduling (HAGS)' 'Apply' '' @{ Steps = @('GPU'); Hags = $true } 'Yes' 'Can help or hurt, depending on the card and driver: measure it with Benchmark'
     )
     New-CsAreaMenu '10' 'Network Optimization' 'Test the connection' 'NetworkTest.ps1' @('Network') @(

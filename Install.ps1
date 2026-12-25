@@ -13,15 +13,16 @@
 param(
     [ValidateSet('SafeCompetitive', 'AggressiveCompetitive', 'ExtremeExperimental')][Alias('Profile')][string]$ProfileName,
     [switch]$AcceptChanges, [switch]$Preview, [switch]$SkipApps, [string[]]$SkipSteps, [string[]]$Ignore,
-    [switch]$KeepPrinter, [switch]$KeepBluetooth, [switch]$KeepWifi, [switch]$KeepOneDrive, [string[]]$KeepStartup,
+    [switch]$KeepPrinter, [switch]$KeepBluetooth, [switch]$KeepWifi, [switch]$KeepOneDrive, [string[]]$KeepStartup, [string[]]$KeepService,
     [switch]$DefenderExclusion, [switch]$Hags, [switch]$QosDscp, [switch]$NoFullscreenOptimizations,
     [ValidateSet('Auto', 'LowLatency', 'MaxPerformance', 'Balanced', 'AmdX3D', 'IntelHybrid', 'None')][string]$PowerProfile,
-    [switch]$PowerPlanOnLaptop, [string[]]$Dns, [switch]$ResetTcp,
+    [switch]$PowerPlanOnLaptop, [string[]]$Dns, [switch]$ResetTcp, [switch]$PreferWifi5GHz,
     [switch]$Elevated   # set by the script itself: this is the second try, do not ask for administrator rights again
 )
 $ErrorActionPreference = 'Stop'
 $stages = 14
 function Write-Stage([int]$Number, [string]$Title) { Write-Host ("`n[{0,2}/{1}] {2}" -f $Number, $stages, $Title) -ForegroundColor Cyan }
+function Write-Note([string]$Text) { Write-Host "  [!] $Text" -ForegroundColor Yellow }   # the module exports only *-Cs*
 function Write-Bye([string]$Text, [string]$Color = 'Yellow') { Write-Host "`n  $Text" -ForegroundColor $Color }
 
 if ($PSVersionTable.PSEdition -eq 'Core') { Write-Bye 'This needs Windows PowerShell 5.1, not PowerShell 7. Start Install.bat.'; exit 3 }
@@ -129,7 +130,7 @@ try {
     if (-not $Preview) {
         $saved = Join-Path $env:LOCALAPPDATA "Zazzop-CS2\before-$(Format-CsDate (Get-Date) 'yyyyMMdd-HHmmss').json"
         try { $saved = Export-CsAuditJson -Data $before -Path $saved; Write-Host "  Saved: $saved" }
-        catch { $saved = $null; Write-Bad "Not saved: $(Get-CsErrorText $_)" }
+        catch { $saved = $null; Write-Note "Not saved: $(Get-CsErrorText $_)" }
     }
 
     Write-Stage 9 'Preview of all changes'
@@ -143,17 +144,17 @@ try {
     }
     $plan = Invoke-CsRun -ProfileName $choice.Name -Steps $steps -Options $options -Preview
     Show-CsPlanSummary $plan
-    if ($plan.FailedSteps.Count) { Write-Bad "Could not be read: $($plan.FailedSteps -join ', '). These steps may stop early" }
+    if ($plan.FailedSteps.Count) { Write-Note "Could not be read: $($plan.FailedSteps -join ', '). These steps may stop early" }
     if ($Preview) { Write-Bye 'Preview finished. Nothing was changed.' 'Green'; exit $(if ($plan.FailedSteps.Count) { 1 } else { 0 }) }
     if (-not $plan.Changed) { Write-Bye 'Everything is already set. There is nothing to do.' 'Green'; exit 0 }
     if ($ask -and (Confirm-CsYes 'Save this list as a text file?')) {
-        try { Write-Host "  Saved: $(Export-CsPlanText $plan)" } catch { Write-Bad "Not saved: $(Get-CsErrorText $_)" }
+        try { Write-Host "  Saved: $(Export-CsPlanText $plan)" } catch { Write-Note "Not saved: $(Get-CsErrorText $_)" }
     }
 
     Write-Stage 10 'Your confirmation'
     $apps = @($plan.Items | Where-Object { $_.Step -eq 'Apps' -and $_.Status -eq 'Planned' })
     if ($apps.Count -and $ask) {
-        Write-Bad "$($apps.Count) app(s) would be removed for good. Restore cannot bring them back, only Microsoft Store can:"
+        Write-Note "$($apps.Count) app(s) would be removed for good. Restore cannot bring them back, only Microsoft Store can:"
         foreach ($a in $apps) { Write-Host "      $($a.Text)" }
         if (-not (Confirm-CsYes 'Remove these apps? No keeps them and goes on')) { $steps = @($steps | Where-Object { $_ -ne 'Apps' }); $apps = @() }
     }
@@ -169,7 +170,7 @@ try {
     Write-Stage 12 'Report'
     Write-Host "  $($run.Changed) done, $($run.Failed) failed, $($run.Blocked) blocked by the FACEIT guard"
     if (Get-Command Export-CsRunReport -ErrorAction SilentlyContinue) {
-        try { foreach ($f in @(Export-CsRunReport $run)) { Write-Host "  $f" } } catch { Write-Bad "No report file: $(Get-CsErrorText $_)" }
+        try { foreach ($f in @(Export-CsRunReport $run)) { if ($f -is [string]) { Write-Host "  $f" } else { foreach ($x in $f.PSObject.Properties) { Write-Host "  $($x.Value)" } } } } catch { Write-Note "No report file: $(Get-CsErrorText $_)" }
     }
     if ($run.Log) { Write-Host "  $($run.Log)" }
     if ($run.Backup) { Write-Host "  $($run.Backup)" }
@@ -178,10 +179,10 @@ try {
     # The same list again, quietly: what is still in it did not stick.
     $rest = Invoke-CsRun -ProfileName $choice.Name -Steps @($steps | Where-Object { $_ -ne 'Apps' }) -Options $options -Preview 6>$null
     $open = @($rest.Items | Where-Object { $_.Status -eq 'Planned' })
-    if ($open.Count) { Write-Bad "$($open.Count) setting(s) are not as wanted:"; foreach ($i in $open) { Write-Host "      $($i.Text)" } }
+    if ($open.Count) { Write-Note "$($open.Count) setting(s) are not as wanted:"; foreach ($i in $open) { Write-Host "      $($i.Text)" } }
     else { Write-Host '  [+] Every setting reads back as wanted' -ForegroundColor Green }
     if ($run.FaceitWorse.Count) {
-        Write-Bad 'FACEIT checks that passed before and fail now. Undo this run with scripts\Restore.ps1:'
+        Write-Note 'FACEIT checks that passed before and fail now. Undo this run with scripts\Restore.ps1:'
         foreach ($c in $run.FaceitWorse) { Show-CsCheck $c }
     } else { Write-Host '  [+] No FACEIT check got worse' -ForegroundColor Green }
 

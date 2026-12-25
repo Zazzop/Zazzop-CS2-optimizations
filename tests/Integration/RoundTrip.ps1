@@ -77,6 +77,13 @@ $startup = [Environment]::GetFolderPath('Startup')
 [void][System.IO.Directory]::CreateDirectory($startup)
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $startup "$test.lnk"))
 $link.TargetPath = "$env:SystemRoot\System32\notepad.exe"; $link.Save()
+# One of the scheduled tasks of Safe, in case this image has none that is enabled.
+$tasks = @(Get-CsTierItems $catalog.ScheduledTasks @{ Tier = 'Safe' } 'Tasks')
+$fakeTask = $null
+if (-not @(Get-ScheduledTask | Where-Object { $tasks -contains "$($_.TaskPath)$($_.TaskName)" -and $_.State -ne 'Disabled' }).Count) {
+    $fakeTask = @{ TaskPath = $tasks[0].Substring(0, $tasks[0].LastIndexOf('\') + 1); TaskName = $tasks[0].Substring($tasks[0].LastIndexOf('\') + 1) }
+    Register-ScheduledTask @fakeTask -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/c exit') -Force | Out-Null
+}
 # Sticky Keys at its default, Filter Keys in use.
 Set-Value 'HKCU:\Control Panel\Accessibility\StickyKeys' 'Flags' 'String' '510'
 Set-Value 'HKCU:\Control Panel\Accessibility\Keyboard Response' 'Flags' 'String' '127'
@@ -213,6 +220,7 @@ Assert ((Invoke-Script 'scripts\Restore.ps1' '') -eq 0) 'Restore.ps1 ends withou
 Assert-Same $before (Get-Snapshot $catalog $cs2) 'everything is back as it was'
 
 # Leave the runner as it was.
+if ($fakeTask) { Unregister-ScheduledTask @fakeTask -Confirm:$false }
 Remove-Item -LiteralPath (Join-Path $startup "$test.lnk")
 Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' $test
 Remove-Item -LiteralPath $steam -Recurse

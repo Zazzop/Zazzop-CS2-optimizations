@@ -12,6 +12,17 @@ BeforeAll {
     function New-Item2([string]$Kind, [hashtable]$Arguments = @{}, [string]$Script = '') { New-CsMenuItem '1' 'x' $Kind $Script $Arguments }
 }
 
+Describe 'Entry scripts' {
+    It '<_> calls only commands it can see (the module exports nothing but *-Cs*)' -ForEach 'Install.ps1', 'Zazzop-CS2-optimizations.ps1' {
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root $_), [ref]$null, [ref]$null)
+        $own = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object Name)
+        $ours = @((Get-Module ZazzopCS2).ExportedFunctions.Keys)
+        $names = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() } | Where-Object { $_ } | Select-Object -Unique)
+        # Export-CsRunReport is optional: the script asks Get-Command first.
+        $names | Where-Object { $own -notcontains $_ -and $ours -notcontains $_ -and $_ -ne 'Export-CsRunReport' -and -not (Get-Command $_ -CommandType Cmdlet, Alias -ErrorAction SilentlyContinue) } | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'Prerequisites' {
     BeforeAll {
         Mock Get-CsWindowsSupport -ModuleName ZazzopCS2 {
