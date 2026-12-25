@@ -55,7 +55,7 @@ function Get-CsShortcutTarget([string]$Path) {
 
 function Step-Startup($C, $O) {
     Write-Step 'Startup apps (kept: game, voice, drivers, peripherals, security/VPN, OEM tools)'
-    $keep = '\b(?:' + $C.Startup.StartupKeep + $(if (Test-CsKeepOneDrive $O) { '|onedrive' }) + ')'   # word start only: "rog" must not match "Program Files"
+    $keep = '\b(?:' + ($C.Startup.StartupKeep -join '|') + $(if (Test-CsKeepOneDrive $O) { '|onedrive' }) + ')'   # word start only: "rog" must not match "Program Files"
     $mine = @(if (Test-CsOption $O 'KeepStartup') { $O['KeepStartup'] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } })
     $off = [byte[]](3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     foreach ($e in Get-CsStartupEntries) {
