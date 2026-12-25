@@ -140,7 +140,7 @@
         # The kinds of changes that exist. A change of any other type is blocked until it is added here and the guard has
         # a rule for it, or somebody has decided that it needs none. BlockedTypes wins over AllowedTypes.
         AllowedTypes = @('Registry', 'Services', 'Tasks', 'Features', 'Capabilities', 'NicProps', 'NicPower', 'NicBindings', 'QosPolicies',
-            'Defender', 'NicDns', 'TcpSettings', 'TcpRegistry', 'PowerScheme', 'PowerSetting', 'PowerPlanCreate')
+            'Defender', 'NicDns', 'TcpSettings', 'TcpRegistry', 'PowerPlans', 'PowerValues', 'PowerActive')
         BlockedTypes = @()
         # Disabling any of these breaks FACEIT AC, Steam/VAC, boot, logon, audio, network, Windows Update or Core Isolation.
         ProtectedServices = @(
@@ -230,6 +230,8 @@
             '9.9.9.9', '149.112.112.112', '9.9.9.10', '149.112.112.10', '2620:fe::fe', '2620:fe::9', '2620:fe::10', '2620:fe::fe:10')
         # Power settings no plan may contain: processor idle off, deepest idle state, most cores that may be unparked.
         # GUIDs from "powercfg /aliasesh".
+        # The only power plan that may be created, written to or deleted: the one of this tool (modules\PowerPlan\PowerPlan.psd1).
+        WritablePowerPlans = @('f68def3d-5921-4cc4-a535-9e824b43e1b1')
         ForbiddenPower = @('5d76a2ca-e8c0-402f-a133-2158492d58ad', '9943e905-9a30-4ec1-9b99-44dd3b76f7a2', 'ea062031-0e34-4ff1-9b6d-eb1059334028', 'ea062031-0e34-4ff1-9b6d-eb1059334029', 'IDLEDISABLE', 'IDLESTATEMAX', 'CPMAXCORES')
         # Never removed, even if a list names them (wildcards).
         ProtectedApps = @(

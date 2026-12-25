@@ -138,7 +138,9 @@ function Get-CsRuleReason([string]$Type, $Entry, $New, $Guard, [switch]$NameOnly
                 if ($ip.IsIPv6Multicast -or $ip.Equals([System.Net.IPAddress]::IPv6Any) -or ($ip.GetAddressBytes().Count -eq 4 -and ($ip.GetAddressBytes()[0] -eq 0 -or $ip.GetAddressBytes()[0] -ge 224))) { return "$t cannot be a name server" }
             }
         }
-        { $_ -in 'PowerScheme', 'PowerSetting', 'PowerPlanCreate' } {
+        { $_ -in 'PowerPlans', 'PowerValues', 'PowerActive' } {
+            if ($Type -eq 'PowerActive') { if (-not (Test-CsMatch "$New" '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\z')) { return 'it does not say which power plan' } }
+            elseif ($Guard.WritablePowerPlans -notcontains "$($Entry.Plan)") { return "power plan $($Entry.Plan) does not belong to this tool" }
             $forbidden = @($Guard.ForbiddenPower -replace '-', '')   # GUIDs come with and without dashes and braces
             foreach ($t in @(Get-CsGuardTexts $Entry) + @(Get-CsGuardTexts $New)) {
                 if (Test-CsAnyMatch ($t -replace '[-{}()]', '') $forbidden) { return "power setting $t is never changed (processor idle states and cores stay on)" }
@@ -219,7 +221,8 @@ $script:GuardSamples = @{
     Defender     = @('C:\', 'C:\Windows', 'C:\Program Files (x86)\Steam')
     NicDns       = @('0.0.0.0', '224.0.0.1', 'example.org')
     TcpRegistry  = @('HKLM:\SYSTEM\CurrentControlSet\Control\CI\Config|VulnerableDriverBlocklistEnable', 'HKLM:\SYSTEM\CurrentControlSet\Services\WinDefend|Start')
-    PowerSetting = @('5d76a2ca-e8c0-402f-a133-2158492d58ad', '9943e905-9a30-4ec1-9b99-44dd3b76f7a2')
+    PowerPlans   = @('381b4222-f694-41f0-9685-ff5bb260df2e', '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c')
+    PowerValues  = @('5d76a2ca-e8c0-402f-a133-2158492d58ad', '9943e905-9a30-4ec1-9b99-44dd3b76f7a2')
     Apps         = @('Microsoft.WindowsStore', 'Microsoft.SecHealthUI', 'Microsoft.VCLibs.140.00', 'Microsoft.UI.Xaml.2.8', 'Microsoft.DesktopAppInstaller')
 }
 
@@ -231,6 +234,8 @@ function New-CsGuardSample([string]$Type, [string]$Text) {
         'NicProps'     { [pscustomobject]@{ Adapter = 'Ethernet'; Keyword = $Text } }
         'NicBindings'  { [pscustomobject]@{ Adapter = 'Ethernet'; ComponentID = $Text } }
         'Defender'     { [pscustomobject]@{ Type = 'Path'; Value = $Text } }
+        'PowerPlans'   { [pscustomobject]@{ Plan = $Text } }
+        'PowerValues'  { [pscustomobject]@{ Plan = 'f68def3d-5921-4cc4-a535-9e824b43e1b1'; Setting = $Text } }
         default        { $Text }
     }
 }
@@ -240,7 +245,7 @@ function Test-CsGuardData($Faceit) {
     if ($Faceit -isnot [System.Collections.IDictionary] -or -not $Faceit.Contains('Guard') -or $Faceit['Guard'] -isnot [System.Collections.IDictionary]) { return 'Guard is missing' }
     $g = $Faceit['Guard']; $bad = $false
     $lists = @('AllowedTypes', 'BlockedTypes', 'ProtectedServices', 'ProtectedServicePatterns', 'ProtectedDrivers', 'ForbiddenRegistry', 'ForbiddenTasks', 'AllowedFeatures', 'AllowedCapabilities',
-        'ForbiddenNicKeywords', 'ForbiddenNicBindings', 'AllowedQosPolicies', 'AllowedExclusions', 'AllowedDns', 'ForbiddenPower', 'ProtectedApps')
+        'ForbiddenNicKeywords', 'ForbiddenNicBindings', 'AllowedQosPolicies', 'AllowedExclusions', 'AllowedDns', 'WritablePowerPlans', 'ForbiddenPower', 'ProtectedApps')
     foreach ($k in $lists) {
         if (-not $g.Contains($k) -or $null -eq $g[$k]) { "$k is missing"; $bad = $true; continue }
         if (-not @($g[$k]).Count -and $k -notin 'BlockedTypes', 'AllowedFeatures', 'AllowedCapabilities', 'AllowedExclusions', 'AllowedDns', 'AllowedQosPolicies') { "$k is empty"; $bad = $true }

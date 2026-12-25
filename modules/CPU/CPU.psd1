@@ -7,7 +7,6 @@
         # 20% of the CPU stays available to other threads while MMCSS threads run; below 10 counts as 20.
         # https://learn.microsoft.com/windows/win32/procthread/multimedia-class-scheduler-service
         @{ Path = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile'; Name = 'SystemResponsiveness'; Kind = 'DWord'; Value = 20; SameAs = @(0, 1, 2, 3, 4, 5, 6, 7, 8, 9); Why = 'only applies to threads that register with MMCSS (audio, video)' }
-        @{ Path = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile'; Name = 'NetworkThrottlingIndex'; Kind = 'DWord'; Value = 10; Why = 'limits network work to 10 packets per ms only while media plays; CS2 needs a fraction of one' }
         # 2 already means short, variable time slices and three times as much time for the program in front.
         # https://learn.microsoft.com/archive/blogs/embedded/master-your-quantum
         @{ Path = 'HKLM:\SYSTEM\CurrentControlSet\Control\PriorityControl'; Name = 'Win32PrioritySeparation'; Kind = 'DWord'; Value = 2; SameAs = @(38); Why = 'the default already favours the program in front; 38 (0x26) means the same' }

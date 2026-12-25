@@ -9,6 +9,7 @@
         'Everything that Aggressive Competitive costs'
         'Windows troubleshooters and the boot time record stop working'
         'Services share processes again: fewer processes in Task Manager, less isolation between them, no FPS'
+        'Desktop PCs without E-cores: the CPU never clocks down, so more heat and power'
         'Photos and Paint removed for good'
         'Store apps get no live connection while closed'
         'Network interrupt moderation off: more CPU time during downloads'

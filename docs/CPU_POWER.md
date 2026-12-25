@@ -94,7 +94,7 @@ option `ResetCpuTweaks` it puts the defaults back (with backup).
 | Tweak | What it really does | Verdict |
 |---|---|---|
 | `SystemResponsiveness` 0 or 10 | MMCSS keeps 20% of the CPU for other threads while threads that registered with it (audio, video) run hot. Values below 10 count as 20, so the popular 0 is the default. 10 is real, but only registered threads gain; no sign was found that CS2's game threads are registered. An earlier version set 10 in Extreme; it is no longer applied. [Microsoft](https://learn.microsoft.com/windows/win32/procthread/multimedia-class-scheduler-service) | rejected |
-| `NetworkThrottlingIndex` 0xFFFFFFFF | While media plays, network processing is limited to 10 packets per millisecond. CS2 needs a few hundred packets per second. The old Microsoft article (KB 948066) is offline; this rests on secondary sources. | rejected |
+| `NetworkThrottlingIndex` 0xFFFFFFFF | While media plays, network processing is limited to 10 packets per millisecond. CS2 needs a few hundred packets per second. The old Microsoft article (KB 948066) is offline; this rests on secondary sources. `-ResetTcp` puts it back. | rejected |
 | MMCSS `Games` task (`GPU Priority`, `SFIO Priority`, `Priority`) | Only for programs that register as "Games". Microsoft: GPU Priority "is not yet used", SFIO Priority "is not used". [Microsoft](https://learn.microsoft.com/windows/win32/procthread/multimedia-class-scheduler-service) | placebo |
 | `Win32PrioritySeparation` 0x26, 0x2A, 0x18 ... | The default 2 already means short, variable time slices with 3:1 for the program in front. 0x26 is the same thing written out. The others are worse or different without evidence for a gain. [Microsoft](https://learn.microsoft.com/archive/blogs/embedded/master-your-quantum) | rejected |
 | `GlobalTimerResolutionRequests` 1 | Since Windows 10 2004 a timer request counts for the program that made it. This value brings back the old behaviour where every program gets the finest one. CS2's own request works without it; the others only wake up more often. Not documented by Microsoft. [timeBeginPeriod](https://learn.microsoft.com/windows/win32/api/timeapi/nf-timeapi-timebeginperiod) | rejected |
@@ -135,7 +135,7 @@ and forcing it on a device that does not support it can stop the PC from startin
 
 While a driver handles an interrupt (ISR and DPC), no program runs on that CPU core. Windows does not show per driver how long that takes; a trace does.
 
-1. `scripts\Audit.ps1 -Save idle` shows DPC and interrupt time per CPU. If one CPU is far above the others while the PC idles, go on.
+1. `scripts\Benchmark.ps1 -Save idle` shows DPC and interrupt time per CPU. If one CPU is far above the others while the PC idles, go on.
 2. Close the game and the FACEIT client. In a terminal as administrator (WPR is part of Windows 11):
    ```
    wpr -start GeneralProfile -filemode

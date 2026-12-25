@@ -91,6 +91,8 @@ Each profile includes the one before it. The installer shows what a profile cost
 | For | most players | a PC that is only used to play | testing with your own benchmarks |
 | Services | telemetry, remote access, file sharing, and those of missing hardware | + search index, crash reports, clipboard history, location | + troubleshooters |
 | Apps removed | news, weather, Office hub, Teams, Feedback Hub and similar | + OneDrive, mail, notes, camera, Game Bar, offers of PC makers | + Photos, Paint |
+| Power, desktop with one kind of core | Balanced, faster clock ramp | + no parked cores, PCIe power saving off | + clocks never drop |
+| Power, Intel with E-cores / X3D with two dies | Windows schedules the cores | the same | the same |
 | Network | adapter power saving off, discovery protocols off | + Wi-Fi antennas always on | + interrupt moderation off |
 | You lose | sharing folders and printers **from** this PC | Windows Search speed, Night light, Win+V history, app notifications and more | the same, and Windows troubleshooting |
 | Evidence that it helps CS2 | less background activity, measurable | less background activity, measurable | none: that is why it is separate |
@@ -123,7 +125,7 @@ Everything in the menu is also a script in `scripts\`:
 | `Preview.ps1`, `Apply.ps1` | show or make the changes of a profile, or of single areas with `-Steps` | `Apply.ps1` |
 | `Restore.ps1` | undoes all runs, or one | yes |
 | `Audit.ps1`, `HealthCheck.ps1`, `FaceitCheck.ps1` | state of the PC, problems, FACEIT requirements | no |
-| `Hardware.ps1`, `Gpu.ps1`, `PowerPlan.ps1`, `Services.ps1` | what is there, and what would be done with it | no |
+| `Hardware.ps1`, `Gpu.ps1`, `PowerPlan.ps1`, `Services.ps1` | what is there, and what would be done with it | `PowerPlan.ps1 -Set` |
 | `NetworkTest.ps1`, `Dns.ps1` | latency, jitter, loss, MTU, route; compare and set DNS servers | `Dns.ps1 -Set` |
 | `Cs2.ps1` | game settings, launch options, backup of the config files | CS2 files, when asked |
 | `Benchmark.ps1`, `Snapshot.ps1` | background load, frame times, saved states to compare | no |
@@ -133,7 +135,9 @@ Everything in the menu is also a script in `scripts\`:
 **Debloat.** Every installed service gets a category, and the reason why it stays or goes is shown. Nothing is switched off that a
 remaining service needs. [docs/DEBLOAT.md](docs/DEBLOAT.md)
 
-**CPU and power.** POWER_SECTION
+**CPU and power.** Reads the core layout (P- and E-cores, X3D cache, dies) and picks one of five power profiles, in a plan of its own that
+Restore deletes again. Your own plans are never edited. On laptops the plan stays as it is unless you ask. C-states, core affinity,
+timer and scheduler tweaks are left alone, with the reason for each. [docs/CPU_POWER.md](docs/CPU_POWER.md)
 
 **GPU.** NVIDIA, AMD and Intel: driver, PCIe link, Resizable BAR, display on the wrong GPU, and what limits your frame rate while you
 play. It explains the settings of the vendor's own panel and writes no driver settings. [docs/GPU.md](docs/GPU.md)

@@ -188,12 +188,23 @@ Describe 'Every other type of change' {
         Get-Reason 'TcpSettings' ([pscustomobject]@{ Name = 'AutoTuning'; Value = 'Disabled' }) 'Normal' | Should -BeNullOrEmpty
         foreach ($p in 'HKLM:\SYSTEM\CurrentControlSet\Control\DeviceGuard', 'HKLM:\SYSTEM\ControlSet001\Services\Tcpip\Parameters', 'HKLM:\SYSTEM\CurrentControlSet\Services\BFE\Parameters') { Get-Reason 'TcpRegistry' ([pscustomobject]@{ Path = $p; Name = 'x' }) | Should -Not -BeNullOrEmpty -Because $p }
     }
-    It 'Power: processor idle states and cores stay on' {
-        Get-Reason 'PowerSetting' ([pscustomobject]@{ Scheme = '381b4222-f694-41f0-9685-ff5bb260df2e'; Setting = '501a4d13-42af-4429-9fd1-a8218c268e20'; Value = 1 }) 0 | Should -BeNullOrEmpty
+    It 'Power: processor idle states and cores stay on, and only the own plan is written to' {
+        $own = 'f68def3d-5921-4cc4-a535-9e824b43e1b1'
+        Get-Reason 'PowerValues' ([pscustomobject]@{ Plan = $own; Setting = 'ee12f906-d277-404b-b6da-e5fa1a576df5'; Ac = 1 }) 0 | Should -BeNullOrEmpty
         foreach ($s in '5D76A2CA-E8C0-402F-A133-2158492D58AD', '{5d76a2ca-e8c0-402f-a133-2158492d58ad}', '5d76a2cae8c0402fa1332158492d58ad', 'IDLEDISABLE', 'ea062031-0e34-4ff1-9b6d-eb1059334028') {
-            Get-Reason 'PowerSetting' ([pscustomobject]@{ Setting = $s }) 1 | Should -Not -BeNullOrEmpty -Because $s
+            Get-Reason 'PowerValues' ([pscustomobject]@{ Plan = $own; Setting = $s }) 1 | Should -Match 'never changed' -Because $s
         }
-        Get-Reason 'PowerPlanCreate' 'Zazzop' @{ Settings = @(@{ Id = '5d76a2ca-e8c0-402f-a133-2158492d58ad'; Ac = 1 }) } | Should -Not -BeNullOrEmpty
+        Get-Reason 'PowerPlans' ([pscustomobject]@{ Plan = $own }) @{ Name = 'Zazzop CS2' } | Should -BeNullOrEmpty
+        foreach ($t in 'PowerPlans', 'PowerValues') { foreach ($plan in '381b4222-f694-41f0-9685-ff5bb260df2e', '', '*') { Get-Reason $t ([pscustomobject]@{ Plan = $plan }) 1 | Should -Match 'does not belong' -Because "$t $plan" } }
+        Get-Reason 'PowerActive' ([pscustomobject]@{ Previous = $own }) '381b4222-f694-41f0-9685-ff5bb260df2e' | Should -BeNullOrEmpty
+        foreach ($n in $null, '', 'high') { Get-Reason 'PowerActive' ([pscustomobject]@{ Previous = $own }) $n | Should -Not -BeNullOrEmpty }
+    }
+    It 'knows every change type and the power plan of this tool' {
+        InModuleScope ZazzopCS2 {
+            $c = Get-CsCatalog
+            @($script:ChangeTypes.Keys | Where-Object { $c.FACEIT.Guard.AllowedTypes -notcontains $_ }) | Should -BeNullOrEmpty
+            $c.FACEIT.Guard.WritablePowerPlans | Should -Be $c.PowerPlan.Plan.Guid
+        }
     }
     It 'blocks a change without an entry' { foreach ($t in 'Registry', 'NicProps', 'TcpSettings') { Get-Reason $t $null 1 | Should -Not -BeNullOrEmpty -Because $t } }
     It 'never removes an app by wildcard or without a name' {

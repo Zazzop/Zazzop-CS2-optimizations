@@ -68,3 +68,10 @@ entry of a backup file may be applied; it has to be as narrow as possible, becau
 - Strict mode is on: wrap everything that may return one or no object in `@( )`.
 - Files are ASCII, or UTF-8 with BOM. Windows PowerShell 5.1 reads anything else wrongly.
 - C# helpers for `Add-Type` go into the namespace `ZazzopCs2`.
+
+## Adding things
+
+- A new change type must be listed in `AllowedTypes` of `modules\FACEIT\FACEIT.psd1`; a test compares the two.
+- A function name may exist once in `src` and `modules`: the later file would silently win. A test checks that.
+- A registry value belongs to one module.
+- `src\Validation` also holds the health check (`Health.ps1`).

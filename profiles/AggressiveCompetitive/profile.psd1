@@ -17,6 +17,7 @@
         'Settings sync and Windows Backup off'
         'Xbox app and Game Bar removed: no sign-in to Xbox app games'
         'Streaming, social and PC maker offer apps removed'
+        'Desktop PCs: own power plan "Zazzop CS2", somewhat more power use'
         'Intel Wi-Fi keeps all antennas on: slightly more battery use on a laptop'
     )
     Confirm = 'YES'

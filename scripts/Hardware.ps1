@@ -6,6 +6,6 @@
 #>
 [CmdletBinding()]
 param([switch]$Interrupts)
-Import-Module (Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1') -Force -DisableNameChecking
+Import-Module ([WildcardPattern]::Escape((Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1'))) -Force -DisableNameChecking
 Show-CsHardwareReport
 if ($Interrupts) { Show-CsInterruptReport }

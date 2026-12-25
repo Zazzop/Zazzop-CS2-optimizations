@@ -87,6 +87,10 @@ if (-not @(Get-ScheduledTask | Where-Object { $tasks -contains "$($_.TaskPath)$(
 # Sticky Keys at its default, Filter Keys in use.
 Set-Value 'HKCU:\Control Panel\Accessibility\StickyKeys' 'Flags' 'String' '510'
 Set-Value 'HKCU:\Control Panel\Accessibility\Keyboard Response' 'Flags' 'String' '127'
+# What a tweak guide leaves behind: a Nagle value, for -ResetTcp.
+$tcpKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters'
+Set-Value $tcpKey 'TcpAckFrequency' 'DWord' 1
+$ownPlan = $catalog.PowerPlan.Plan.Guid
 
 Write-Host "`n######## 1. Safe" -ForegroundColor Cyan
 $before = Get-Snapshot $catalog $cs2
@@ -111,13 +115,14 @@ Assert ((Get-Value 'HKCU:\Control Panel\Accessibility\StickyKeys' 'Flags') -eq '
 Assert ((Get-Value 'HKCU:\Control Panel\Accessibility\Keyboard Response' 'Flags') -eq 'String:127') 'Filter Keys in use: left alone'
 
 Write-Host "`n######## 2. Aggressive on top" -ForegroundColor Cyan
-[void](Invoke-Apply @{ Tier = 'Aggressive' })
+[void](Invoke-Apply @{ Tier = 'Aggressive'; PowerProfile = 'Balanced'; PowerPlanOnLaptop = $true })   # by name: "Auto" leaves virtual machines alone
+Assert ((& $module { Get-CsActivePowerPlan }) -eq $ownPlan) 'the own power plan is active'
 $mayChange = @(Get-TierServices $catalog 'Aggressive')
 $hit = @(Compare-Snapshot $before (Get-Snapshot $catalog $cs2) | Where-Object { $_ -like 'svc|*' -and $mayChange -notcontains $_.Substring(4) })
 Assert (-not $hit.Count) "Aggressive leaves the services of Extreme alone $($hit -join ', ')"
 
 Write-Host "`n######## 3. Extreme with every switch on top" -ForegroundColor Cyan
-$all = @{ Tier = 'Extreme'; Hags = $true; QosDscp = $true; NoFullscreenOptimizations = $true; DefenderExclusion = $true }
+$all = @{ Tier = 'Extreme'; Hags = $true; QosDscp = $true; NoFullscreenOptimizations = $true; DefenderExclusion = $true; ResetTcp = $true; PowerProfile = 'LowLatency'; PowerPlanOnLaptop = $true }
 $third = Invoke-Apply $all
 $now = Get-Snapshot $catalog $cs2
 $changed = @(Compare-Snapshot $before $now)
@@ -129,6 +134,9 @@ Assert (-not $hit.Count) "no service outside the catalog, protected ones include
 $retired = @(Get-TierValues $catalog 'Retired' | ForEach-Object { "reg|$_" })
 $hit = @($changed | Where-Object { $retired -contains $_ })
 Assert (-not $hit.Count) "retired settings are left alone $($hit -join ', ')"
+$epp = @($catalog.PowerPlan.Settings | Where-Object { $_.Alias -eq 'PERFEPP' })[0]
+Assert ((& $module { param($P, $S) Get-CsPowerValue $P $S.Subgroup $S.Guid } $ownPlan $epp) -eq 0) 'the own power plan switched to LowLatency'
+Assert ((Get-Value $tcpKey 'TcpAckFrequency') -eq 'absent') 'the leftover TCP value is gone'
 Write-Host "power plan: $($before['power|active']) -> $($now['power|active'])"
 
 Write-Host "`n######## 4. The same again changes nothing" -ForegroundColor Cyan
@@ -144,6 +152,8 @@ Assert ((Get-OpenBackups).Count -eq $n) 'and writes no backup'
 Write-Host "`n######## 5. Restore" -ForegroundColor Cyan
 $r = Invoke-AsUser { Invoke-CsRestore }
 Assert-Same $before (Get-Snapshot $catalog $cs2) 'everything is back as it was'
+Assert ((Get-Value $tcpKey 'TcpAckFrequency') -eq 'DWord:1') 'your own TCP value is back'
+Assert (-not (& $module { param($P) Test-CsPowerPlan $P } $ownPlan)) 'the own power plan is deleted'
 Assert ($r.Left -eq 0 -and $r.Skipped -eq 0 -and $r.Restored -eq $n) "$n backups restored completely"
 Assert (-not (Get-OpenBackups).Count) 'no backup left behind'
 
@@ -219,7 +229,20 @@ Assert ($list.Count -eq 1 -and $list[0].Readable -and $list[0].Changes -gt 20) '
 Assert ((Invoke-Script 'scripts\Restore.ps1' '') -eq 0) 'Restore.ps1 ends without an error'
 Assert-Same $before (Get-Snapshot $catalog $cs2) 'everything is back as it was'
 
+Write-Host "`n######## 9. DNS servers of the real adapter" -ForegroundColor Cyan
+function Get-DnsState { @(Get-NetAdapter -Physical | Where-Object Status -EQ 'Up' | ForEach-Object { "$($_.Name)=$(@(Get-DnsClientServerAddress -InterfaceIndex $_.ifIndex -AddressFamily IPv4).ServerAddresses -join ',')" }) -join ';' }
+Remove-Item function:script:Get-NetAdapter -ErrorAction SilentlyContinue
+$dns = Get-DnsState
+Write-Host "before: $dns"
+if ($dns) {
+    Assert ((Invoke-Script 'scripts\Dns.ps1' '-Set Cloudflare') -eq 0) 'Dns.ps1 -Set ends without an error'
+    Assert ((Get-DnsState) -like '*1.1.1.1*') 'the new servers are set'
+    Assert ((Invoke-Script 'scripts\Restore.ps1' '') -eq 0) 'Restore.ps1 ends without an error'
+    Assert ((Get-DnsState) -eq $dns) 'the old servers are back'
+} else { Write-Host 'no physical adapter on this image: skipped' }
+
 # Leave the runner as it was.
+Remove-ItemProperty $tcpKey 'TcpAckFrequency'
 if ($fakeTask) { Unregister-ScheduledTask @fakeTask -Confirm:$false }
 Remove-Item -LiteralPath (Join-Path $startup "$test.lnk")
 Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' $test

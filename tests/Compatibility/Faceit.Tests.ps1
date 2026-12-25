@@ -184,7 +184,7 @@ Describe 'Health' {
         @{ List = 'Services'; Name = 'start type is back'; Entry = @{ Name = 's'; Start = 2; UserTemplate = $false; UserServiceFlags = $null }; Now = 2; Expected = $true }
         @{ List = 'Services'; Name = 'still disabled'; Entry = @{ Name = 's'; Start = 2; UserTemplate = $false; UserServiceFlags = $null }; Now = 4; Expected = $false }
         @{ List = 'Services'; Name = 'not installed'; Entry = @{ Name = 's'; Start = 2; UserTemplate = $false; UserServiceFlags = $null }; Now = $null; Expected = $null }
-        @{ List = 'PowerScheme'; Name = 'no comparison for this type'; Entry = @{ Name = 's' }; Now = 1; Expected = $null }
+        @{ List = 'PowerPlans'; Name = 'no comparison for this type'; Entry = @{ Name = 's' }; Now = 1; Expected = $null }
     ) {
         InModuleScope ZazzopCS2 -Parameters $_ {
             $value = $Now

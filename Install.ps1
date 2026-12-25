@@ -16,7 +16,7 @@ param(
     [switch]$KeepPrinter, [switch]$KeepBluetooth, [switch]$KeepWifi, [switch]$KeepOneDrive, [string[]]$KeepStartup, [string[]]$KeepService,
     [switch]$DefenderExclusion, [switch]$Hags, [switch]$QosDscp, [switch]$NoFullscreenOptimizations,
     [ValidateSet('Auto', 'LowLatency', 'MaxPerformance', 'Balanced', 'AmdX3D', 'IntelHybrid', 'None')][string]$PowerProfile,
-    [switch]$PowerPlanOnLaptop, [string[]]$Dns, [switch]$ResetTcp, [switch]$PreferWifi5GHz,
+    [switch]$PowerPlanOnLaptop, [switch]$ResetCpuTweaks, [string[]]$Dns, [switch]$ResetTcp, [switch]$PreferWifi5GHz,
     [switch]$Elevated   # set by the script itself: this is the second try, do not ask for administrator rights again
 )
 $ErrorActionPreference = 'Stop'

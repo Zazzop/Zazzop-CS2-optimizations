@@ -156,16 +156,16 @@ Describe 'CPU step' {
         function Get-Plan([hashtable]$O) { @(InModuleScope ZazzopCS2 -Parameters @{ C = $catalog; O = $O } { param($C, $O) Step-CPU $C $O }) }
     }
     It 'plans nothing on a clean Windows, on any tier' {
-        $script:reg = @{ SystemResponsiveness = 20; NetworkThrottlingIndex = 10; Win32PrioritySeparation = 2 }
+        $script:reg = @{ SystemResponsiveness = 20; Win32PrioritySeparation = 2 }
         foreach ($t in 'Safe', 'Aggressive', 'Extreme') { (Get-Plan @{ Tier = $t }).Count | Should -Be 0 }
         (Get-Plan @{ Tier = 'Safe'; ResetCpuTweaks = $true }).Count | Should -Be 0
     }
     It 'reports tweaks of others and changes them only when asked' {
-        $script:reg = @{ NetworkThrottlingIndex = -1; Win32PrioritySeparation = 42; GlobalTimerResolutionRequests = 1; PowerThrottlingOff = 1 }
+        $script:reg = @{ Win32PrioritySeparation = 42; GlobalTimerResolutionRequests = 1; PowerThrottlingOff = 1 }
         (Get-Plan @{ Tier = 'Extreme' }).Count | Should -Be 0
         $p = Get-Plan @{ Tier = 'Safe'; ResetCpuTweaks = $true }
-        $p.Entry.Name | Should -Be @('NetworkThrottlingIndex', 'Win32PrioritySeparation', 'GlobalTimerResolutionRequests', 'PowerThrottlingOff')
-        $p.New.Value | Should -Be @(10, 2, 0, 0)
+        $p.Entry.Name | Should -Be @('Win32PrioritySeparation', 'GlobalTimerResolutionRequests', 'PowerThrottlingOff')
+        $p.New.Value | Should -Be @(2, 0, 0)
         foreach ($x in $p) { InModuleScope ZazzopCS2 -Parameters @{ X = $x; C = $catalog } { param($X, $C) Get-CsBlockReason $X $C } | Should -BeNullOrEmpty }
     }
     It 'does not report values that mean the same as the default' {

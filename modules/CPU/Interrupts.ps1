@@ -50,5 +50,5 @@ function Show-CsInterruptReport {
         Write-Host '  Devices that share an interrupt line (normal for slow chipset devices):'
         foreach ($d in $shared) { Write-Host "    IRQ $(@($d.Irqs | Where-Object { $_ -lt 2147483648 }) -join ', '): $($d.Name)" }
     }
-    Write-Host '  Interrupt load per CPU: scripts\Audit.ps1 -Save <name>. Which driver causes it: docs\CPU_POWER.md, "Finding a driver with high DPC times".'
+    Write-Host '  Interrupt load per CPU: scripts\Benchmark.ps1 -Save <name>. Which driver causes it: docs\CPU_POWER.md, "Finding a driver with high DPC times".'
 }

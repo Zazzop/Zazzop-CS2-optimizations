@@ -6,7 +6,7 @@
     PowerPlan.ps1 -Set LowLatency                   apply it, with backup (administrator rights needed)
     PowerPlan.ps1 -Set Auto -PowerPlanOnLaptop      the same on a laptop; only plugged-in values change
   Restore.ps1 brings the old plan back and deletes the plan of this tool.
-  Exit code 1: a change failed. Exit code 2: a FACEIT check that passed before fails now.
+  Exit code 1: a change failed. Exit code 2: a FACEIT check got worse.
 #>
 [CmdletBinding()]
 param(
@@ -15,10 +15,11 @@ param(
     [switch]$PowerPlanOnLaptop,
     [switch]$Preview
 )
-Import-Module (Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1') -Force -DisableNameChecking
+Import-Module ([WildcardPattern]::Escape((Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1'))) -Force -DisableNameChecking
 $options = @{ Tier = $Tier; PowerPlanOnLaptop = [bool]$PowerPlanOnLaptop }
 if (-not $Set) { Show-CsPowerReport -Options $options; return }
 $options['PowerProfile'] = $Set
 $r = Invoke-CsRun -Steps PowerPlan -Options $options -Preview:$Preview
 if ($r.Failed -or $r.FailedSteps.Count) { exit 1 }
 if ($r.FaceitWorse.Count) { exit 2 }
+exit 0
