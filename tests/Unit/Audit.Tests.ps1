@@ -29,7 +29,7 @@ Describe 'Audit data' {
             Mock Test-CsHardware { $false }; Mock Get-CsAuditGpus { }
             $d = Get-CsAuditData
             $d.Verdict | Should -Not -Be 'pass'
-            @($d.Faceit | Where-Object Check -eq 'Secure Boot, TPM, bcdedit').Status | Should -Be 'skip'
+            @($d.Faceit | Where-Object Check -eq 'TPM ready').Status | Should -Be 'skip'
         }
     }
     It 'fails the verdict when a FACEIT check fails' {
@@ -167,16 +167,16 @@ Describe 'Compare' {
 
 Describe 'Read-only' {
     It 'calls no command that changes the system' {
-        $file = Join-Path $root 'src\Audit\Audit.ps1'
-        $ast = [Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$null)
-        $names = $ast.FindAll({ $args[0] -is [Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() } | Where-Object { $_ } | Sort-Object -Unique
-        $own = $ast.FindAll({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] }, $true).Name
-        $names | Where-Object { $own -notcontains $_ } | Where-Object { $_ -match '^(Set|New|Remove|Disable|Enable|Clear|Stop|Start|Restart|Add|Out|Move|Copy|Rename|Invoke|Register|Unregister|Install|Uninstall|Save|Initialize)-' -and $_ -notin 'New-Object', 'Add-Type', 'Invoke-CsNative' } | Should -BeNullOrEmpty
+        $asts = @('src\Audit\Audit.ps1', 'modules\FACEIT\FACEIT.ps1', 'src\Validation\Health.ps1' | ForEach-Object { [Management.Automation.Language.Parser]::ParseFile((Join-Path $root $_), [ref]$null, [ref]$null) })
+        $text = @($asts | ForEach-Object { $_.Extent.Text }) -join "`n"
+        $names = $asts | ForEach-Object { $_.FindAll({ $args[0] -is [Management.Automation.Language.CommandAst] }, $true) } | ForEach-Object { $_.GetCommandName() } | Where-Object { $_ } | Sort-Object -Unique
+        $own = @($asts | ForEach-Object { $_.FindAll({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] }, $true).Name })
+        $names | Where-Object { $own -notcontains $_ } | Where-Object { $_ -match '^(Set|New|Remove|Disable|Enable|Clear|Stop|Start|Restart|Add|Out|Move|Copy|Rename|Invoke|Register|Unregister|Install|Uninstall|Save|Initialize)-' -and $_ -notin 'New-Object', 'Add-Type', 'Add-Member', 'Invoke-CsNative' } | Should -BeNullOrEmpty
         # The report file is written in one place only.
-        ([regex]::Matches($ast.Extent.Text, '\[IO\.(File|Directory)\]::(Write|Append|Create|Delete|Move|Copy)\w*')).Count | Should -Be 2
+        ([regex]::Matches($text, '\[(System\.)?IO\.(File|Directory)\]::(Write|Append|Create|Delete|Move|Copy)\w*')).Count | Should -Be 2
         # The one program it starts is bcdedit, and only to read.
-        ([regex]::Matches($ast.Extent.Text, "Invoke-CsNative '(\w+)'") | ForEach-Object { $_.Groups[1].Value }) | Should -Be 'bcdedit'
-        ([regex]::Matches($ast.Extent.Text, 'bcdedit\W*/(\w+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique) | Should -Be 'enum'
+        ([regex]::Matches($text, "Invoke-CsNative '(\w+)'") | ForEach-Object { $_.Groups[1].Value }) | Should -Be 'bcdedit'
+        ([regex]::Matches($text, "(?<=Invoke-CsNative )'bcdedit'\W*/(\w+)") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique) | Should -Be 'enum'
     }
     It 'leaves the backup folder as it was' {
         # $backupBefore was taken before BeforeAll collected the real report.

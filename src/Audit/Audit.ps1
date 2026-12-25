@@ -109,87 +109,6 @@ function Get-CsStoreStartup {
     }
 }
 
-# What this Windows version means for security updates and FACEIT, which refuses PCs without recent updates.
-#   https://support.faceit.com/hc/en-us/articles/23117181142556
-# Windows 11 end dates come from modules\FACEIT\FACEIT.psd1 (Microsoft lifecycle pages).
-function Get-CsWindowsSupport($C, [int]$Build, [string]$Edition, [datetime]$Today = (Get-Date)) {
-    $name = 'Windows support'
-    if ($Build -lt 19045) { return New-CsCheck $name 'fail' 'too old: FACEIT needs Windows 10 22H2 with ESU, or a supported Windows 11' }
-    if ($Build -lt 22000) { return New-CsCheck $name 'warn' 'Windows 10 22H2: FACEIT accepts it only with Extended Security Updates (ESU) turned on, and requires Windows 11 from October 2027' }
-    $row = $C.FACEIT.WindowsSupport | Where-Object { $_.Build -eq $Build } | Select-Object -First 1
-    if ($row -and (Test-CsMatch $Edition '^(IoT)?EnterpriseS')) { return New-CsCheck $name 'ok' "$($row.Version) LTSC gets security updates longer than other editions" }
-    $column = if (Test-CsMatch $Edition '^(Core|Professional)') { 'HomePro' }
-              elseif (Test-CsMatch $Edition '^(IoT)?(Enterprise|Education)') { 'Enterprise' }
-              else { $null }
-    if (-not $row -or -not $column) { return New-CsCheck $name 'skip' "no end date known for build $Build ($Edition)" }
-    $end = [datetime]::ParseExact($row[$column], 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
-    if ($Today.Date -gt $end) { New-CsCheck $name 'fail' "$($row.Version) stopped getting security updates on $($row[$column]): update Windows, FACEIT refuses PCs without recent updates" }
-    else { New-CsCheck $name 'ok' "$($row.Version) gets security updates until $($row[$column])" }
-}
-
-# True when a boot option is present in "bcdedit /enum" and its value is not a "no". The option names are never
-# translated, the values are (No, Hayir, Nein, Nyet...).
-function Test-CsBootFlag([string]$BcdText, [string]$Flag) {
-    $m = [regex]::Match($BcdText, "(?im)^$Flag\s+(\S+)")
-    # Latin N..., Hay(ir), Off, Ei, and "no" in Cyrillic, Greek, Japanese, Chinese, Korean and Arabic.
-    $m.Success -and -not (Test-CsMatch $m.Groups[1].Value '^(N|Hay|Off|Ei|\u041D|\u038C|\u039F|\u3044|\u5426|\uC544|\u0644)')
-}
-
-# Secure Boot, TPM and boot settings. Needs administrator rights.
-function Get-CsBootChecks {
-    try { if (Confirm-SecureBootUEFI -ErrorAction Stop) { New-CsCheck 'Secure Boot' 'ok' 'on' } else { New-CsCheck 'Secure Boot' 'fail' 'off' } }
-    catch { New-CsCheck 'Secure Boot' 'fail' 'unsupported (Legacy/CSM boot?)' }
-    # https://support.microsoft.com/help/5068202. Report only: Windows Update does this by itself.
-    $servicing = 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\Servicing'
-    $cert = Get-CsRegValue $servicing 'UEFICA2023Status'
-    $certError = Get-CsRegValue $servicing 'UEFICA2023Error'
-    if ($cert -eq 'Updated') { New-CsCheck 'Secure Boot certificates' 'ok' '2023 version installed' }
-    elseif ($cert) { New-CsCheck 'Secure Boot certificates' 'skip' "2023 version: $cert$(if ($certError) { ", error $certError" }). Windows Update installs them; FACEIT has not said that it checks this" }
-    try {
-        $tpm = Get-Tpm -ErrorAction Stop
-        if ($tpm.TpmPresent -and $tpm.TpmReady) { New-CsCheck 'TPM' 'ok' 'ready' } else { New-CsCheck 'TPM' 'fail' 'not ready' }
-    } catch { New-CsCheck 'TPM' 'warn' 'state unknown' }
-
-    $bcd = (Invoke-CsNative 'bcdedit' @('/enum', '{current}')) -join "`n"
-    if (-not $bcd) { return New-CsCheck 'Boot settings' 'warn' 'bcdedit returned nothing' }
-    $bad = @(
-        foreach ($flag in 'testsigning', 'nointegritychecks', 'debug') {
-            if (Test-CsBootFlag $bcd $flag) { New-CsCheck "bcdedit $flag" 'fail' 'on: FACEIT will refuse to start' }
-        }
-        if ($bcd -match '(?im)^nx\s+AlwaysOff') { New-CsCheck 'DEP (nx)' 'fail' 'AlwaysOff: FACEIT will refuse to start' }
-        if ($bcd -match '(?im)^hypervisorlaunchtype\s+Off') { New-CsCheck 'hypervisorlaunchtype' 'fail' 'Off: VBS cannot run' }
-    )
-    if ($bad.Count) { $bad } else { New-CsCheck 'Boot settings' 'ok' 'no blocked bcdedit flag' }
-    # Only there when a guide or a board tool set them. Not a FACEIT blocker, but slow.
-    foreach ($flag in 'useplatformclock', 'useplatformtick', 'disabledynamictick') {
-        if (Test-CsBootFlag $bcd $flag) { New-CsCheck "bcdedit $flag" 'warn' 'on (left by a tweak guide or a board tool). It can cost performance; FACEIT explains it: https://support.faceit.com/hc/en-us/articles/14605964372124' }
-    }
-}
-
-function Get-CsFaceitChecks($C, [bool]$Admin) {
-    $cv = Get-Item 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
-    $build = [int]$cv.GetValue('CurrentBuildNumber')
-    New-CsCheck 'Windows' 'ok' "build $build.$($cv.GetValue('UBR')) ($($cv.GetValue('DisplayVersion')), $($cv.GetValue('EditionID')))"
-    Get-CsWindowsSupport $C $build "$($cv.GetValue('EditionID'))"
-    $branch = Get-CsRegValue 'HKLM:\SOFTWARE\Microsoft\WindowsSelfHost\UI\Selection' 'UIBranch'
-    if ($branch) { New-CsCheck 'Windows Insider' 'fail' "enrolled in '$branch': FACEIT does not support Insider builds" }
-
-    if ($Admin) { Get-CsBootChecks }
-    else { New-CsCheck 'Secure Boot, TPM, bcdedit' 'skip' 'not elevated: these checks need administrator rights' }
-
-    $dg = Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction SilentlyContinue
-    if ($dg) {
-        if ($dg.VirtualizationBasedSecurityStatus -eq 2) { New-CsCheck 'VBS' 'ok' 'running' } else { New-CsCheck 'VBS' 'warn' 'not running: FACEIT requires VBS and IOMMU for more and more players, starting at high Elo' }
-        if (@($dg.SecurityServicesRunning) -contains 2) { New-CsCheck 'Memory Integrity (HVCI)' 'ok' 'on' } else { New-CsCheck 'Memory Integrity (HVCI)' 'warn' 'off: turn it on for security. FACEIT may ask for it' }
-    }
-    foreach ($svc in 'FACEIT', 'wuauserv', 'CryptSvc', 'W32Time', 'Winmgmt', 'BFE') {
-        $s = Get-Service -Name $svc -ErrorAction SilentlyContinue
-        if (-not $s) { if ($svc -eq 'FACEIT') { New-CsCheck 'FACEIT AC' 'skip' 'not installed' }; continue }
-        if ($s.StartType -eq 'Disabled') { New-CsCheck "Service $svc" 'fail' 'Disabled: set it back to Manual' }
-        else { New-CsCheck "Service $svc" 'ok' "$($s.StartType)" }
-    }
-}
-
 # Only one of the two dies has V-Cache. Windows must run CS2 on that one, which needs all of these.
 function Get-CsX3dChecks {
     if (@(Get-AppxPackage -Name 'Microsoft.XboxGamingOverlay' -ErrorAction SilentlyContinue).Count) { New-CsCheck 'X3D: Xbox Game Bar' 'ok' 'installed' }
@@ -274,15 +193,15 @@ function Get-CsAuditData {
         })
         Settings      = @(Get-CsSettingChecks $displays)
         Faceit        = $faceit
-        Verdict       = $(if (@($faceit | Where-Object Status -eq 'fail').Count) { 'fail' } elseif (-not $admin) { 'incomplete' } else { 'pass' })
+        Verdict       = Get-CsFaceitVerdict $faceit $admin
     }
 }
 
 function Get-CsVerdictText([string]$Verdict) {
     switch ($Verdict) {
-        'pass'  { 'FACEIT checks passed.' }
+        'pass'  { 'The FACEIT requirements this tool knows are met. FACEIT decides, and may ask for more on some accounts.' }
         'fail'  { 'Fix the failed items before queueing on FACEIT.' }
-        default { 'No blocking problem found, but some checks were skipped. Run Audit as administrator for the full answer.' }
+        default { 'No blocking problem found, but some checks were skipped. Run this as administrator for the full answer.' }
     }
 }
 
