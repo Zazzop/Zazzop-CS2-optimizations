@@ -1,5 +1,7 @@
 # Zazzop CS2 Optimizations
 
+![Zazzop CS2: Windows 11 optimizations for competitive play](assets/banner.svg)
+
 [![CI](https://github.com/Zazzop/Zazzop-CS2-optimizations/actions/workflows/ci.yml/badge.svg)](https://github.com/Zazzop/Zazzop-CS2-optimizations/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Zazzop/Zazzop-CS2-optimizations)](https://github.com/Zazzop/Zazzop-CS2-optimizations/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -178,10 +180,10 @@ their own backup (`Cs2.ps1 -RestoreConfig`). Also for a PC that does not start: 
 
 | | How |
 |---|---|
-| Applying all three profiles, applying again, restoring, damaged and forged backups, the installer | for real, on a fresh GitHub Actions machine for every change. It runs **Windows Server 2025**, and there the app and adapter steps are left out of the installer run |
+| Applying all three profiles, applying again, restoring, power plan, TCP repair, DNS, damaged and forged backups, the installer | for real, on a fresh GitHub Actions machine for every change. It runs **Windows Server 2025**, not Windows 11, with a simulated graphics card |
 | Previews, reports and audits | for real, on one Windows 11 Enterprise laptop (Turkish) |
 | Rules, detection, calculations, file formats | automated tests with simulated hardware |
-| **Not tested** | a real apply and restore on Windows 11 Home or Pro, a running FACEIT Anti-Cheat or CS2, AMD and Intel Arc graphics cards, X3D processors, removing apps for real |
+| **Not tested** | a real apply and restore on Windows 11 Home or Pro, a running FACEIT Anti-Cheat or CS2, AMD and Intel Arc graphics cards, X3D processors, removing apps for real, changing the power saving settings of a network adapter for real |
 
 If something behaves differently on your PC, an [issue](https://github.com/Zazzop/Zazzop-CS2-optimizations/issues) with the output
 of `Audit.ps1` helps.

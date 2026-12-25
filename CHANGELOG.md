@@ -24,6 +24,8 @@ First release. Started from [CS-FPS-OS](https://github.com/Zazzop/CS-FPS-OS) v1.
 - Xbox sign-in stays on in Safe Competitive when Xbox app games are installed.
 - Drivers come through Windows Update again.
 - `SystemResponsiveness` is no longer changed: no benefit for CS2 was found.
+- The 32-bit Windows PowerShell is refused: it sees other registry keys, so its backups would be wrong.
+- `Apply.ps1` refuses unsupported PCs, running games and a running Windows Update. A restore point is made only before a real change.
 - Backups must belong to administrators, and are refused when others can change them.
 
 Backups of CS-FPS-OS are not read. Run its own Restore first.

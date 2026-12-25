@@ -22,8 +22,8 @@
     <line x1="0" y1="18" x2="0" y2="70"/>
     <circle r="96" fill="none" stroke-opacity="0.18" stroke-width="2"/>
   </g>
-  <text x="70" y="150" font-family="Consolas, 'Courier New', monospace" font-size="96" font-weight="700" fill="url(#txt)">CS-FPS-OS</text>
-  <text x="74" y="205" font-family="Consolas, 'Courier New', monospace" font-size="28" fill="#d8d8d8">Windows stripped to CS2 + Steam + FACEIT AC</text>
-  <text x="74" y="250" font-family="Consolas, 'Courier New', monospace" font-size="22" fill="#39ff88">&gt; ~35-45 processes · ~1.5-2 GB idle RAM · FACEIT-safe</text>
+  <text x="70" y="150" font-family="Consolas, 'Courier New', monospace" font-size="72" font-weight="700" fill="url(#txt)">Zazzop CS2</text>
+  <text x="74" y="205" font-family="Consolas, 'Courier New', monospace" font-size="28" fill="#d8d8d8">Windows 11 optimizations for competitive play</text>
+  <text x="74" y="250" font-family="Consolas, 'Courier New', monospace" font-size="22" fill="#39ff88">&gt; preview first / backup and restore / FACEIT-aware</text>
   <rect x="0" y="312" width="1200" height="8" fill="url(#txt)"/>
 </svg>
