@@ -18,7 +18,7 @@ param(
     [Parameter(ParameterSetName = 'Save')][int]$Windows = 12,
     [Parameter(ParameterSetName = 'Save')][int]$Seconds = 5
 )
-Import-Module (Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1') -Force -DisableNameChecking
+Import-Module ([WildcardPattern]::Escape((Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1'))) -Force -DisableNameChecking
 if ($Save) { Save-CsSnapshot -Name $Save -Windows $Windows -Seconds $Seconds }
 elseif ($Compare -like '*.json') {
     # A report file. Names of measurements have no dot, so the two cannot be mixed up.

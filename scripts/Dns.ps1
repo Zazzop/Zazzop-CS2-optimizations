@@ -18,7 +18,7 @@ param(
     [Parameter(ParameterSetName = 'Flush', Mandatory)][switch]$FlushCache
 )
 $ErrorActionPreference = 'Stop'   # a refused parameter has to end in exit code 1
-Import-Module (Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1') -Force -DisableNameChecking
+Import-Module ([WildcardPattern]::Escape((Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1'))) -Force -DisableNameChecking
 if ($FlushCache) { Clear-CsDnsCache; return }
 if ($Set) {
     $r = Invoke-CsRun -Steps Dns -Options @{ Dns = $Set } -Preview:$Preview

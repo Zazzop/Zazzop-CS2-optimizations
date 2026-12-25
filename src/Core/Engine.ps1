@@ -142,7 +142,7 @@ function Invoke-CsRun {
             $result.Log = $log
             New-CsRestorePoint "$($script:ToolName): $(if ($ProfileName) { $ProfileName } else { $wanted -join ', ' })"
         }
-        $state = New-CsState @($ordered | ForEach-Object { $_.Name })
+        $state = New-CsState @($ordered | ForEach-Object { $_.Name }) $ProfileName (Get-CsTier $opt)
         $items = New-Object System.Collections.ArrayList
         foreach ($s in $ordered) {
             try {

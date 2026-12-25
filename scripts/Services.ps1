@@ -16,7 +16,7 @@ param(
     [switch]$Json,
     [switch]$KeepPrinter, [switch]$KeepBluetooth, [switch]$KeepWifi, [switch]$KeepOneDrive, [string[]]$KeepService
 )
-Import-Module (Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1') -Force -DisableNameChecking
+Import-Module ([WildcardPattern]::Escape((Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1'))) -Force -DisableNameChecking
 $options = @{}
 foreach ($k in $PSBoundParameters.Keys) { if ($k -like 'Keep*') { $options[$k] = $PSBoundParameters[$k] } }
 $rows = @(Get-CsDebloatReport -Show $Show -Category $Category -Options $options)

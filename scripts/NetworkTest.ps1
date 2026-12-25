@@ -19,7 +19,7 @@ param(
     [switch]$Json
 )
 $ErrorActionPreference = 'Stop'   # a refused parameter has to end in exit code 1
-Import-Module (Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1') -Force -DisableNameChecking
+Import-Module ([WildcardPattern]::Escape((Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1'))) -Force -DisableNameChecking
 if ($Monitor) {
     if (-not $Json) { Write-Host "  Measuring for $Monitor minute(s). Stop with Ctrl+C; the file keeps what was measured." }
     $r = @(Start-CsNetworkMonitor -Minutes $Monitor -Path $Csv)

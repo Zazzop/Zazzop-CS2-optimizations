@@ -13,7 +13,7 @@ $c.TestResult.OutputPath = Join-Path $root 'test-results.xml'
 $r = Invoke-Pester -Configuration $c
 $bad = $r.Result -ne 'Passed'
 if (-not $NoAnalyzer) {
-    $found = @(foreach ($p in 'src', 'modules', 'scripts', 'tests\ci') { Invoke-ScriptAnalyzer -Path (Join-Path $root $p) -Recurse -Settings (Join-Path $root 'PSScriptAnalyzerSettings.psd1') }
+    $found = @(foreach ($p in 'src', 'modules', 'scripts', 'tools', 'tests\ci', 'tests\Integration') { Invoke-ScriptAnalyzer -Path (Join-Path $root $p) -Recurse -Settings (Join-Path $root 'PSScriptAnalyzerSettings.psd1') }
         foreach ($f in Get-ChildItem $root -Filter *.ps1 -File) { Invoke-ScriptAnalyzer -Path $f.FullName -Settings (Join-Path $root 'PSScriptAnalyzerSettings.psd1') })
     $found | Format-Table RuleName, Severity, ScriptName, Line, Message -AutoSize | Out-String -Width 220 | Write-Host
     Write-Host "PSScriptAnalyzer: $($found.Count) finding(s)"

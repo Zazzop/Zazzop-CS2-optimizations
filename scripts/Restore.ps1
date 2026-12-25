@@ -4,6 +4,6 @@
    Removed apps are not reinstalled. Exit code 1: something could not be restored yet; it stays in its backup. #>
 [CmdletBinding()]
 param([string]$BackupFile)
-Import-Module (Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1') -Force -DisableNameChecking
+Import-Module ([WildcardPattern]::Escape((Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1'))) -Force -DisableNameChecking
 $r = if ($BackupFile) { Invoke-CsRestore -BackupFile $BackupFile } else { Invoke-CsRestore }
 if ($r.Left -or $r.Skipped) { exit 1 }

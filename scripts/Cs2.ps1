@@ -17,7 +17,7 @@ param(
     [Parameter(ParameterSetName = 'Restore', Mandatory)][string]$RestoreConfig,
     [Parameter(ParameterSetName = 'Template', Mandatory)][switch]$InstallTemplate
 )
-Import-Module (Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1') -Force -DisableNameChecking
+Import-Module ([WildcardPattern]::Escape((Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1'))) -Force -DisableNameChecking
 if ($LaunchOptions) { Show-CsLaunchOptions }
 elseif ($BackupConfig) { [void](Backup-CsCs2Config) }
 elseif ($ListBackups) {

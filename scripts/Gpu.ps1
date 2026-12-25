@@ -6,7 +6,7 @@
 #>
 [CmdletBinding()]
 param([switch]$Bottleneck, [ValidateRange(20, 600)][int]$Seconds = 60, [switch]$Json)
-Import-Module (Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1') -Force -DisableNameChecking
+Import-Module ([WildcardPattern]::Escape((Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1'))) -Force -DisableNameChecking
 if ($Bottleneck) {
     if (-not $Json) { Write-Host "  Measuring for $Seconds seconds. Go back to CS2 and play." }
     $r = Get-CsBottleneck -Seconds $Seconds
