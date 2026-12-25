@@ -41,7 +41,7 @@ function Get-CsStaticDns([string]$Guid) {
     $r = @{ IPv4 = @(); IPv6 = @(); Readable = $true; PerNetwork = $false }
     foreach ($f in @{ Family = 'IPv4'; Service = 'Tcpip' }, @{ Family = 'IPv6'; Service = 'Tcpip6' }) {
         $key = "HKLM:\SYSTEM\CurrentControlSet\Services\$($f.Service)\Parameters\Interfaces\$Guid"
-        foreach ($w in @("$(Get-CsRegValue $key 'NameServer')" -split '[,\s]+' | Where-Object { $_ })) {
+        foreach ($w in @("$(Get-CsRegValue $key 'NameServer')" -split '[,\s\x00]+' | Where-Object { $_ })) {
             $a = ConvertTo-CsDnsAddress $w
             if ($a -and $a.Family -eq $f.Family) { $r[$f.Family] += $a.Address } else { $r.Readable = $false }
         }
@@ -66,7 +66,8 @@ function Set-CsDnsServers($Adapter, [string[]]$IPv4, [string[]]$IPv6) {
     if (($now.IPv4.Count -and -not $v4.Count) -or ($now.IPv6.Count -and -not $v6.Count)) {
         Set-DnsClientServerAddress -InterfaceIndex $Adapter.ifIndex -ResetServerAddresses -ErrorAction Stop
     }
-    if ($v4.Count + $v6.Count) { Set-DnsClientServerAddress -InterfaceIndex $Adapter.ifIndex -ServerAddresses ($v4 + $v6) -ErrorAction Stop }
+    # One call per family: with both in one call Windows pads the registry value with NUL characters.
+    foreach ($list in $v4, $v6) { if ($list.Count) { Set-DnsClientServerAddress -InterfaceIndex $Adapter.ifIndex -ServerAddresses $list -ErrorAction Stop } }
     for ($i = 0; $i -lt 10; $i++) {
         if (Test-CsDnsSame $guid $v4 $v6) { return }
         Start-Sleep -Milliseconds 200

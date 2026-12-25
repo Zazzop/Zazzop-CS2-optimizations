@@ -273,6 +273,13 @@ Describe 'DNS servers' {
             foreach ($bad in 'OpenDNS', '1.1.1.1,Google', '', '1.1.1.1,1.1.1.2,1.1.1.3,1.1.1.4,1.1.1.5') { { Resolve-CsDnsChoice $bad $d } | Should -Throw -Because $bad }
         }
     }
+    It 'reads servers that Windows padded with NUL characters' {
+        InModuleScope ZazzopCS2 {
+            Mock Get-CsRegValue { if ($Name -eq 'NameServer' -and $Path -like '*\Tcpip\*') { "1.1.1.1,1.0.0.1$([string][char]0 * 9)" } }
+            $r = Get-CsStaticDns '{12345678-1234-1234-1234-123456789abc}'
+            $r.Readable | Should -BeTrue; $r.IPv4 | Should -Be @('1.1.1.1', '1.0.0.1')
+        }
+    }
     It 'has only valid provider addresses' {
         InModuleScope ZazzopCS2 {
             foreach ($p in (Get-CsCatalog).Network.Dns.Providers) {
@@ -307,6 +314,7 @@ Describe 'DNS step' {
             Mock Get-CsStaticDns { $script:dns.Clone() }
             # Behaves like the cmdlet: reset clears both families, addresses replace only their own family.
             Mock Set-DnsClientServerAddress {
+                if (@($ServerAddresses | Where-Object { $_ -like '*:*' }).Count % @($ServerAddresses).Count) { throw 'both families in one call' }
                 if ($script:stuck -and $ServerAddresses -contains '9.9.9.9') { return }
                 if ($ResetServerAddresses) { $script:dns.IPv4 = @(); $script:dns.IPv6 = @(); return }
                 $v4 = @($ServerAddresses | Where-Object { $_ -notlike '*:*' }); $v6 = @($ServerAddresses | Where-Object { $_ -like '*:*' })
