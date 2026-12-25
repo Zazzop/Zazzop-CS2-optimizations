@@ -34,8 +34,13 @@ function Step-CS2($C, $O) {
     Write-Step 'CS2 executable'
     $cs2 = Get-CsCs2Exe
     if ($cs2) {
-        $gpu = Merge-CsGpuSetting "$(Get-CsRegValue $script:GpuPrefKey $cs2)" 'GpuPreference' '2'
-        New-CsRegChange $script:GpuPrefKey $cs2 'String' $gpu "high-performance GPU (matters only on a PC with two GPUs): $cs2"
+        $current = "$(Get-CsRegValue $script:GpuPrefKey $cs2)"
+        # Windows 11 24H2 lets the user name one GPU for a game. That is a clearer choice than "the fast one".
+        if (Test-CsMatch $current 'SpecificAdapter=[^;]') { Write-Skip 'You chose a GPU for cs2.exe in Windows: kept' }
+        else {
+            $gpu = Merge-CsGpuSetting $current 'GpuPreference' '2'
+            New-CsRegChange $script:GpuPrefKey $cs2 'String' $gpu "high-performance GPU (matters only on a PC with two GPUs): $cs2"
+        }
         if (Test-CsOption $O 'NoFullscreenOptimizations') {
             $layers = Merge-CsLayer "$(Get-CsRegValue $script:LayersKey $cs2)" 'DISABLEDXMAXIMIZEDWINDOWEDMODE'
             New-CsRegChange $script:LayersKey $cs2 'String' $layers "fullscreen optimizations off (no measured gain in CS2): $cs2"
