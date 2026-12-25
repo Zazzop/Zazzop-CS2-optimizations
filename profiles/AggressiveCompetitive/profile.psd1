@@ -1,0 +1,16 @@
+@{
+    Name    = 'AggressiveCompetitive'
+    Title   = 'Aggressive Competitive'
+    Tier    = 'Aggressive'
+    Summary = 'For a PC that is only used to play. Safe Competitive, plus changes that each cost a Windows feature.'
+    Steps   = @('Services', 'Privacy', 'Shell', 'Tasks', 'Startup', 'CPU', 'PowerPlan', 'GPU', 'Network', 'CS2', 'Apps')
+    Options = @{}
+    Costs   = @(
+        'Search indexing off: searching in Start, Explorer and Outlook gets slower or misses files'
+        'Crash reports off: crashes are harder to explain'
+        'Connected devices and clipboard history off: no Night light, Phone Link or Win+V history'
+        'Store apps cannot run in the background: no notifications from them'
+        'Apps removed for good: OneDrive, Xbox Game Bar, Outlook, Sticky Notes, Camera, Clipchamp, To Do, Phone Link and more'
+    )
+    Confirm = 'YES'
+}

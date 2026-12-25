@@ -1,15 +1,15 @@
 #requires -Version 5.1
 <#
-  Runs Audit and every step script with -Preview, each in its own Windows PowerShell 5.1 process.
+  Runs every read-only command, each in its own Windows PowerShell 5.1 process, the way a user does.
   Fails if one exits with an error, prints an error, or touches the backup folder. Changes nothing.
-  New files in .\scripts are picked up automatically.
+  Add a line to $runs for a new script; the test fails when a script in .\scripts is missing from the list.
 #>
 [CmdletBinding()]
 param()
 if ($PSVersionTable.PSEdition -eq 'Core') { throw 'Run this with Windows PowerShell 5.1 (powershell.exe).' }
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $ps = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-$backup = Join-Path $env:ProgramData 'CS-FPS-OS'
+$backup = Join-Path $env:ProgramData 'Zazzop-CS2'
 $out = [System.IO.Path]::GetTempFileName(); $err = [System.IO.Path]::GetTempFileName()
 
 function Get-BackupListing {
@@ -17,14 +17,22 @@ function Get-BackupListing {
     'present ' + (@(Get-ChildItem $backup -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName) $($_.LastWriteTimeUtc.Ticks)" }) -join '|')
 }
 
+$runs = @(
+    'Preview.ps1 -Profile SafeCompetitive'
+    'Preview.ps1 -Profile AggressiveCompetitive'
+    'Preview.ps1 -Profile ExtremeExperimental -Hags -QosDscp -NoFullscreenOptimizations'
+    'Apply.ps1 -Profile SafeCompetitive -Steps Network,GPU -Preview'
+    'Audit.ps1'
+)
+$notRun = @('Restore')   # changes the PC; covered by tests\Integration
 $before = Get-BackupListing
 $failed = @()
-$runs = @(foreach ($s in Get-ChildItem (Join-Path $root 'scripts') -Filter *.ps1 | Where-Object { $_.BaseName -ne 'Restore' }) {
-        @{ Name = $s.Name; Path = $s.FullName; Arguments = $(if ($s.BaseName -ne 'Audit') { ' -Preview' } else { '' }) }
-    })
-$runs += @{ Name = 'All.ps1 -Extended -Hags'; Path = Join-Path $root 'scripts\All.ps1'; Arguments = ' -Extended -Hags -Preview' }
-foreach ($s in $runs) {
-    $argList = "-NoProfile -ExecutionPolicy Bypass -File `"$($s.Path)`"$($s.Arguments)"
+foreach ($s in Get-ChildItem (Join-Path $root 'scripts') -Filter *.ps1) {
+    if ($notRun -notcontains $s.BaseName -and -not @($runs | Where-Object { $_ -like "$($s.Name)*" }).Count) { $failed += "$($s.Name) (not in the list of tests\ci\Preview.ps1)" }
+}
+foreach ($run in $runs) {
+    $name, $arguments = $run -split ' ', 2
+    $argList = "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $root "scripts\$name")`" $arguments"
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $p = Start-Process $ps -ArgumentList $argList -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $err
     $errText = "$(Get-Content $err -Raw)".Trim()
@@ -33,12 +41,12 @@ foreach ($s in $runs) {
     if ($errText) { $problems += 'error output' }
     if ((Get-BackupListing) -ne $before) { $problems += "changed $backup" }
     if ($problems) {
-        $failed += $s.Name
-        Write-Host "[FAIL] $($s.Name): $($problems -join ', ')" -ForegroundColor Red
+        $failed += $run
+        Write-Host "[FAIL] ${run}: $($problems -join ', ')" -ForegroundColor Red
         Get-Content $out | Write-Host
         Write-Host $errText -ForegroundColor Red
     } else {
-        Write-Host ("[ OK ] {0} ({1:N1} s, {2} lines)" -f $s.Name, $sw.Elapsed.TotalSeconds, @(Get-Content $out).Count) -ForegroundColor Green
+        Write-Host ("[ OK ] {0} ({1:N1} s, {2} lines)" -f $run, $sw.Elapsed.TotalSeconds, @(Get-Content $out).Count) -ForegroundColor Green
     }
 }
 Remove-Item $out, $err -ErrorAction SilentlyContinue

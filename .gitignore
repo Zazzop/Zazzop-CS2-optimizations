@@ -1,2 +1,4 @@
 *.log
 *.zip
+dist/
+test-results.xml
