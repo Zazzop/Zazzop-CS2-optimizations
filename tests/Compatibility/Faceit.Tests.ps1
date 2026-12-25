@@ -228,9 +228,9 @@ Describe 'Health' {
         InModuleScope ZazzopCS2 {
             Mock Get-Service { [pscustomobject]@{ Status = $(if ($Name -eq 'Audiosrv') { 'Stopped' } else { 'Running' }) } }
             (Get-CsServiceHealth (Get-CsCatalog)).Detail | Should -Be 'not running: Audiosrv (Stopped)'
-            Mock Test-CsNetworkUp { $false }; Mock Test-CsDns { $true }
+            Mock Test-CsNetworkUp { $false }; Mock Test-CsNameLookup { $true }
             @(Get-CsNetworkHealth | ForEach-Object Status) | Should -Be @('fail', 'skip')
-            Mock Test-CsNetworkUp { $true }; Mock Test-CsDns { $false }
+            Mock Test-CsNetworkUp { $true }; Mock Test-CsNameLookup { $false }
             @(Get-CsNetworkHealth | ForEach-Object Status) | Should -Be @('ok', 'fail')
             Mock Get-CsPlatformState { 0 }
             Mock Get-CimInstance { [pscustomobject]@{ PNPDeviceID = 'PCI\VEN_10DE&DEV_1'; Name = 'GPU'; ConfigManagerErrorCode = 43 } }

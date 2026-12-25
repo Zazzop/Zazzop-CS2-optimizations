@@ -59,7 +59,7 @@ function Test-CsNetworkUp {
 }
 
 # The name Windows itself looks up to find out whether it is online.
-function Test-CsDns([string]$Name = 'dns.msftncsi.com') {
+function Test-CsNameLookup([string]$Name = 'dns.msftncsi.com') {
     $task = [System.Net.Dns]::GetHostAddressesAsync($Name)
     try { $task.Wait(8000) -and $task.Result.Count -gt 0 } catch { $false }
 }
@@ -67,7 +67,7 @@ function Test-CsDns([string]$Name = 'dns.msftncsi.com') {
 function Get-CsNetworkHealth {
     if (-not (Test-CsNetworkUp)) { New-CsCheck 'Network' 'fail' 'no connection with a gateway'; New-CsCheck 'DNS' 'skip' 'no network'; return }
     New-CsCheck 'Network' 'ok' 'connected'
-    if (Test-CsDns) { New-CsCheck 'DNS' 'ok' 'names are resolved' } else { New-CsCheck 'DNS' 'fail' 'names are not resolved: check the DNS server of the adapter' }
+    if (Test-CsNameLookup) { New-CsCheck 'DNS' 'ok' 'names are resolved' } else { New-CsCheck 'DNS' 'fail' 'names are not resolved: check the DNS server of the adapter' }
 }
 
 function Get-CsDeviceHealth {
