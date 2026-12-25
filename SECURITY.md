@@ -16,7 +16,7 @@ Open a private security advisory: the Security tab of this repository, "Report a
 | A careless or hostile change to a module | The guard (`src/Validation/Guard.ps1`) judges every change of every module before it is made. It blocks types it does not know, second spellings of a registry path, and everything in `Guard` of `modules/FACEIT/FACEIT.psd1`. |
 | Damaged or weakened guard rules | They are tested against a fixed list in the code. If one no longer protects what it must, nothing is changed. |
 | Weaker anti-cheat or kernel protection | Boot settings are only read (`bcdedit /enum`). VBS, HVCI, Secure Boot, TPM, IOMMU, driver signing, mitigations and the vulnerable driver blocklist are never changed. `tests/Compatibility` checks this in the code and the data. See [FACEIT_COMPATIBILITY.md](docs/FACEIT_COMPATIBILITY.md). |
-| Falling behind on patches | Windows Update keeps working. The tool only sets active hours, and whether drivers come with quality updates. |
+| Falling behind on patches | Windows Update keeps working. The tool only sets active hours and stops sharing updates with other PCs. |
 | Antivirus blind spots | Defender stays on and no exclusion is made by default. `-DefenderExclusion` excludes the CS2 folder, and the guard accepts no other folder. Every program you run can write to a Steam library, so malware could hide there. Use it only if you accept that. |
 | Manipulated name servers | DNS changes only when you ask for it. The providers offered by name must be on a fixed list. An address you type yourself is your decision. |
 | Settings that end up in the wrong account | The tool warns when the signed-in user is not the account it runs as. Restore leaves the per-user settings of another account in the backup. |
