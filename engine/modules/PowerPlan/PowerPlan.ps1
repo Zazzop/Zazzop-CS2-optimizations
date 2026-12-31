@@ -24,7 +24,7 @@ Register-CsChangeType 'PowerPlans' -Apply {
 } -Validate {
     param($Entry, $Catalog)
     "$($Entry.Plan)" -eq $Catalog.PowerPlan.Plan.Guid
-} -Text { param($Entry) "power plan $($Entry.Plan)" }
+} -Text { param($Entry) "power plan $($Entry.Plan)" } -View { 'does not exist'; "$($args[1].Name)" }
 
 Register-CsChangeType 'PowerValues' -Apply {
     param($Entry, $New)
@@ -39,7 +39,7 @@ Register-CsChangeType 'PowerValues' -Apply {
     param($Entry, $Catalog)
     if ("$($Entry.Plan)" -ne $Catalog.PowerPlan.Plan.Guid -or "$($Entry.Ac)" -notmatch '^\d{1,3}$') { return $false }
     @($Catalog.PowerPlan.Settings | Where-Object { $_.Subgroup -eq "$($Entry.Subgroup)" -and $_.Guid -eq "$($Entry.Setting)" -and [int]$Entry.Ac -ge $_.Min -and [int]$Entry.Ac -le $_.Max }).Count -eq 1
-} -Text { param($Entry) "power setting $($Entry.Setting)" }
+} -Text { param($Entry) "power setting $($Entry.Setting)" } -View { param($Entry, $New) "$($Entry.Ac)"; "$New" }
 
 # Only selects a plan that already exists on the PC; it cannot change one.
 Register-CsChangeType 'PowerActive' -Apply {
@@ -56,7 +56,7 @@ Register-CsChangeType 'PowerActive' -Apply {
 } -Validate {
     param($Entry)
     "$($Entry.Previous)" -match '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
-} -Text { 'active power plan' }
+} -Text { 'active power plan' } -View { param($Entry, $New) "$($Entry.Previous)"; "$New" }
 
 # In every Windows; also used by Restore, which has no catalog.
 $script:BalancedPlan = '381b4222-f694-41f0-9685-ff5bb260df2e'

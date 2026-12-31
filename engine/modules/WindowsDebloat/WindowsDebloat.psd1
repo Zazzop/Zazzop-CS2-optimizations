@@ -2,12 +2,11 @@
 @{
     Safe = @{
         Registry = @(
-            # --- Search box, web results and search highlights, Widgets ---
+            # --- Search box, web results and search highlights ---
             @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search'; Name = 'SearchboxTaskbarMode'; Kind = 'DWord'; Value = 0 }
             @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search'; Name = 'BingSearchEnabled'; Kind = 'DWord'; Value = 0 }
             @{ Path = 'HKCU:\Software\Policies\Microsoft\Windows\Explorer'; Name = 'DisableSearchBoxSuggestions'; Kind = 'DWord'; Value = 1 }
             @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\SearchSettings'; Name = 'IsDynamicSearchBoxEnabled'; Kind = 'DWord'; Value = 0 }
-            @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Dsh'; Name = 'AllowNewsAndInterests'; Kind = 'DWord'; Value = 0 }
 
             # --- Edge in the background ---
             @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'; Name = 'StartupBoostEnabled'; Kind = 'DWord'; Value = 0 }
@@ -59,7 +58,8 @@
             'Microsoft.WindowsFeedbackHub', 'Microsoft.WindowsMaps', 'Microsoft.ZuneVideo',
             'MicrosoftCorporationII.QuickAssist', 'MSTeams', 'MicrosoftTeams', 'Microsoft.549981C3F5F10',
             'MicrosoftWindows.Client.WebExperience', 'Microsoft.News', 'Microsoft.Messaging', 'Microsoft.OneConnect', 'Microsoft.Print3D',
-            'Microsoft.BingFoodAndDrink', 'Microsoft.BingHealthAndFitness', 'Microsoft.BingTravel'
+            'Microsoft.BingFoodAndDrink', 'Microsoft.BingHealthAndFitness', 'Microsoft.BingTravel', 'Microsoft.BingTranslator'
+            'Microsoft.3DBuilder', 'Microsoft.NetworkSpeedTest', 'Microsoft.Office.Sway'
             'king.com.CandyCrushSaga', 'king.com.CandyCrushSodaSaga', 'king.com.CandyCrushFriends', 'king.com.FarmHeroesSaga', 'king.com.BubbleWitch3Saga'
         )
         # The Xbox app. Safe keeps it while games are installed with it (Gaming Services is there).
@@ -92,10 +92,12 @@
             'Microsoft.YourPhone', 'MicrosoftWindows.CrossDevice'     # Phone Link, phone storage in Explorer
             'Microsoft.WidgetsPlatformRuntime'                        # widgets, also on the lock screen
             'Microsoft.Edge.GameAssist'                               # browser inside Game Bar
+            'MicrosoftCorporationII.Windows365'                       # a rented PC in the cloud
+            'Microsoft.PCManager', 'Microsoft.MicrosoftPCManager'     # "cleaner" that starts with Windows
             'Microsoft.Whiteboard', 'Microsoft.MicrosoftJournal'      # drawings that are not synced are lost
             # Store apps that PC makers and Windows place in Start. Reinstall the ones you use; accounts are not touched
             '7EE7776C.LinkedInforWindows', '4DF9E0F8.Netflix', 'AmazonVideo.PrimeVideo', 'Disney.37853FC22B2CE', 'BytedancePte.Ltd.TikTok'
-            'FACEBOOK.FACEBOOK', 'Facebook.Instagram', 'AdobeSystemsIncorporated.AdobeCreativeCloudExpress'
+            'FACEBOOK.FACEBOOK', 'Facebook.Instagram', 'Facebook.InstagramBeta', 'Amazon.com.Amazon', 'AdobeSystemsIncorporated.AdobeCreativeCloudExpress'
         )
         # Advertising, registration and trial apps of PC makers: you lose offers, tours, warranty reminders and file sharing with a
         # phone. Exact names only. Not here on purpose, because they control fans, power, battery, keys, lights, audio or updates:
@@ -123,7 +125,13 @@
             'Microsoft.Paint'                                         # with Photos gone too, install a viewer you like first
         )
     }
-    Retired = @{}
+    # Changed by older versions, Restore still accepts them.
+    Retired = @{
+        Registry = @(
+            # The UCPD driver of Windows 11 refuses this write from PowerShell. The Apps step removes Widgets instead
+            @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Dsh'; Name = 'AllowNewsAndInterests'; Kind = 'DWord'; Value = 0 }
+        )
+    }
     # Active hours, 08:00 to 02:00 (18 hours is the longest Windows allows): no automatic restart in that time.
     # Documented policy, https://learn.microsoft.com/windows/deployment/update/waas-restart
     # Written only when you have not set active hours yourself.

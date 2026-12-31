@@ -39,7 +39,8 @@ Describe 'Service classification' {
     It 'switches off nothing that the classification or the guard calls needed' {
         InModuleScope ZazzopCS2 {
             $all = Get-CsCatalog; $data = $all.Services
-            $listed = @(foreach ($k in 'Services', 'UserServices') { Get-CsAllItems $data $k }) + @(Get-CsAllItems $data 'Groups' | ForEach-Object { @($_.Services) + @($_.UserServices) }) | Where-Object { $_ }
+            $top = @{ Tier = 'Extreme' }
+            $listed = @(foreach ($k in 'Services', 'UserServices') { Get-CsTierItems $data $top $k }) + @(Get-CsTierItems $data $top 'Groups' | ForEach-Object { @($_.Services) + @($_.UserServices) }) | Where-Object { $_ }
             foreach ($n in $listed) {
                 foreach ($k in $data.Categories.Keys) { @($data.Categories[$k] | Where-Object { $n -like $_ }) | Should -BeNullOrEmpty -Because "$n is listed and also $k" }
                 $all.FACEIT.Guard.ProtectedServices | Should -Not -Contain $n
@@ -105,6 +106,7 @@ Describe 'Service plan' {
     }
     It 'accepts -KeepService as one text or as a list, and keeps what that service needs' {
         InModuleScope ZazzopCS2 {
+            Mock Test-CsHardware { $false }
             $t = New-TestTable @{ fdPHost = 3, 0x20; FDResPub = 3, 0x20, 'fdPHost'; ALG = 3, 0x10 }
             foreach ($keep in 'FDResPub, ALG', @('FDResPub', 'ALG')) {
                 $plan = @(Get-CsServicePlan (Get-CsCatalog) @{ Tier = 'Safe'; KeepService = $keep } $t)
@@ -134,12 +136,66 @@ Describe 'Service plan' {
     }
 }
 
+Describe 'A PC that an organisation manages' {
+    It 'keeps the services management needs' {
+        InModuleScope ZazzopCS2 {
+            Mock Test-CsHardware { $false }
+            Mock Test-CsServiceInUse { $Check -eq 'Managed' }
+            $t = New-TestTable @{ dmwappushservice = 3, 0x20; WinRM = 3, 0x20; RetailDemo = 3, 0x20 }
+            $plan = @(Get-CsServicePlan (Get-CsCatalog) @{ Tier = 'Extreme' } $t)
+            Get-TestAction $plan 'dmwappushservice' | Should -Be 'Keep'
+            Get-TestAction $plan 'WinRM' | Should -Be 'Keep'
+            Get-TestAction $plan 'RetailDemo' | Should -Be 'Disable'
+        }
+    }
+    It 'is told by the domain or an enrollment with a provider' {
+        InModuleScope ZazzopCS2 {
+            $key = { param($State, $Provider) $k = [pscustomobject]@{ S = $State; P = $Provider }; $k | Add-Member ScriptMethod GetValue { param($n) if ($n -eq 'ProviderID') { $this.P } else { $this.S } } -PassThru }
+            Mock Test-CsHardware { $false }
+            Mock Get-ChildItem { & $key 1 $null }.GetNewClosure()
+            Test-CsManaged | Should -BeFalse -Because 'a private Microsoft account has no provider'
+            Mock Get-ChildItem { & $key 1 'MS DM Server' }.GetNewClosure()
+            Test-CsManaged | Should -BeTrue
+            Mock Get-ChildItem { }
+            Test-CsManaged | Should -BeFalse
+            Mock Test-CsHardware { $true }
+            Test-CsManaged | Should -BeTrue
+        }
+    }
+}
+
+Describe 'Hardware that cannot be told' {
+    It 'an unknown kind of disk counts as a hard disk, so SysMain stays' {
+        InModuleScope ZazzopCS2 {
+            foreach ($x in @('HDD', $true), @('Unspecified', $true), @('', $true), @('SSD', $false), @('SCM', $false)) {
+                $script:HwCache = @{}
+                $media = $x[0]
+                Mock Get-CsSystemDiskKind { $media }.GetNewClosure()
+                Test-CsHardware 'Hdd' | Should -Be $x[1] -Because "a disk of kind '$media'"
+            }
+            $script:HwCache = @{}
+        }
+    }
+    It 'the printers of another account cannot be seen, so printing stays' {
+        InModuleScope ZazzopCS2 {
+            $script:HwCache = @{}
+            Mock Get-CsPrinterNames { }
+            Mock Get-CsUserMismatch { 'PC\Other' }
+            Test-CsHardware 'Printer' | Should -BeTrue
+            $script:HwCache = @{}
+            Mock Get-CsUserMismatch { }
+            Test-CsHardware 'Printer' | Should -BeFalse
+            $script:HwCache = @{}
+        }
+    }
+}
+
 Describe 'In-use checks' {
     It 'count as in use when they cannot run' {
         InModuleScope ZazzopCS2 {
             Mock Get-CsRegValue { throw 'no access' }
             Mock Get-CimInstance { throw 'no WMI' }
-            foreach ($check in 'RemoteDesktop', 'XboxGames', 'LowMemory', 'Wired8021X', 'not a check') { Test-CsServiceInUse $check | Should -BeTrue -Because $check }
+            foreach ($check in 'RemoteDesktop', 'XboxGames', 'LowMemory', 'Managed', 'not a check') { Test-CsServiceInUse $check | Should -BeTrue -Because $check }
         }
     }
     It 'read the settings of the PC' {
@@ -159,7 +215,7 @@ Describe 'Scheduled tasks' {
         InModuleScope ZazzopCS2 {
             $all = Get-CsCatalog
             $keep = @($all.ScheduledTasks.Categories | Where-Object { $_.Keep } | ForEach-Object { $_.Name })
-            foreach ($n in @(Get-CsAllItems $all.ScheduledTasks 'Tasks')) {
+            foreach ($n in @(Get-CsTierItems $all.ScheduledTasks @{ Tier = 'Extreme' } 'Tasks')) {
                 $category = Get-CsTaskCategory $n $all
                 $category | Should -Not -Be 'ThirdParty' -Because $n
                 $keep | Should -Not -Contain $category -Because $n
@@ -249,8 +305,9 @@ Describe 'App plan' {
         InModuleScope ZazzopCS2 {
             Mock Get-AppxPackage { (New-TestApp 'MSTeams'), (New-TestApp 'Microsoft.BingNews' @{ NonRemovable = $true }), (New-TestApp 'Vendor.App') }
             Mock Get-AppxProvisionedPackage { [pscustomobject]@{ DisplayName = 'MSTeams'; PackageName = 'MSTeams_prov' } }
-            Mock Remove-AppxPackage { }
-            Mock Remove-AppxProvisionedPackage { }
+            $script:order = New-Object System.Collections.ArrayList
+            Mock Remove-AppxPackage { [void]$script:order.Add('app') }
+            Mock Remove-AppxProvisionedPackage { [void]$script:order.Add('copy') }
             Mock Save-CsState { }
             $state = New-CsState 'Test'
             Invoke-CsApps $state (Get-CsCatalog) @{ Tier = 'Safe' } 6>$null | Out-Null
@@ -258,6 +315,17 @@ Describe 'App plan' {
             Should -Invoke Remove-AppxPackage -Times 1 -Exactly -ParameterFilter { $Package -eq 'MSTeams_1_x64' }
             Should -Invoke Remove-AppxProvisionedPackage -Times 1 -Exactly -ParameterFilter { $PackageName -eq 'MSTeams_prov' }
             @($state.AppxRemoved) | Should -Be @('MSTeams')
+            $script:order | Should -Be @('copy', 'app') -Because 'removing the app for all users takes the copy for new users along'
+        }
+    }
+    It 'says so when an app could be removed for one account only' {
+        InModuleScope ZazzopCS2 {
+            Mock Get-AppxPackage { New-TestApp 'MSTeams' }
+            Mock Get-AppxProvisionedPackage { }
+            Mock Remove-AppxPackage { if ($AllUsers) { throw 'refused' } }
+            Mock Save-CsState { }
+            $items = @(Invoke-CsApps (New-CsState 'Test') (Get-CsCatalog) @{ Tier = 'Safe' } 6>$null)
+            "$($items[0].Status) $($items[0].Detail)" | Should -Be 'Done only for this account'
         }
     }
     It 'reports apps by kind' {
@@ -316,6 +384,46 @@ Describe 'Things in use' {
     }
 }
 
+Describe 'svchost processes' {
+    BeforeAll {
+        InModuleScope ZazzopCS2 {
+            function script:New-TestHosted([string]$Name, [int]$Id, [string]$HostKey = 'netsvcs', [switch]$Own, [switch]$NoSplit) {
+                [pscustomobject]@{ Name = $Name; ProcessId = $Id; Own = [bool]$Own; NoSplit = [bool]$NoSplit; Host = $HostKey }
+            }
+        }
+    }
+    It 'counts them, and how many are left when services share' {
+        InModuleScope ZazzopCS2 {
+            $c = Measure-CsSvchost @((New-TestHosted 'a' 1), (New-TestHosted 'b' 2), (New-TestHosted 'c' 3), (New-TestHosted 'd' 4 'other'))
+            "$($c.Now) $($c.Grouped) $($c.Split)" | Should -Be '4 2 True'
+            $c = Measure-CsSvchost @((New-TestHosted 'a' 1), (New-TestHosted 'b' 1), (New-TestHosted 'c' 1), (New-TestHosted 'd' 4 'other'))
+            "$($c.Now) $($c.Grouped) $($c.Split)" | Should -Be '2 2 False'
+        }
+    }
+    It 'knows services that never share, and services that always do' {
+        InModuleScope ZazzopCS2 {
+            (Measure-CsSvchost @((New-TestHosted 'a' 1 -Own), (New-TestHosted 'b' 2 -Own), (New-TestHosted 'c' 3))).Grouped | Should -Be 3
+            (Measure-CsSvchost @((New-TestHosted 'RpcSs' 1 'rpcss' -NoSplit), (New-TestHosted 'RpcEptMapper' 1 'rpcss' -NoSplit))).Split | Should -BeNullOrEmpty
+            (Measure-CsSvchost @()).Now | Should -Be 0
+        }
+    }
+    It 'threshold <Value> with 16 GB groups: <Expected>' -ForEach @(
+        @{ Value = $null; Expected = $false }, @{ Value = 3670016; Expected = $false }, @{ Value = 'text'; Expected = $false }
+        @{ Value = -1; Expected = $true }, @{ Value = 4294967295; Expected = $true }, @{ Value = 33554432; Expected = $true }   # -1: 0xFFFFFFFF as the registry returns it
+    ) {
+        InModuleScope ZazzopCS2 -Parameters $_ { Test-CsGroupingSet $Value 16561496 | Should -Be $Expected }
+    }
+    It 'set <Set>, apart <Split>: <Status>' -ForEach @(
+        @{ Set = $true; Split = $true; Status = 'warn'; Text = 'Choose Restart' }, @{ Set = $true; Split = $false; Status = 'ok'; Text = '60, grouped' }
+        @{ Set = $false; Split = $true; Status = 'ok'; Text = 'about 25' }, @{ Set = $false; Split = $false; Status = 'ok'; Text = 'next restart' }, @{ Set = $true; Split = $null; Status = 'skip'; Text = 'not readable' }
+    ) {
+        InModuleScope ZazzopCS2 -Parameters $_ {
+            $c = New-CsSvchostCheck $Set ([pscustomobject]@{ Now = 60; Grouped = 25; Split = $Split })
+            $c.Status | Should -Be $Status; $c.Detail | Should -Match $Text
+        }
+    }
+}
+
 Describe 'Startup and privacy' {
     It 'startup entry "<Name>": stays = <Stays>' -TestCases @(
         @{ Name = 'Adobe Creative Cloud'; Stays = $false }, @{ Name = 'Creative App'; Stays = $true }, @{ Name = 'LoginHelper'; Stays = $false }, @{ Name = 'Logitech G HUB'; Stays = $true }
@@ -328,6 +436,12 @@ Describe 'Startup and privacy' {
             $entry = [pscustomobject]@{ Name = $Name; Target = 'C:\Program Files\x.exe'; Approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'; Off = $false }
             Mock Get-CsStartupEntries { $entry }.GetNewClosure()
             @(Step-Startup (Get-CsCatalog) @{ Tier = 'Aggressive'; KeepOneDrive = $true } 6>$null).Count | Should -Be ([int](-not $Stays))
+        }
+    }
+    It 'a Windows account called Asus does not keep every app' {
+        InModuleScope ZazzopCS2 {
+            Mock Get-CsStartupEntries { [pscustomobject]@{ Name = 'Notion'; Target = '"C:\Users\Asus\AppData\Local\Notion\Notion.exe"'; Approved = 'HKCU:\Software\ZazzopCs2Pester'; Off = $false } }
+            @(Step-Startup (Get-CsCatalog) @{ Tier = 'Aggressive'; KeepOneDrive = $true } 6>$null).Count | Should -Be 1
         }
     }
     It 'deletes Recall snapshots only from Aggressive on' {

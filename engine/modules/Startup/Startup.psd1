@@ -5,7 +5,7 @@
         # Games, anti-cheat, voice
         'steam', 'faceit', 'discord', 'teamspeak', 'ts3', 'mumble', 'krisp', 'vanguard', 'vgtray', 'riot vanguard', 'esea(?!r)', 'easyanticheat', 'battleye'
         # Graphics and audio drivers, audio interfaces
-        'nvidia', 'nvcontainer', 'nvbroadcast', 'broadcast', 'amd', 'radeon', 'intel(?!lij)', 'igfx', 'realtek', 'rtk', 'audio', 'nahimic', 'sonic', 'voicemeeter', 'vb-?audio'
+        'nvidia', 'nvcontainer', 'nvbroadcast', 'broadcast', 'amd', 'radeon', 'intel(?!lij)', 'igfx', 'realtek', 'rtk', 'audio', 'nahimic', 'sonic', 'voicemeeter', 'voicemod', 'vb-?audio'
         'wave(?!browser)', 'maxxaudio', 'dolby', 'dts', 'poly', 'plantronics', 'jabra', 'sennheiser', 'epos', 'beyerdynamic', 'audeze', 'astro', 'turtle'
         'creative(?! cloud)', 'fiio', 'focusrite', 'goxlr', 'beacn', 'rode', 'shure', 'presonus', 'motu', 'equalizerapo', 'peace', 'hpaudio'
         # Mice, keyboards, pads, tablets, touchpads
@@ -17,6 +17,7 @@
         'armoury', 'asus', 'rog', 'msi', 'dragon', 'gigabyte', 'aorus', 'lenovo', 'vantage', 'legion', 'thinkpad', 'tpkmap', 'dell', 'alienware', 'omen', 'acer', 'predator', 'nitrosense', 'clevo', 'controlcenter'
         # Security, VPN, passwords
         'defender', 'securityhealth', 'bitdefender', 'kaspersky', 'avast', 'avg', 'eset', 'egui', 'norton', 'malwarebytes', 'mcafee', 'sophos', 'webroot', 'trend', 'avira', 'f-secure', 'panda', 'comodo'
+        '360safe', '360tray', 'huorong', 'hipstray', 'qqpctray', 'g data', 'drweb', 'spideragent', 'zonealarm', 'totalav', 'k7', 'emsisoft', 'ahnlab', 'quick heal', 'adguard'
         'nordvpn', 'protonvpn', 'windscribe', 'mullvad', 'expressvpn', 'surfshark', 'private internet access', 'pia-client', 'cloudflare', 'wireguard', 'openvpn', 'tailscale', 'zerotier', 'cisco', 'forti', 'cyberghost', 'hamachi', 'radmin', 'globalprotect'
         'bitwarden', '1password', 'keepass', 'dashlane', 'lastpass', 'yubi'
         # Security updates of browsers

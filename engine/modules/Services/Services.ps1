@@ -29,7 +29,7 @@ function Test-CsServiceInUse([string]$Check) {
         switch ($Check) {
             'Shares'        { $k = 'HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Shares'; (Test-Path -LiteralPath $k) -and @((Get-Item -LiteralPath $k -ErrorAction Stop).GetValueNames()).Count -gt 0 }
             'RemoteDesktop' { (Get-CsRegValue 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' 'fDenyTSConnections') -eq 0 }
-            'Wired8021X'    { (Get-CsRegValue 'HKLM:\SYSTEM\CurrentControlSet\Services\dot3svc' 'Start') -eq 2 }   # on demand unless somebody set it up
+            'Managed'       { Test-CsManaged }
             'XboxGames'     { (Get-CsRegValue 'HKLM:\SYSTEM\CurrentControlSet\Services\GamingServices' 'Start') -in 2, 3 }
             'PortProxy'     { @(Get-ChildItem -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\PortProxy' -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.ValueCount }).Count -gt 0 }
             'LowMemory'     { (Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).TotalPhysicalMemory -lt 15GB }   # 16 GB minus what the graphics chip takes
@@ -113,9 +113,14 @@ function Step-Services($C, $O) {
         if ($w.Group[0].Action -eq 'Keep') { Write-Skip "kept: $names ($($w.Group[0].Why))" }
         elseif ($w.Group[0].Action -eq 'Disable') { Write-Host "  [*] $($w.Group[0].Why)" -ForegroundColor White }
     }
+    $services = @(Get-Service -ErrorAction SilentlyContinue)
+    $titles = Get-CsServiceTitles $services
     # "Off" goes through as well: a template can be disabled and still have a UserServiceFlags value to set.
-    $changes = @(foreach ($p in $plan) { if ($p.Action -ne 'Keep' -and ($p.Action -eq 'Disable' -or $p.User)) { New-CsServiceChange $p.Name -UserTemplate:$p.User } })
-    $running = @(Get-Service -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Running' } | ForEach-Object { $_.Name })
+    $changes = @(foreach ($p in $plan) {
+            if ($p.Action -eq 'Keep' -or ($p.Action -ne 'Disable' -and -not $p.User)) { continue }
+            New-CsServiceChange $p.Name -UserTemplate:$p.User -Note (@($titles[$p.Name], $p.Why | Where-Object { $_ }) -join '. ')
+        })
+    $running = @($services | Where-Object { $_.Status -eq 'Running' } | ForEach-Object { $_.Name })
     $active = 0
     foreach ($x in $changes) {
         $n = $x.Entry.Name
@@ -124,6 +129,13 @@ function Step-Services($C, $O) {
     Write-Host "  $($changes.Count) services to disable. $active of them are running now; the others only start on demand. Active after a reboot." -ForegroundColor White
     $changes
     New-CsRegChanges @(Get-CsTierItems $C.Services $O 'Registry')
+}
+
+# Name -> the name Windows shows. The copy of a template for a logon (<name>_1a2b3) counts for the template.
+function Get-CsServiceTitles([object[]]$Services) {
+    $titles = @{}
+    foreach ($s in @($Services | Where-Object { $_ })) { $titles[($s.Name -replace '_[0-9a-f]{3,}$')] = "$(Get-CsProp $s 'DisplayName')" -replace '_[0-9a-f]{3,}$' }
+    $titles
 }
 
 # ---------------------------------------------------------------- read-only report
@@ -141,7 +153,9 @@ function Get-CsServiceReport {
     $table = Get-CsServiceTable
     $dependents = Get-CsServiceDependents $table $catalog.Services
     $running = @{}
-    foreach ($s in @(Get-Service -ErrorAction SilentlyContinue)) { if ($s.Status -eq 'Running') { $running[(Get-CsServiceTemplate $s.Name $table)] = $true } }
+    $services = @(Get-Service -ErrorAction SilentlyContinue)
+    $titles = Get-CsServiceTitles $services
+    foreach ($s in $services) { if ($s.Status -eq 'Running') { $running[(Get-CsServiceTemplate $s.Name $table)] = $true } }
     $plans = @{}
     foreach ($t in $script:Tiers) {
         $plans[$t] = @{}
@@ -154,7 +168,7 @@ function Get-CsServiceReport {
     foreach ($s in @($table.Values | Where-Object { $_.Type -band 0xF0 } | Sort-Object Name)) {   # 0xF0: programs, not drivers
         $cat = Get-CsServiceCategory $s.Name $catalog
         $row = [ordered]@{
-            Name = $s.Name; Category = $cat.Category; Start = @{ 0 = 'Boot'; 1 = 'System'; 2 = 'Automatic'; 3 = 'Manual'; 4 = 'Disabled' }[$s.Start]
+            Name = $s.Name; Title = "$($titles[$s.Name])"; Category = $cat.Category; Start = @{ 0 = 'Boot'; 1 = 'System'; 2 = 'Automatic'; 3 = 'Manual'; 4 = 'Disabled' }[$s.Start]
             State = $(if ($running.ContainsKey($s.Name)) { 'Running' } else { 'Stopped' })
         }
         $reason = ''

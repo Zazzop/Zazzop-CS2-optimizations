@@ -67,7 +67,6 @@ var safeTasks = []curatedTask{
 	{`\Microsoft\Windows\Customer Experience Improvement Program\UsbCeip`, "safe", "CEIP USB telemetry"},
 	{`\Microsoft\Windows\Application Experience\ProgramDataUpdater`, "safe", "telemetry program inventory"},
 	{`\Microsoft\Windows\Application Experience\PcaPatchDbTask`, "safe", "compatibility database telemetry"},
-	{`\Microsoft\Windows\Application Experience\MareBackup`, "safe", "compatibility telemetry backup"},
 	{`\Microsoft\Windows\DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector`, "safe", "disk diagnostic telemetry upload"},
 	{`\Microsoft\Windows\Feedback\Siuf\DmClient`, "safe", "feedback"},
 	{`\Microsoft\Windows\Feedback\Siuf\DmClientOnScenarioDownload`, "safe", "feedback"},
@@ -76,19 +75,22 @@ var safeTasks = []curatedTask{
 	{`\Microsoft\Windows\Autochk\Proxy`, "safe", "SQM data upload"},
 	{`\Microsoft\Windows\Power Efficiency Diagnostics\AnalyzeSystem`, "safe", "power diagnostics"},
 	{`\Microsoft\Windows\RetailDemo\CleanupOfflineContent`, "safe", "retail demo"},
+	{`\Microsoft\Windows\Application Experience\MareBackup`, "moderate", "Windows Backup no longer lists your desktop programs on a new PC"},
 	{`\Microsoft\Windows\Application Experience\StartupAppTask`, "moderate", "Task Manager 'Startup impact' becomes 'Not measured'"},
-	{`\Microsoft\Windows\Device Information\Device`, "moderate", "device telemetry inventory"},
-	{`\Microsoft\Windows\Device Information\Device User`, "moderate", "device telemetry inventory"},
 	{`\Microsoft\Windows\Windows Error Reporting\QueueReporting`, "advanced", "loses crash reporting"},
 }
 
 const appraiserWhy = "checks whether this PC can take the next Windows version. With it off, Windows Update may stop offering that version, and FACEIT needs a current Windows"
+
+const censusWhy = "tells Windows Update what hardware this PC has, which it uses to choose the next Windows version"
 
 // retiredTasks were on the list above in older versions. They can no longer be
 // disabled, but rollback and --enable still accept them.
 var retiredTasks = []curatedTask{
 	{`\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser`, "", appraiserWhy},
 	{`\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser Exp`, "", appraiserWhy},
+	{`\Microsoft\Windows\Device Information\Device`, "", censusWhy},
+	{`\Microsoft\Windows\Device Information\Device User`, "", censusWhy},
 }
 
 // RetiredTask returns the retired entry for path.

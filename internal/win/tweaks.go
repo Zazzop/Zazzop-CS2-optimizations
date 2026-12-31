@@ -439,9 +439,9 @@ var placeboDefaults = []PlaceboDefault{
 		"2 and 0x26 both mean the Windows 'Programs' setting; no other value has evidence for games"},
 	{"HKLM", `SYSTEM\CurrentControlSet\Control\PriorityControl`, "IRQ8Priority", core.Absent(), nil,
 		"no effect on modern Windows (myth)"},
-	{"HKLM", `SYSTEM\CurrentControlSet\Control\Session Manager\kernel`, "GlobalTimerResolutionRequests", core.Absent(), nil,
+	{"HKLM", `SYSTEM\CurrentControlSet\Control\Session Manager\kernel`, "GlobalTimerResolutionRequests", core.Absent(), []core.RegValue{core.Dword(0)},
 		"raises idle power; CS2 asks for its own fine timer"},
-	{"HKLM", `SYSTEM\CurrentControlSet\Control\Power\PowerThrottling`, "PowerThrottlingOff", core.Absent(), nil,
+	{"HKLM", `SYSTEM\CurrentControlSet\Control\Power\PowerThrottling`, "PowerThrottlingOff", core.Absent(), []core.RegValue{core.Dword(0)},
 		"foreground game is never throttled; can push background work to P-cores"},
 }
 

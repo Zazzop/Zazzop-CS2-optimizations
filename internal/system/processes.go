@@ -29,7 +29,9 @@ type RawProc struct {
 	CPU100ns   uint64
 	WorkingSet uint64
 	Private    uint64
+	PrivateWS  uint64 // private memory that is in RAM: the number Task Manager shows
 	IOBytes    uint64
+	Started    time.Time
 	Priority   uint32
 	Affinity   uint64
 	Access     bool
@@ -340,7 +342,7 @@ func renderProcs(c *cli.Ctx, rep ProcReport) {
 			name = u.Green(name + " ◄ CS2")
 		}
 		ws := "n/a"
-		if r.Access {
+		if r.WorkingSet > 0 {
 			ws = fmt.Sprintf("%.0f MiB", float64(r.WorkingSet)/(1<<20))
 		}
 		rows = append(rows, []string{fmt.Sprint(r.PID), name, fmt.Sprintf("%.1f", r.CPU), gpu, ws,

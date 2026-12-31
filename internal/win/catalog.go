@@ -104,6 +104,7 @@ var staticAllow = []string{
 	`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile`,
 	`HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\kernel`,
 	`HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Error Reporting`,
+	`HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Search`,
 }
 
 // forbidden substrings: hard rules (never touch security/WU disable/etc).

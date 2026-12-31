@@ -17,7 +17,7 @@ Describe 'Audit data' {
         }
         $data.System.Processes | Should -BeGreaterThan 0
         $data.System.TopProcesses.Count | Should -BeGreaterThan 0
-        @($data.Hardware.PSObject.Properties).Count | Should -Be 10
+        @($data.Hardware.PSObject.Properties).Count | Should -Be 8
         $data.Faceit.Count | Should -BeGreaterThan 3
     }
     It 'uses only the four known states' {

@@ -38,8 +38,6 @@
     Aggressive = @{
         Tasks = @(
             '\Microsoft\Windows\Windows Error Reporting\QueueReporting'      # crash reports are not sent later either
-            '\Microsoft\Windows\Device Information\Device'                   # hardware inventory for Microsoft: nothing you see
-            '\Microsoft\Windows\Device Information\Device User'              # the same, per user
             '\Microsoft\Windows\Application Experience\MareBackup'           # Windows Backup does not list your desktop programs on a new PC
             '\Microsoft\Windows\AppListBackup\Backup'                        # Windows Backup does not list your Store apps on a new PC
             '\Microsoft\Windows\AppListBackup\BackupNonMaintenance'          # the same, daily
@@ -52,36 +50,43 @@
         )
     }
     Extreme = @{ Tasks = @(); TaskPatterns = @() }
-    Retired = @{}
+    # Changed by older versions, Restore still accepts them.
+    Retired = @{
+        Tasks = @(
+            # Device census: Windows Update uses it to choose the next version for this PC, like the Compatibility Appraiser
+            '\Microsoft\Windows\Device Information\Device'
+            '\Microsoft\Windows\Device Information\Device User'
+        )
+    }
 
     # Classification for the report, first match wins. Wildcards on the full path.
     # Keep = $true: no list above may name such a task (tests\Unit\Debloat.Tests.ps1).
     Categories = @(
-        @{ Name = 'AntiCheat'; Keep = $true; Match = @('*FACEIT*', '*Steam*', '*EasyAntiCheat*') }
-        @{ Name = 'Security'; Keep = $true; Match = @(
+        @{ Name = 'AntiCheat'; Keep = $true; Why = 'Steam or an anti-cheat needs it: never touched'; Match = @('*FACEIT*', '*Steam*', '*EasyAntiCheat*') }
+        @{ Name = 'Security'; Keep = $true; Why = 'protects this PC: never touched'; Match = @(
                 '*\Windows Defender\*', '*\ExploitGuard\*', '*\BitLocker\*', '*\CertificateServicesClient\*', '*\AppID\*', '*\EDP\*', '*\TPM\*', '*\PI\*', '*\PCRPF\*'
                 '*\Kernel\La57Cleanup', '*\FamilySafety*', '*\Windows Filtering Platform\*', '*\Time Synchronization\*') }
-        @{ Name = 'Update'; Keep = $true; Match = @(
-                '*\WindowsUpdate\*', '*\UpdateOrchestrator\*', '*\WaaSMedic\*', '*\InstallService\*', '*\Servicing\*', '*\Hotpatch\*', '*\Flighting\OneSettings\*'
+        @{ Name = 'Update'; Keep = $true; Why = 'keeps Windows or its compatibility data up to date: never touched'; Match = @(
+                '*\WindowsUpdate\*', '*\UpdateOrchestrator\*', '*\WaaSMedic\*', '*\InstallService\*', '*\Servicing\*', '*\Hotpatch\*', '*\Flighting\OneSettings\*', '*\Device Information\*'
                 '*\Flighting\FeatureConfig\Reconcile*', '*\Flighting\FeatureConfig\Safeguards*', '*\Flighting\FeatureConfig\Governed*', '*Compatibility Appraiser*'
                 '*\Application Experience\SdbinstMergeDbTask', '*\MicrosoftEdgeUpdate*') }
-        @{ Name = 'Recovery'; Keep = $true; Match = @(
+        @{ Name = 'Recovery'; Keep = $true; Why = 'restore points, disk checks and repairs: never touched'; Match = @(
                 '*\SystemRestore\*', '*\RecoveryEnvironment\*', '*\Setup\*', '*\Registry\RegIdleBackup', '*\FileHistory\*', '*\Chkdsk\*', '*\Data Integrity Scan\*'
                 '*\MemoryDiagnostic\*', '*DiskDiagnosticResolver') }
-        @{ Name = 'Driver'; Keep = $true; Match = @(
+        @{ Name = 'Driver'; Keep = $true; Why = 'belongs to a device or driver: never touched'; Match = @(
                 '*\Plug and Play\*', '*\Device Setup\*', '*\DirectX\*', '*\USB\*', '*\Bluetooth\*', '*\WlanSvc\*', '*\WwanSvc\*', '*\WCM\*', '*\NlaSvc\*', '*\SpacePort\*'
                 '*\Multimedia\*', '*\WindowsColorSystem\*', '\Nv*', '\NVIDIA*', '\AMD*', '\Rtk*', '\Intel*') }
-        @{ Name = 'Feedback'; Keep = $false; Match = @('*\Feedback\*', '*FeedbackToast') }
-        @{ Name = 'Telemetry'; Keep = $false; Match = @(
-                '*\Customer Experience Improvement Program\*', '*\Autochk\Proxy', '*\Device Information\*', '*\Flighting\FeatureConfig\*UsageData*', '*\Sustainability\*'
+        @{ Name = 'Feedback'; Keep = $false; Why = 'asks for feedback about Windows'; Match = @('*\Feedback\*', '*FeedbackToast') }
+        @{ Name = 'Telemetry'; Keep = $false; Why = 'collects usage, hardware or crash data for Microsoft'; Match = @(
+                '*\Customer Experience Improvement Program\*', '*\Autochk\Proxy', '*\Flighting\FeatureConfig\*UsageData*', '*\Sustainability\*'
                 '*DiskDiagnosticDataCollector', '*\DiskFootprint\Diagnostics', '*\Application Experience\StartupAppTask', '*\Application Experience\PcaPatchDbTask'
                 '*\Windows Error Reporting\*') }
-        @{ Name = 'Diagnostics'; Keep = $false; Match = @('*\Diagnosis\*', '*\Power Efficiency Diagnostics\*', '*\PerformanceTrace\*', '*\WDI\*', '*\Maintenance\WinSAT') }
-        @{ Name = 'Sync'; Keep = $false; Match = @(
+        @{ Name = 'Diagnostics'; Keep = $false; Why = 'looks for problems by itself, which can start while you play'; Match = @('*\Diagnosis\*', '*\Power Efficiency Diagnostics\*', '*\PerformanceTrace\*', '*\WDI\*', '*\Maintenance\WinSAT') }
+        @{ Name = 'Sync'; Keep = $false; Why = 'copies settings, files or saved games to an online account'; Match = @(
                 '*\AppListBackup\*', '*\CloudRestore\*', '*\MareBackup', '*\input\*', '*\Work Folders\*', '*\Offline Files\*', '*\Shell\ThemesSynced*', '*\International\*'
                 '\OneDrive*', '*\XblGameSave\*') }
-        @{ Name = 'ConsumerExperience'; Keep = $false; Match = @(
+        @{ Name = 'ConsumerExperience'; Keep = $false; Why = 'maps, store demo, tips and other extras'; Match = @(
                 '*\Maps\*', '*\RetailDemo\*', '*\Windows Media Sharing\*', '*\Printing\EduPrintProv', '*\AccountHealth\*', '\SoftLanding\*', '*\CloudExperienceHost\*') }
-        @{ Name = 'Maintenance'; Keep = $false; Match = @('\Microsoft\Windows\*') }
+        @{ Name = 'Maintenance'; Keep = $false; Why = 'Windows looks after itself with it, mostly while the PC is idle'; Match = @('\Microsoft\Windows\*') }
     )
 }

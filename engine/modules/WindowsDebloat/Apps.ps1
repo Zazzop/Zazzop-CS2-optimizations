@@ -43,7 +43,7 @@ function Uninstall-CsOneDrive {
 function Invoke-CsApps($State, $C, $O) {
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     $items = New-Object System.Collections.ArrayList
-    function Add-Item([string]$Text, [string]$Status, [string]$Detail) { [void]$items.Add((New-CsResultItem 'Apps' $Text $Status $Detail)) }
+    function Add-Item([string]$Text, [string]$Status, [string]$Detail) { [void]$items.Add((New-CsResultItem 'Apps' $Text $Status $Detail @{ Target = "app $($Text -replace '^(remove|uninstall) ')"; From = 'installed'; To = 'removed'; Note = '' } -Permanent)) }
     if (Test-CsTier $O 'Aggressive') {
         Write-Step 'OneDrive (files that are already on this PC stay in the OneDrive folder)'
         if (Test-CsKeepOneDrive $O) {
@@ -59,20 +59,22 @@ function Invoke-CsApps($State, $C, $O) {
         if ($app.Action -eq 'Blocked') { Add-Item "remove $name" 'Blocked' $app.Why; Write-Bad "blocked by the FACEIT guard: $name"; continue }
         if ($app.Action -eq 'Keep') { Write-Skip "kept: $name ($($app.Why))"; continue }
         if ($script:Preview) { Write-Ok "remove $name"; Add-Item "remove $name" 'Planned' ''; continue }
+        if (Test-CsStopRequested) { break }
         Confirm-CsRestorePoint
-        $hit = $false
-        foreach ($pkg in $app.Packages) {
-            try { Remove-AppxPackage -Package $pkg.PackageFullName -AllUsers -ErrorAction Stop; $hit = $true }
-            catch {
-                try { Remove-AppxPackage -Package $pkg.PackageFullName -ErrorAction Stop; $hit = $true }
-                catch { Add-Item "remove $name" 'Failed' (Get-CsErrorText $_); Write-Bad "$name : $(Get-CsErrorText $_)" }
-            }
-        }
+        $hit = $false; $detail = ''
+        # The copy for new users first: removing the app for all users takes that copy along, and then this would fail.
         foreach ($pp in $app.Provisioned) {
             try { Remove-AppxProvisionedPackage -Online -PackageName $pp.PackageName -ErrorAction Stop | Out-Null; $hit = $true }
             catch { Add-Item "remove $name (copy for new users)" 'Failed' (Get-CsErrorText $_); Write-Bad "$name (copy for new users): $(Get-CsErrorText $_)" }
         }
-        if ($hit) { [void]$State.AppxRemoved.Add($name); Add-Item "remove $name" 'Done' ''; Write-Ok "removed $name" }
+        foreach ($pkg in $app.Packages) {
+            try { Remove-AppxPackage -Package $pkg.PackageFullName -AllUsers -ErrorAction Stop; $hit = $true }
+            catch {
+                try { Remove-AppxPackage -Package $pkg.PackageFullName -ErrorAction Stop; $hit = $true; $detail = 'only for this account' }
+                catch { Add-Item "remove $name" 'Failed' (Get-CsErrorText $_); Write-Bad "$name : $(Get-CsErrorText $_)" }
+            }
+        }
+        if ($hit) { [void]$State.AppxRemoved.Add($name); Add-Item "remove $name" 'Done' $detail; Write-Ok "removed $name$(if ($detail) { " ($detail)" })" }
     }
     if ($State.AppxRemoved.Count) { Save-CsState $State }
     Write-CsDuration 'Apps' $clock.Elapsed.TotalSeconds 0

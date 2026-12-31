@@ -57,7 +57,7 @@ Describe 'Catalog' {
         InModuleScope ZazzopCS2 {
             foreach ($g in Get-CsAllItems (Get-CsCatalog).Services 'Groups') {
                 foreach ($k in 'Name', 'Detect', 'Services', 'UserServices') { $g.ContainsKey($k) | Should -BeTrue -Because "group '$($g.Name)' needs $k" }
-                $g.Detect | Should -BeIn @('Printer', 'Bluetooth', 'Wifi', 'Laptop', 'Touch', 'XboxPad', 'Hdd', 'SmartCard', 'DualCcdX3D', 'Domain')
+                $g.Detect | Should -BeIn @('Printer', 'Bluetooth', 'Wifi', 'Laptop', 'Touch', 'Hdd', 'DualCcdX3D', 'Domain')
             }
         }
     }
@@ -110,6 +110,20 @@ Describe 'Source hygiene' {
         # "if (...) { ... } -ForegroundColor X" parses, but runs "-ForegroundColor" as a command.
         $stray = (Get-Ast $Full).FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.Extent.Text.StartsWith('-') }, $true)
         @($stray | ForEach-Object { "line $($_.Extent.StartLineNumber): $($_.Extent.Text)" }) | Should -BeNullOrEmpty
+    }
+    It '<File> calls Windows commands only with parameters they have' -ForEach $files {
+        # Set-NetAdapterPowerManagement was called with a parameter that does not exist: that failed on every PC, never in a test.
+        $wrong = foreach ($c in (Get-Ast $Full).FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+            $name = $c.GetCommandName()
+            if ($name -notmatch '^[A-Z][a-z]+-(Net|Scheduled|Appx|MpPref|Cim|Windows|Computer|Pnp|Physical|Partition|Item|Acl|Service)') { continue }
+            $command = Get-Command $name -ErrorAction SilentlyContinue
+            if (-not $command -or -not $command.Parameters) { continue }
+            foreach ($p in $c.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] }) {
+                $known = @($command.Parameters.Values | Where-Object { $_.Name -like "$($p.ParameterName)*" -or $_.Aliases -contains $p.ParameterName })
+                if (-not $known.Count) { "line $($p.Extent.StartLineNumber): $name -$($p.ParameterName)" }
+            }
+        }
+        $wrong | Should -BeNullOrEmpty
     }
 }
 

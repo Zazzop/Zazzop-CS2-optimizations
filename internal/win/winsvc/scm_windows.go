@@ -75,7 +75,7 @@ func (scm) List() ([]Service, error) {
 	}
 	out := make([]Service, 0, len(raw))
 	for _, r := range raw {
-		s := Service{Name: r.name, DisplayName: r.display, State: stateName(r.state), Type: r.typ, Start: "unknown"}
+		s := Service{Name: r.name, DisplayName: r.display, State: stateName(r.state), PID: r.pid, Type: r.typ, Start: "unknown"}
 		if sh, err := windows.OpenService(h, windows.StringToUTF16Ptr(r.name), serviceQueryConfig|serviceQueryStatus); err == nil {
 			queryConfig(sh, &s)
 			windows.CloseServiceHandle(sh)
@@ -90,6 +90,7 @@ func (scm) List() ([]Service, error) {
 type rawSvc struct {
 	name, display string
 	state, typ    uint32
+	pid           uint32
 }
 
 func enum(h windows.Handle, typ uint32) ([]rawSvc, error) {
@@ -109,6 +110,7 @@ func enum(h windows.Handle, typ uint32) ([]rawSvc, error) {
 				display: windows.UTF16PtrToString(it.DisplayName),
 				state:   it.ServiceStatusProcess.CurrentState,
 				typ:     it.ServiceStatusProcess.ServiceType,
+				pid:     it.ServiceStatusProcess.ProcessId,
 			})
 		}
 		if err == nil {

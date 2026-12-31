@@ -190,7 +190,7 @@ MS guidance on what is safe to disable: https://learn.microsoft.com/en-us/window
 | `RetailDemo` | Manual | Disabled | D / safe | |
 | `Fax` | Manual | Disabled | D / opt-in (printing/fax group) | |
 | `Spooler` | Auto | Disabled | D / opt-in only when the user confirms no printers | Security plus (PrintNightmare class); breaks printing and PDF printers |
-| `TrkWks` | Auto | Manual | D / advanced | Tiny |
+| `TrkWks` | Auto | Disabled | D / advanced | Tiny. Shortcuts no longer find files that were moved |
 | `SysMain` | Auto | **leave** (advanced: Manual) | C | Benefit debated. On HDD it helps app launch; on SSD the effect is negligible either way |
 | `WSearch` | Auto (delayed) | **leave** (advanced: Manual) | C | Breaks file search in Start and Outlook. The indexer already backs off during user activity |
 | `WerSvc` | Manual | leave | — | Demand-start only |

@@ -37,20 +37,34 @@ function Test-CsDualCcdX3D([string]$CpuName) { Test-CsMatch $CpuName 'Ryzen 9 \d
 
 function Get-CsCpuName { "$(Get-CsRegValue 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0' 'ProcessorNameString')".Trim() }
 
+# True when a company or school manages this PC: joined to a domain, or enrolled in device management such as Intune.
+# Windows makes an enrollment key for a private Microsoft account too, but without a provider.
+function Test-CsManaged {
+    if (Test-CsHardware 'Domain') { return $true }
+    foreach ($key in @(Get-ChildItem -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Enrollments' -ErrorAction SilentlyContinue)) {
+        if ($key.GetValue('EnrollmentState') -eq 1 -and "$($key.GetValue('ProviderID'))") { return $true }
+    }
+    $false
+}
+
+# HDD, SSD, SCM or Unspecified: the disk Windows is on.
+function Get-CsSystemDiskKind {
+    $n = (Get-Partition -DriveLetter $env:SystemDrive[0] -ErrorAction Stop).DiskNumber
+    "$(Get-PhysicalDisk -ErrorAction Stop | Where-Object { $_.DeviceId -eq "$n" } | Select-Object -First 1 -ExpandProperty MediaType)"
+}
+
 function Test-CsHardware([string]$Kind) {
     if ($script:HwCache.ContainsKey($Kind)) { return $script:HwCache[$Kind] }
     try {
         $r = switch ($Kind) {
-            'Printer'    { @(Get-CsPrinterNames | Where-Object { -not (Test-CsMatch $_ 'PDF|XPS|OneNote|Fax') }).Count -gt 0 }
+            # Shared printers belong to a user. Those of another account cannot be seen from here: then the group stays.
+            'Printer'    { [bool](Get-CsUserMismatch) -or @(Get-CsPrinterNames | Where-Object { -not (Test-CsMatch $_ 'PDF|XPS|OneNote|Fax') }).Count -gt 0 }
             'Bluetooth'  { @(Get-CsDevices | Where-Object { $_.Class -eq 'Bluetooth' -or $_.InstanceId -match '^(BTHENUM|BTHLE|BTHLEDEVICE)\\' }).Count -gt 0 }
             'Laptop'     { @(Get-CimInstance Win32_Battery -ErrorAction Stop).Count -gt 0 }
             'Wifi'       { (Test-CsHardware 'Laptop') -or @(Get-CsPhysicalAdapters | Where-Object { Test-CsWireless $_ }).Count -gt 0 }
             'Touch'      { Test-CsTouch }
-            'XboxPad'    { @(Get-CsDevices | Where-Object { Test-CsMatch $_.FriendlyName 'Xbox' }).Count -gt 0 }
-            'SmartCard'  { @(Get-CsDevices | Where-Object { $_.Class -in 'SmartCardReader', 'SmartCard' -and $_.InstanceId -notmatch '^(ROOT|SWD)\\' }).Count -gt 0 }
             'Hdd'        {
-                $n = (Get-Partition -DriveLetter $env:SystemDrive[0] -ErrorAction Stop).DiskNumber
-                @(Get-PhysicalDisk -ErrorAction Stop | Where-Object { $_.DeviceId -eq "$n" -and $_.MediaType -eq 'HDD' }).Count -gt 0
+                (Get-CsSystemDiskKind) -notin 'SSD', 'SCM'   # unknown (RAID, virtual machine) counts as a hard disk
             }
             'Domain'     { [bool](Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).PartOfDomain }
             'DualCcdX3D' { Test-CsDualCcdX3D (Get-CsCpuName) }
