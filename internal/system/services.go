@@ -123,6 +123,7 @@ type svcState struct {
 	Name     string `json:"name"`
 	Start    string `json:"start"`
 	Template bool   `json:"template,omitempty"`
+	Other    bool   `json:"other,omitempty"` // a service of other software, see background.go
 }
 
 type svcHandler struct{}
@@ -131,6 +132,9 @@ func (svcHandler) Validate(e *journal.Entry) error {
 	var s svcState
 	if err := json.Unmarshal(e.Before, &s); err != nil {
 		return err
+	}
+	if s.Other {
+		return validOther(s)
 	}
 	if _, ok := curatedService(s.Name); !ok {
 		return fmt.Errorf("service %s is not on the curated list", s.Name)
@@ -148,6 +152,9 @@ func (svcHandler) Revert(_ context.Context, env journal.Env, e *journal.Entry) e
 	var s svcState
 	if err := json.Unmarshal(e.Before, &s); err != nil {
 		return err
+	}
+	if s.Other {
+		return revertOther(env.Reg, s)
 	}
 	if s.Template {
 		return setTemplateStart(env.Reg, s.Name, s.Start)

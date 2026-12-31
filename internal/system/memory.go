@@ -125,7 +125,7 @@ func parsePageFile(v core.RegValue) PageFile {
 func topConsumers(ps []RawProc, n int) (top []MemConsumer, hidden int) {
 	by := map[string]*MemConsumer{}
 	for _, p := range ps {
-		if !p.Access {
+		if !p.Access && (p.WorkingSet == 0 || !strings.HasSuffix(strings.ToLower(p.Name), ".exe")) { // System, Registry, Memory Compression
 			if p.PID != 0 {
 				hidden++
 			}
@@ -299,7 +299,7 @@ func runMemory(c *cli.Ctx, args []string) error {
 		}
 		c.UI.Table([]string{"PROGRAM", "PROCESSES", "PRIVATE", "IN RAM"}, rows)
 		if r.Hidden > 0 {
-			c.UI.Info("%d protected processes are not counted", r.Hidden)
+			c.UI.Info("%d processes of the Windows kernel are not counted", r.Hidden)
 		}
 		c.UI.Header("Findings")
 		advice.Render(c, r.Findings, true)

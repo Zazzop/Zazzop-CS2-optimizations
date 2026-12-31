@@ -30,6 +30,7 @@ type Service struct {
 	Start        string   `json:"start"` // see Start* constants
 	Trigger      bool     `json:"triggerStart,omitempty"`
 	Type         uint32   `json:"type"`
+	PID          uint32   `json:"pid,omitempty"`
 	ImagePath    string   `json:"imagePath,omitempty"`
 	Dependencies []string `json:"dependencies,omitempty"`
 	Dependents   []string `json:"dependents,omitempty"`
