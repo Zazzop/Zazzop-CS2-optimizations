@@ -1,5 +1,7 @@
 # Benchmark and CS2 modules: PowerShell engine and Go
 
+> **Done on 2026-12-31:** `engine/modules/Benchmark`, `CS2/Config.ps1`, `CS2/Checks.ps1`, the config template and the scripts `Benchmark.ps1`, `Snapshot.ps1`, `Cs2.ps1` are removed. The gaps went to `windows snapshot` (state of the PC, without a benchmark) and `windows audit` (playback device, `HistoricalCaptureEnabled`, boot and sign-in time, `svchost.exe` count). Dropped for good: `-DisplayedOnly`, P95 frame time, clock and GPU temperature at rest. The rest of this page is the comparison from before.
+
 What the PowerShell engine does in `engine/modules/Benchmark`, `engine/modules/CS2` and their scripts, and the Go
 command that does it now. State: 2026-12-31. A row without a Go command says why.
 
