@@ -34,7 +34,7 @@ var curatedServices = []CuratedService{
 	{Name: "RetailDemo", Class: "D", Profile: "safe", Proposed: "disabled", Allowed: []string{"manual", "disabled"}, Why: "retail demo mode"},
 	{Name: "Fax", Class: "D", Profile: "moderate", Proposed: "disabled", Allowed: []string{"manual", "disabled"}, Why: "fax — opt-in printing group"},
 	{Name: "Spooler", Class: "D", Profile: "advanced", Proposed: "disabled", Allowed: []string{"auto", "manual", "disabled"}, Why: "Print Spooler — ONLY if you have no printers/PDF printer; security plus (PrintNightmare class)"},
-	{Name: "TrkWks", Class: "D", Profile: "advanced", Proposed: "manual", Allowed: []string{"auto", "manual"}, Why: "Distributed Link Tracking Client — tiny"},
+	{Name: "TrkWks", Class: "D", Profile: "advanced", Proposed: "disabled", Allowed: []string{"auto", "manual", "disabled"}, Why: "Distributed Link Tracking Client: shortcuts no longer find files that were moved; tiny"},
 	{Name: "SysMain", Class: "C", Profile: "advanced", Proposed: "manual", Allowed: []string{"auto", "manual"}, Why: "leave it on: no game evidence, Microsoft advises against disabling it, and some apps start slower without it — not recommended"},
 	{Name: "WSearch", Class: "C", Profile: "advanced", Proposed: "manual", Allowed: []string{"delayed", "manual"}, Why: "breaks search in Start, Explorer and Outlook; Windows already pauses indexing in Game Mode — not recommended"},
 	{Name: "MessagingService", Class: "D", Profile: "advanced", Proposed: "disabled", Allowed: []string{"manual", "disabled"}, Why: "per-user text-messaging sync (template)", Template: true},
