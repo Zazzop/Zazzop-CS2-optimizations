@@ -189,6 +189,10 @@ func DriverFindings(c *cli.Ctx) ([]advice.Finding, error) {
 func Analyze(in *hw.Info, live []Sample, st WinGPUState) []advice.Finding {
 	var fs []advice.Finding
 	add := func(f advice.Finding) { f.Module = module; fs = append(fs, f) }
+	if st.MPOOff {
+		add(advice.Finding{ID: "gpu.mpo", Title: "Multiplane overlays are turned off (OverlayTestMode = 5)", Severity: advice.Info, Class: advice.ClassNeutral, Current: "off", Expected: "not set (Windows default)",
+			Detail: "cs2opt did not do this. It is an old workaround for flicker. If you do not need it, remove the value OverlayTestMode in HKLM\\SOFTWARE\\Microsoft\\Windows\\Dwm."})
+	}
 	add(advice.Finding{ID: "gpu.hags", Title: "Hardware-accelerated GPU scheduling", Severity: advice.Info, Class: advice.ClassNeutral, Current: st.HAGS,
 		Detail: "No measured effect: +0.7% average FPS with HAGS on in one CS2 test (RX 9070 XT, April 2026), which is noise. We know of no recent NVIDIA test. Measure before and after if you toggle it.",
 		Fix:    "cs2opt gpu hags", Sources: []string{"https://github.com/9Erza/CS2-Optimization-Guide", "https://devblogs.microsoft.com/directx/hardware-accelerated-gpu-scheduling/"}})

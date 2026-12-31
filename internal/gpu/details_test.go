@@ -11,8 +11,8 @@ import (
 
 func TestDetails(t *testing.T) {
 	tc := newCtx(t)
-	a, b, r, q, n := hw.DesktopAdapters, hw.ReadPCI, readHAGS, quickGPUs, now
-	defer func() { hw.DesktopAdapters, hw.ReadPCI, readHAGS, quickGPUs, now = a, b, r, q, n }()
+	r, n := readHAGS, now
+	defer func() { readHAGS, now = r, n }()
 	const card, igpu = `PCI\VEN_10DE&DEV_2484&SUBSYS_1&REV_A1`, `PCI\VEN_1002&DEV_164E&SUBSYS_2&REV_C1`
 	hw.DesktopAdapters = func() []hw.DesktopAdapter { return []hw.DesktopAdapter{{ID: igpu, Primary: true}} }
 	hw.ReadPCI = func(id string) hw.PCIDetails {
@@ -53,5 +53,44 @@ func TestDetails(t *testing.T) {
 	ds[1].DrivesDisplay = false
 	if _, ok := sev()["gpu.display-path"]; ok {
 		t.Error("no monitor on the integrated graphics, no finding")
+	}
+}
+
+func TestOverlayAndVRRState(t *testing.T) {
+	tc := newCtx(t)
+	_ = tc.Reg.Set("HKLM", `SOFTWARE\Microsoft\Windows\Dwm`, "OverlayTestMode", core.RegValue{Exists: true, Type: "DWORD", Num: 5})
+	_ = tc.Reg.Set("HKCU", gpuPrefKey, globalPrefVal, core.RegValue{Exists: true, Type: "SZ", Str: "VRROptimizeEnable=0;"})
+	st := ReadWinGPUState(tc.Reg, "", false)
+	if !st.MPOOff || st.VRROptimize != "off" {
+		t.Errorf("%+v", st)
+	}
+	found := false
+	for _, f := range Analyze(&hw.Info{}, nil, st) {
+		found = found || f.ID == "gpu.mpo"
+	}
+	if !found {
+		t.Error("the disabled overlay must be reported")
+	}
+}
+
+func TestHAGSNeedsADriver(t *testing.T) {
+	tc := newCtx(t)
+	r := readHAGS
+	defer func() { readHAGS = r }()
+	quickGPUs = func(core.Registry) []hw.GPU { return []hw.GPU{{Name: "old card"}, {Name: "igpu", Integrated: true}} }
+	caps := hw.HAGSCaps{}
+	readHAGS = func(hw.LUID) *hw.HAGSCaps { return &caps }
+	if err := runHAGS(tc.Ctx, []string{"--enable"}); err == nil {
+		t.Error("no card supports it: enabling must be refused")
+	}
+	if err := runHAGS(tc.Ctx, []string{"--disable"}); err != nil {
+		t.Errorf("turning it off is always possible: %v", err)
+	}
+	caps.Supported = true
+	if err := runHAGS(tc.Ctx, []string{"--enable"}); err != nil {
+		t.Error(err)
+	}
+	if !quickHybrid(tc.Ctx) {
+		t.Error("two kinds of card")
 	}
 }

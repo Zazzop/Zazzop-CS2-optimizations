@@ -327,15 +327,15 @@ func runProfile(c *cli.Ctx, args []string) error {
 	return c.Emit(p, func() {
 		u := c.UI
 		u.Header("Hardware profile")
-		u.Info("%s", p.Summary)
-		// Plain lines, because a table would cut off the reasons.
+		u.Printf("  %s\n", p.Summary)
+		// Lines, because a table would cut off the reasons.
 		for _, f := range p.Facts {
-			u.Info("%s: %s. %s", f.Title, f.Value, f.Meaning)
+			u.Printf("  %s: %s. %s\n", f.Title, f.Value, f.Meaning)
 		}
 		u.Header("Profile: " + p.Profile.ID)
-		u.Info("%s  →  cs2opt %s", p.Profile.Why, p.Profile.Command)
+		u.Printf("  %s  →  cs2opt %s\n", p.Profile.Why, p.Profile.Command)
 		for _, l := range p.Later {
-			u.Info("%s: %s", l.ID, l.Why)
+			u.Printf("  %s: %s\n", l.ID, l.Why)
 		}
 		for _, g := range [][2]string{{"do", "Do"}, {"try", "Try, and measure before and after"}, {"leave", "Leave as it is"}, {"avoid", "Avoid"}} {
 			title := false
@@ -351,7 +351,7 @@ func runProfile(c *cli.Ctx, args []string) error {
 				if o.Command != "" {
 					cmd = "  →  cs2opt " + o.Command
 				}
-				u.Info("%s (class %s): %s%s", o.Title, o.Class, o.Why, cmd)
+				u.Printf("  %s (class %s): %s%s\n", o.Title, o.Class, o.Why, cmd)
 			}
 		}
 		for _, x := range p.Unknown {

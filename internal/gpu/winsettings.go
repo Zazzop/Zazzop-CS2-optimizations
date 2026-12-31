@@ -3,6 +3,7 @@ package gpu
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -90,6 +91,10 @@ type WinGPUState struct {
 	CS2GPUPref    string `json:"cs2GpuPreference"` // high / power / default / not-set
 	CS2PrefString string `json:"cs2PrefString,omitempty"`
 	Hybrid        bool   `json:"hybrid"`
+	// VRROptimize: variable refresh rate for games without own support.
+	VRROptimize string `json:"variableRefreshRate"` // on / off / os-default
+	// MPOOff: somebody turned multiplane overlays off (OverlayTestMode = 5).
+	MPOOff bool `json:"mpoDisabled"`
 }
 
 func regDword(reg core.Registry, hive, key, name string) (uint64, bool) {
@@ -128,6 +133,13 @@ func ReadWinGPUState(reg core.Registry, cs2Exe string, hybrid bool) WinGPUState 
 	st.WindowedOpt = "os-default"
 	if v, ok := GetPref(st.GlobalPrefs, "SwapEffectUpgradeEnable"); ok {
 		st.WindowedOpt = map[bool]string{true: "on", false: "off"}[v == "1"]
+	}
+	st.VRROptimize = "os-default"
+	if v, ok := GetPref(st.GlobalPrefs, "VRROptimizeEnable"); ok {
+		st.VRROptimize = map[bool]string{true: "on", false: "off"}[v == "1"]
+	}
+	if n, ok := regDword(reg, "HKLM", `SOFTWARE\Microsoft\Windows\Dwm`, "OverlayTestMode"); ok {
+		st.MPOOff = n == 5
 	}
 	if cs2Exe != "" {
 		if s, ok := regString(reg, "HKCU", gpuPrefKey, cs2Exe); ok {
@@ -171,23 +183,61 @@ func toggleFlags(c *cli.Ctx, path, usage string, args []string) (on, off bool, e
 	return *e, *d, nil
 }
 
+// CardHAGS is what the graphics kernel says about one card: the registry only
+// holds the wish for the next start.
+type CardHAGS struct {
+	GPU string `json:"gpu"`
+	hw.HAGSCaps
+}
+
+type hagsResult struct {
+	WinGPUState
+	Cards []CardHAGS `json:"cards"`
+}
+
+func cardsHAGS(c *cli.Ctx) []CardHAGS {
+	out := []CardHAGS{}
+	for _, g := range quickGPUs(c.Reg) {
+		if h := readHAGS(g.LUID); h != nil {
+			out = append(out, CardHAGS{g.Name, *h})
+		}
+	}
+	return out
+}
+
+func quickHybrid(c *cli.Ctx) bool {
+	slow, fast := false, false
+	for _, g := range quickGPUs(c.Reg) {
+		slow, fast = slow || g.Integrated, fast || !g.Integrated && !g.Virtual
+	}
+	return slow && fast
+}
+
 func runHAGS(c *cli.Ctx, args []string) error {
 	on, off, err := toggleFlags(c, "gpu hags", "Hardware-accelerated GPU scheduling (HKLM\\...\\GraphicsDrivers HwSchMode: 2=on, 1=off). Requires a reboot.\n"+
 		"Evidence class C/E: Microsoft expects no significant change; no CS2-specific proof. Measure with 'cs2opt benchmark run' before and after.", args)
 	if err != nil {
 		return err
 	}
-	st := ReadWinGPUState(c.Reg, "", false)
+	cards := cardsHAGS(c)
 	if !on && !off {
+		st := hagsResult{ReadWinGPUState(c.Reg, "", quickHybrid(c)), cards}
 		return c.Emit(st, func() {
 			c.UI.Header("Hardware-accelerated GPU scheduling")
-			c.UI.KV([][2]string{{"HAGS", st.HAGS}, {"Class", "C/E — measure, don't assume"}})
+			kv := [][2]string{{"Setting in Windows", st.HAGS}}
+			for _, x := range cards {
+				kv = append(kv, [2]string{x.GPU, fmt.Sprintf("supported %s, on %s", yesNo(x.Supported), yesNo(x.Enabled))})
+			}
+			c.UI.KV(append(kv, [2]string{"Class", "C/E — measure, don't assume"}))
 			c.UI.Info("The Settings toggle only exists when GPU + driver (WDDM 2.7+) support HAGS. Change: cs2opt gpu hags --enable|--disable --apply (reboot required)")
 		})
 	}
 	want := uint32(1)
 	if on {
 		want = 2
+		if len(cards) > 0 && !slices.ContainsFunc(cards, func(x CardHAGS) bool { return x.Supported }) {
+			return errors.New("not switched on: no graphics driver on this PC supports GPU scheduling. A newer driver may")
+		}
 	}
 	cur, _ := c.Reg.Get("HKLM", hagsKey, hagsValue)
 	plan := cli.Plan{Title: "Hardware-accelerated GPU scheduling", Warning: "Takes effect after a reboot. Benchmark before and after; revert if P1/1% lows get worse."}
@@ -211,8 +261,8 @@ func runGameMode(c *cli.Ctx, args []string) error {
 	if err != nil {
 		return err
 	}
-	st := ReadWinGPUState(c.Reg, "", false)
 	if !on && !off {
+		st := ReadWinGPUState(c.Reg, "", quickHybrid(c))
 		return c.Emit(st, func() {
 			c.UI.Header("Game Mode")
 			c.UI.KV([][2]string{{"Game Mode", st.GameMode}})
