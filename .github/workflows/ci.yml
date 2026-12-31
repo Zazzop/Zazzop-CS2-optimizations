@@ -1,96 +1,48 @@
 name: CI
+
 on:
   push:
     branches: [main]
   pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   test:
-    name: Tests and analyzer (PowerShell 7)
-    runs-on: windows-2025
-    timeout-minutes: 30
+    runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
         with:
-          persist-credentials: false
-      - name: Install Pester and PSScriptAnalyzer
-        shell: pwsh
+          go-version-file: go.mod
+
+      - name: gofmt
+        shell: bash
         run: |
-          Install-Module Pester -RequiredVersion 6.3.0 -Force -SkipPublisherCheck -Scope CurrentUser
-          Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Force -Scope CurrentUser
-      - name: Pester and PSScriptAnalyzer
-        shell: pwsh
-        run: ./tests/Invoke-Tests.ps1
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: test-results
-          path: test-results.xml
-          if-no-files-found: ignore
+          files=$(gofmt -l .)
+          echo "$files"
+          test -z "$files"
 
-  windows-powershell:
-    name: Windows PowerShell 5.1
-    runs-on: windows-2025
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Parse every script
-        shell: powershell
-        run: ./tests/ci/Parse.ps1
-      - name: Run every read-only command
-        shell: powershell
-        run: ./tests/ci/Preview.ps1
-
-  round-trip:
-    name: Apply all profiles and restore
-    runs-on: windows-2025
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Round trip (changes this throwaway machine)
-        shell: powershell
-        run: ./tests/Integration/RoundTrip.ps1
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: round-trip-logs
-          path: C:\ProgramData\Zazzop-CS2
-          if-no-files-found: ignore
-
-  release-build:
-    name: Build and verify the ZIP
-    runs-on: windows-2025
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Build
-        shell: powershell
-        run: ./tools/New-Release.ps1
-      - name: Build again and compare
-        shell: powershell
+      - name: Vet
         run: |
-          $first = Get-Content dist\SHA256SUMS.txt
-          ./tools/New-Release.ps1
-          if ((Get-Content dist\SHA256SUMS.txt) -ne $first) { throw 'The same commit gave a different ZIP' }
-      - name: Verify, and start the installer preview from the ZIP
-        shell: powershell
-        run: ./tools/Test-Release.ps1 -Path (Get-Item dist\*.zip).FullName -Run
-      - uses: actions/upload-artifact@v7
-        with:
-          name: release-zip
-          path: dist/*
-          if-no-files-found: error
+          go vet ./...
+          if ($LASTEXITCODE) { exit 1 }
+          go vet -tags integration ./...
+
+      - name: Tests
+        run: go test ./...
+
+      - name: Build and start the program
+        run: |
+          ./build.ps1 -SkipTests
+          ./bin/cs2opt.exe version
+          if ($LASTEXITCODE) { exit 1 }
+          ./bin/cs2opt.exe cs2 launch analyze --options "-novid -high +cl_updaterate 128 -freq 240"
+
+      - name: Apply and roll back for real
+        run: ./.github/real-run.ps1
+
+      - name: The combined network query agrees with the single commands
+        run: go test -tags integration -run TestLiveSnapshot -v ./internal/netx

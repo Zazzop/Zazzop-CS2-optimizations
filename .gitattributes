@@ -3,3 +3,14 @@
 *.ps1 text eol=crlf
 *.psm1 text eol=crlf
 *.psd1 text eol=crlf
+*.exe binary
+*.ico binary
+*.png binary
+*.csv -text
+internal/**/testdata/** -text
+# Embedded in the executable: the bytes must not depend on the checkout.
+internal/win/catalog/*.json text eol=lf
+internal/hw/detect.ps1 text eol=lf
+*.go text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf
