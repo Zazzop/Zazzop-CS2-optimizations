@@ -1,0 +1,87 @@
+/* Colours, type and element defaults. Contrast of text on --bg and --panel is
+   at least 4.5:1 (WCAG AA). */
+:root {
+  color-scheme: dark;
+  --bg: #0a0a0b;
+  --panel: #101012;
+  --raised: #17171a;
+  --hover: #1e1e22;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --text: #ececee;
+  --text-2: #a9a9b2;
+  --text-3: #85858f;
+  --accent: #62aef7;
+  --accent-ink: #04111f;
+  --accent-soft: rgba(98, 174, 247, 0.13);
+  --ok: #4fc46a;
+  --warn: #f3b13c;
+  --bad: #f4716f;
+  --warn-soft: rgba(243, 177, 60, 0.1);
+  --bad-soft: rgba(244, 113, 111, 0.1);
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+  --radius: 6px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  /* Grows slowly with the window, so a 4K screen is readable at 100 %. */
+  font-size: clamp(14px, 12px + 0.2vw, 20px);
+  background: var(--bg);
+}
+
+body {
+  margin: 0;
+  color: var(--text);
+  background: var(--bg);
+  font: 1rem/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  display: grid;
+  grid-template-columns: 15.5rem minmax(0, 1fr);
+  height: 100vh;
+  overflow: hidden;
+}
+
+h1, h2, h3, h4, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
+h1, h2, h3, h4 { font-weight: 600; line-height: 1.25; text-wrap: balance; }
+h1 { font-size: 1.5rem; letter-spacing: -0.01em; }
+h2 { font-size: 1.0625rem; }
+h3 { font-size: 1rem; }
+ul { list-style: none; }
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a.ext { display: inline-flex; align-items: center; gap: 0.2rem; }
+a.ext .icon { width: 0.8em; height: 0.8em; }
+
+code, .mono { font-family: var(--mono); font-size: 0.875em; overflow-wrap: anywhere; }
+
+button, input, select, textarea { font: inherit; color: inherit; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+main:focus-visible { outline: none; }
+
+::selection { background: rgba(98, 174, 247, 0.35); }
+
+* { scrollbar-width: thin; scrollbar-color: #3a3a41 transparent; }
+
+.icon {
+  width: 1.15em; height: 1.15em; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+  vertical-align: -0.2em;
+}
+
+.dim { color: var(--text-2); }
+.faint { color: var(--text-3); }
+.small { font-size: 0.875rem; }
+.nowrap { white-space: nowrap; }
+.num { font-variant-numeric: tabular-nums; }
+.hidden { display: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
