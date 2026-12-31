@@ -130,14 +130,27 @@ func TestTraceHopsAndCompare(t *testing.T) {
 			return Reply{OK: true, From: d, RTT: 41 * time.Millisecond}
 		}}
 	})
-	hops, reached := traceHops(t.Context(), dst, 30, 3, time.Second, nil)
+	found := 0
+	hops, reached := traceHops(t.Context(), dst, 30, 3, time.Second, func(h Hop) {
+		if found++; h.TTL != found {
+			t.Errorf("hop %d reported as number %d", h.TTL, found)
+		}
+	})
+	if found != 3 {
+		t.Errorf("%d live hops", found)
+	}
 	if !reached || len(hops) != 3 {
 		t.Fatalf("reached=%v hops=%d", reached, len(hops))
 	}
 	if hops[0].Addr != "192.168.1.1" || hops[1].Addr != "" || hops[1].LossPct != 100 || hops[2].Addr != dst.String() || hops[2].AvgMs != 40 {
 		t.Errorf("hops %+v", hops)
 	}
-	pp := pathpingHops(t.Context(), hops, 4, 0, time.Second, nil)
+	rounds := 0
+	pp := pathpingHops(t.Context(), hops, 4, 0, time.Second, func(done int, now []Hop) {
+		if rounds++; done != rounds || len(now) != 3 || now[0].Sent != done {
+			t.Errorf("round %d: %+v", done, now)
+		}
+	})
 	if pp[0].Mode != "echo" || pp[0].Sent != 4 || pp[0].AvgMs != 2 || pp[1].Mode != "ttl" || pp[2].AvgMs != 41 {
 		t.Errorf("pathping %+v", pp)
 	}

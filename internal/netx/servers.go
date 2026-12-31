@@ -18,6 +18,8 @@ import (
 type ServerRow struct {
 	Code    string   `json:"code"`
 	Desc    string   `json:"desc"`
+	Country string   `json:"country,omitempty"`
+	Region  string   `json:"region,omitempty"`
 	Lat     float64  `json:"lat"`
 	Lon     float64  `json:"lon"`
 	Relays  int      `json:"relays"`
@@ -29,6 +31,10 @@ type ServerRow struct {
 	KM      *float64 `json:"distanceKm,omitempty"`
 	Probed  bool     `json:"probed"`
 	Note    string   `json:"note,omitempty"`
+	// Compared with the previous run on the same network.
+	PreviousMs *float64 `json:"previousMs,omitempty"`
+	DeltaMs    *float64 `json:"deltaMs,omitempty"`
+	Changed    bool     `json:"changed,omitempty"` // more than noise
 }
 
 // ServersResult is the result of `network servers`.
@@ -38,6 +44,12 @@ type ServersResult struct {
 	Location *GeoPoint   `json:"approxLocation,omitempty"`
 	Rows     []ServerRow `json:"pops"`
 	Note     string      `json:"note"`
+	// PingBlocked says why no location answered.
+	PingBlocked string `json:"pingBlocked,omitempty"`
+	// ChangedSince is missing on the first run on a network.
+	ChangedSince *ServersChange `json:"changedSince,omitempty"`
+	Stopped      bool           `json:"stoppedByUser,omitempty"`
+	HistoryID    string         `json:"historyId,omitempty"`
 }
 
 // GeoPoint is an approximate client location.
@@ -48,7 +60,7 @@ type GeoPoint struct {
 }
 
 func (r ServersResult) CSV() ([]string, [][]string) {
-	h := []string{"code", "desc", "lat", "lon", "relays", "ports", "china_only", "probed_relay", "sent", "received", "loss_pct", "min_ms", "p50_ms", "avg_ms", "p95_ms", "jitter_ms", "distance_km"}
+	h := []string{"code", "desc", "lat", "lon", "relays", "ports", "china_only", "probed_relay", "sent", "received", "loss_pct", "min_ms", "p50_ms", "avg_ms", "p95_ms", "jitter_ms", "distance_km", "country", "region", "previous_ms", "delta_ms"}
 	var rows [][]string
 	for _, s := range r.Rows {
 		row := []string{s.Code, s.Desc, f2(s.Lat), f2(s.Lon), strconv.Itoa(s.Relays), s.Ports, strconv.FormatBool(s.China), s.Relay}
@@ -62,7 +74,14 @@ func (r ServersResult) CSV() ([]string, [][]string) {
 		if s.KM != nil {
 			km = f2(*s.KM)
 		}
-		rows = append(rows, append(row, km))
+		prev, delta := "", ""
+		if s.PreviousMs != nil {
+			prev = f2(*s.PreviousMs)
+		}
+		if s.DeltaMs != nil {
+			delta = f2(*s.DeltaMs)
+		}
+		rows = append(rows, append(row, km, s.Country, s.Region, prev, delta))
 	}
 	return h, rows
 }
@@ -85,7 +104,7 @@ func portsLabel(p SDRPop) string {
 
 func runServers(c *cli.Ctx, args []string) error {
 	fs := c.Flags("network servers", "Lists every Valve SDR point of presence from GetSDRConfig (cached in Data\\net\\sdrconfig.json)\n"+
-		"and measures ICMP latency to one relay per POP.\n"+honestPingNote)
+		"and measures ICMP latency to one relay per POP, compared with the previous run on the same network.\n"+honestPingNote)
 	count := fs.Int("count", 5, "ICMP probes per POP (0 = list only, no probing)")
 	offline := fs.Bool("offline", false, "use the cached config, do not fetch")
 	china := fs.Bool("china", false, "include China-only (Perfect World) POPs")
@@ -128,21 +147,46 @@ func runServers(c *cli.Ctx, args []string) error {
 		if (n == 0 && !*all) || (p.ChinaOnly() && !*china) {
 			continue
 		}
-		row := ServerRow{Code: k, Desc: p.Desc, Lat: num(p.Lat()), Lon: num(p.Lon()), Relays: n, Ports: portsLabel(p), China: p.ChinaOnly(), Aliases: p.Aliases}
+		lat, lon, located := position(p)
+		row := ServerRow{Code: k, Desc: p.Desc, Lat: lat, Lon: lon, Relays: n, Ports: portsLabel(p), China: p.ChinaOnly(), Aliases: p.Aliases}
+		row.Country, row.Region = placeOf(p.Desc)
 		if n == 0 {
 			row.Note = "no relays listed: reached through other POPs, cannot be probed or blocked"
 		}
-		if res.Location != nil && len(p.Geo) >= 2 {
-			km := haversineKm(res.Location.Lat, res.Location.Lon, p.Lat(), p.Lon())
+		if res.Location != nil && located {
+			km := haversineKm(res.Location.Lat, res.Location.Lon, lat, lon)
 			row.KM = &km
 		}
 		res.Rows = append(res.Rows, row)
 	}
 	if *count > 0 {
 		probeServerRows(c, cfg, res.Rows, *count)
+		finishServers(c, &res)
 	}
 	sortServerRows(res.Rows, *sortBy)
 	return c.Emit(res, func() { renderServers(c, res) })
+}
+
+// finishServers explains silence and compares with the previous run.
+func finishServers(c *cli.Ctx, res *ServersResult) {
+	res.Stopped = c.Err() != nil
+	var ts []Target
+	var st []Stats
+	for _, r := range res.Rows {
+		if r.Stats != nil {
+			ts, st = append(ts, Target{Kind: "pop"}), append(st, *r.Stats)
+		}
+	}
+	res.PingBlocked = pingBlocked(c, ts, st)
+	rt, err := defaultRoute()
+	if res.Stopped || res.PingBlocked != "" || err != nil {
+		return // a partial or empty run must not become the next comparison
+	}
+	id := networkID(rt)
+	if rec, old, ok := lastServers(c, id); ok {
+		res.ChangedSince = compareServers(res.Rows, rec, old)
+	}
+	res.HistoryID = saveServers(c, id, *res)
 }
 
 func num(v float64) float64 {
@@ -176,7 +220,8 @@ func probeServerRows(c *cli.Ctx, cfg *SDRConfig, rows []ServerRow, count int) {
 				mu.Lock()
 				rows[i].Relay, rows[i].Stats, rows[i].Probed = a.String(), &st, true
 				done++
-				c.UI.Progress("probing POPs", done, total)
+				progress(c, "probing POPs", done, total)
+				c.UI.Live(LiveServer{Type: "server", Done: done, Total: total, Server: rows[i]})
 				mu.Unlock()
 			}
 		}()
@@ -244,19 +289,35 @@ func renderServers(c *cli.Ctx, res ServersResult) {
 		if r.Relays == 0 {
 			desc += c.UI.Dim(" (no relays)")
 		}
-		row := []string{r.Code, desc, strconv.Itoa(r.Relays), lat, p95, jit, loss}
+		row := []string{r.Code, desc, r.Region, strconv.Itoa(r.Relays), lat, p95, jit, loss}
+		if res.ChangedSince != nil {
+			d := ""
+			if r.DeltaMs != nil && r.Changed {
+				d = fmt.Sprintf("%+.0f", *r.DeltaMs)
+			}
+			row = append(row, d)
+		}
 		if res.Location != nil {
 			row = append(row, km)
 		}
 		rows = append(rows, row)
 	}
-	hdr := []string{"POP", "LOCATION", "RELAYS", "P50 MS", "P95", "JITTER", "LOSS"}
+	hdr := []string{"POP", "LOCATION", "REGION", "RELAYS", "P50 MS", "P95", "JITTER", "LOSS"}
+	if res.ChangedSince != nil {
+		hdr = append(hdr, "CHANGE")
+	}
 	if res.Location != nil {
 		hdr = append(hdr, "KM")
 	}
 	c.UI.Table(hdr, rows)
 	if res.Location != nil {
 		c.UI.Printf("  %s\n", c.UI.Dim(fmt.Sprintf("distance from %s (approximate)", res.Location.Source)))
+	}
+	if ch := res.ChangedSince; ch != nil {
+		c.UI.Info("since %s: %d faster, %d slower (%s)", ch.Since.Local().Format("2006-01-02 15:04"), ch.Faster, ch.Slower, ch.Note)
+	}
+	if res.PingBlocked != "" {
+		c.UI.Warn("%s", res.PingBlocked)
 	}
 	c.UI.Info("%s", res.Note)
 }

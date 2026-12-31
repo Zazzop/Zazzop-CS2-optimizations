@@ -35,6 +35,39 @@ type LivePoint struct {
 	LossPct *float64 `json:"lossPct"` // null while the target has never answered
 }
 
+// LiveServer is one finished location of `network servers`.
+type LiveServer struct {
+	Type   string    `json:"type"` // "server"
+	Done   int       `json:"done"`
+	Total  int       `json:"total"`
+	Server ServerRow `json:"server"`
+}
+
+// LiveBloat is the state of a running bufferbloat test, about twice a second.
+type LiveBloat struct {
+	Type      string   `json:"type"`  // "bufferbloat"
+	Phase     string   `json:"phase"` // idle | download | upload
+	Step      int      `json:"step"`  // 1..3
+	Seconds   float64  `json:"seconds"`
+	RTTMs     *float64 `json:"rttMs"` // median since the last event
+	GatewayMs *float64 `json:"gatewayMs"`
+	Mbps      float64  `json:"mbps"`
+}
+
+// LiveHop is one step of a route while it is discovered.
+type LiveHop struct {
+	Type string `json:"type"` // "hop"
+	Hop  Hop    `json:"hop"`
+}
+
+// LiveHops is the whole route after another round of --pathping.
+type LiveHops struct {
+	Type  string `json:"type"` // "pathping"
+	Done  int    `json:"done"`
+	Total int    `json:"total"`
+	Hops  []Hop  `json:"hops"`
+}
+
 // LiveRound is one round of probes to every target.
 type LiveRound struct {
 	Type    string         `json:"type"` // "probe"

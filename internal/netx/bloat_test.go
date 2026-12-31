@@ -260,10 +260,23 @@ func TestMeasureBloatEndToEnd(t *testing.T) {
 		Rules:   bloatRules{MinIdleReplies: 5, MinLoaded: 300 * time.Millisecond, MinSent: 10, MinReplies: 10, MinBytes: 1000, MinActive: 0.5},
 		OnPhase: func(n string, _ time.Duration) func() { ch <- n; return func() {} },
 	}
+	var live []LiveBloat // written by one goroutine per phase, one after the other
+	cfg.OnLive = func(e LiveBloat) { live = append(live, e) }
 	res, err := measureBloat(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
+	phases := map[string]float64{}
+	for _, e := range live {
+		if e.RTTMs == nil || e.GatewayMs == nil || e.Step < 1 || e.Step > 3 {
+			t.Errorf("live event %+v", e)
+		}
+		phases[e.Phase] = max(phases[e.Phase], e.Mbps)
+	}
+	if len(phases) != 3 || phases["idle"] != 0 || phases["download"] == 0 || phases["upload"] == 0 {
+		t.Errorf("live phases and rates: %v", phases)
+	}
+	cfg.OnLive = nil
 	if !res.Valid || res.Grade != "B" || res.DownIncrease < 35 || res.DownIncrease > 45 {
 		t.Fatalf("valid=%v grade=%s down=%v up=%v reason=%s", res.Valid, res.Grade, res.DownIncrease, res.UpIncrease, res.InvalidReason)
 	}

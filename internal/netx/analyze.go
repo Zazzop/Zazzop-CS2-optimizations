@@ -337,19 +337,28 @@ func checkLatency(c *cli.Ctx) ([]advice.Finding, error) {
 		targets = append(gw, targets...)
 	}
 	series := probeSeries(c, targets, probeConfig{Count: 20, Interval: 100 * time.Millisecond, Opts: PingOpts{Timeout: time.Second}})
+	stats := make([]Stats, len(targets))
+	for i := range targets {
+		stats[i] = ComputeStats(series[i])
+	}
+	blocked := pingBlocked(c, targets, stats)
 	for i, t := range targets {
-		st := ComputeStats(series[i])
+		st := stats[i]
+		lost := st.Sent - st.Received
 		f := advice.Finding{ID: "net-latency-" + t.Label, Module: module, Title: "Latency to " + t.Label + " (" + t.Addr.String() + ")",
 			Current: fmt.Sprintf("p50 %s ms, p95 %s ms, jitter %s ms, loss %.0f%%", fmtMS(st.P50), fmtMS(st.P95), fmtMS(st.Jitter), st.LossPct),
-			Class:   advice.ClassProven, Severity: advice.OK, Fix: "cs2opt network ping --best 3"}
+			Class:   advice.ClassProven, Severity: advice.OK, Confidence: "medium"}
 		switch {
+		case !st.Valid() && t.Kind == "gateway":
+			f.Severity, f.Current, f.Detail = advice.Info, "no answer", "the router does not answer ping. Many are set up like that; it is not a fault"
 		case !st.Valid():
-			f.Severity, f.Detail = advice.Warning, "no replies"
-		case st.LossPct >= 5 || st.Jitter > 10:
-			f.Severity, f.Detail = advice.Warning, "loss or jitter this high is felt in game; run 'cs2opt network bufferbloat' and check Wi-Fi/cable"
-		case st.LossPct > 0 || st.Jitter > 3:
-			f.Severity = advice.Suggest
-			f.Detail = "some loss/jitter; watch it with 'cs2opt network plot'"
+			f.Severity, f.Current, f.Detail, f.Confidence = advice.Info, "no answer", blocked, "low"
+		case lost > 1 || st.Jitter > 10:
+			f.Severity, f.Detail = advice.Warning, "loss or jitter this high is felt in game. 'cs2opt network monitor' shows whether it is at home or on the line; 'cs2opt network bufferbloat' tests the line under load"
+		case lost > 0 || st.Jitter > 3:
+			// One lost probe of twenty is 5 %, but it can be chance.
+			f.Severity, f.Confidence = advice.Info, "low"
+			f.Detail = "a little loss or jitter in 20 probes can be chance: 'cs2opt network monitor' watches for longer"
 		}
 		fs = append(fs, f)
 	}

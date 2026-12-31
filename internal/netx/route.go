@@ -37,6 +37,9 @@ type RouteResult struct {
 	Reached  bool      `json:"reached"`
 	Hops     []Hop     `json:"hops"`
 	Note     string    `json:"note"`
+	// PingBlocked says why neither the target nor any router on the way
+	// answered.
+	PingBlocked string `json:"pingBlocked,omitempty"`
 }
 
 func (r RouteResult) CSV() ([]string, [][]string) {
@@ -53,7 +56,7 @@ const routeNote = "Loss at an intermediate hop that does not continue to later h
 
 // traceHops sends `probes` TTL-limited echoes per TTL until the destination
 // answers or maxHops is reached.
-func traceHops(ctx context.Context, dst netip.Addr, maxHops, probes int, timeout time.Duration, progress func(ttl int)) ([]Hop, bool) {
+func traceHops(ctx context.Context, dst netip.Addr, maxHops, probes int, timeout time.Duration, found func(h Hop)) ([]Hop, bool) {
 	var hops []Hop
 	reached := false
 	for ttl := 1; ttl <= maxHops && ctx.Err() == nil; ttl++ {
@@ -74,8 +77,8 @@ func traceHops(ctx context.Context, dst netip.Addr, maxHops, probes int, timeout
 		}
 		fillHop(&h, counts, rtts)
 		hops = append(hops, h)
-		if progress != nil {
-			progress(ttl)
+		if found != nil {
+			found(h)
 		}
 		if reached {
 			break
@@ -122,13 +125,28 @@ func fillHop(h *Hop, counts map[string]int, rtts []float64) {
 
 // pathpingHops re-measures every discovered hop with direct echo requests
 // (what pathping does), interleaving hops so each sees the same conditions.
-func pathpingHops(ctx context.Context, hops []Hop, queries int, period, timeout time.Duration, progress func(done, total int)) []Hop {
+func pathpingHops(ctx context.Context, hops []Hop, queries int, period, timeout time.Duration, round func(done int, hops []Hop)) []Hop {
 	out := make([]Hop, len(hops))
 	counts := make([]map[string]int, len(hops))
 	rtts := make([][]float64, len(hops))
 	for i, h := range hops {
 		out[i] = Hop{TTL: h.TTL, Mode: "echo", Addr: h.Addr}
 		counts[i] = map[string]int{}
+	}
+	// result is the state so far; hops that never answered keep what the
+	// traceroute found.
+	result := func() []Hop {
+		res := make([]Hop, len(out))
+		for i := range out {
+			if out[i].Sent == 0 {
+				res[i] = hops[i]
+				continue
+			}
+			res[i] = out[i]
+			fillHop(&res[i], counts[i], append([]float64(nil), rtts[i]...))
+			res[i].Addr = out[i].Addr
+		}
+		return res
 	}
 	for q := 0; q < queries && ctx.Err() == nil; q++ {
 		start := sys.Now()
@@ -145,23 +163,14 @@ func pathpingHops(ctx context.Context, hops []Hop, queries int, period, timeout 
 				rtts[i] = append(rtts[i], ms(rep.RTT))
 			}
 		}
-		if progress != nil {
-			progress(q+1, queries)
+		if round != nil {
+			round(q+1, result())
 		}
 		if sys.Sleep(ctx, period-sys.Now().Sub(start)) != nil {
 			break
 		}
 	}
-	for i := range out {
-		addr := out[i].Addr
-		fillHop(&out[i], counts[i], rtts[i])
-		out[i].Addr = addr
-		if out[i].Sent == 0 {
-			out[i].Mode = "ttl" // unanswered hop: keep traceroute data
-			out[i] = hops[i]
-		}
-	}
-	return out
+	return result()
 }
 
 // RouteDiff compares two runs hop by hop.
@@ -251,21 +260,22 @@ func runRoute(c *cli.Ctx, args []string) error {
 	}
 	t := ts[0]
 	res := RouteResult{Target: t, Time: sys.Now(), Pathping: *pathping, Note: routeNote}
-	hops, reached := traceHops(c, t.Addr, *maxHops, *probes, *timeout, func(ttl int) {
-		if !c.Opts.JSON {
-			c.UI.Progress("tracing", ttl, *maxHops)
-		}
+	hops, reached := traceHops(c, t.Addr, *maxHops, *probes, *timeout, func(h Hop) {
+		progress(c, "tracing", h.TTL, *maxHops)
+		c.UI.Live(LiveHop{Type: "hop", Hop: h})
 	})
-	if !c.Opts.JSON && len(hops) < *maxHops {
-		c.UI.Progress("tracing", *maxHops, *maxHops)
+	if len(hops) < *maxHops {
+		progress(c, "tracing", *maxHops, *maxHops)
 	}
 	res.Hops, res.Reached = hops, reached
+	if c.Err() == nil && !routeAnswered(hops) {
+		res.PingBlocked = explainSilence(c)
+	}
 	if *pathping && c.Err() == nil {
 		c.UI.Info("pathping: %d queries per hop, %s apart (≈%s)", *queries, *period, time.Duration(*queries)*(*period))
-		res.Hops = pathpingHops(c, hops, *queries, *period, *timeout, func(d, n int) {
-			if !c.Opts.JSON {
-				c.UI.Progress("pathping", d, n)
-			}
+		res.Hops = pathpingHops(c, hops, *queries, *period, *timeout, func(done int, hops []Hop) {
+			progress(c, "pathping", done, *queries)
+			c.UI.Live(LiveHops{Type: "pathping", Done: done, Total: *queries, Hops: hops})
 		})
 	}
 	var diff []RouteDiff
@@ -280,6 +290,17 @@ func runRoute(c *cli.Ctx, args []string) error {
 		}{res, diff}
 	}
 	return c.Emit(out, func() { renderRoute(c, res, old, diff) })
+}
+
+// routeAnswered reports an answer from beyond the first router. The router at
+// home usually answers even where ping to the Internet is blocked.
+func routeAnswered(hops []Hop) bool {
+	for _, h := range hops {
+		if h.Received > 0 && (h.TTL > 1 || len(hops) == 1) {
+			return true
+		}
+	}
+	return false
 }
 
 func containsColon(s string) bool {
@@ -313,7 +334,9 @@ func renderRoute(c *cli.Ctx, res RouteResult, old *RouteResult, diff []RouteDiff
 		rows = append(rows, []string{strconv.Itoa(h.TTL), addr, lat, fmt.Sprintf("%d/%d", h.Received, h.Sent), fmt.Sprintf("%.0f%%", h.LossPct)})
 	}
 	c.UI.Table([]string{"HOP", "ADDRESS", "MIN/AVG/MAX MS", "RECV", "LOSS"}, rows)
-	if !res.Reached {
+	if res.PingBlocked != "" {
+		c.UI.Warn("%s", res.PingBlocked)
+	} else if !res.Reached {
 		c.UI.Warn("destination did not answer within %d hops", len(res.Hops))
 	}
 	c.UI.Info("%s", res.Note)
