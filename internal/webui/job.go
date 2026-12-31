@@ -30,21 +30,23 @@ const (
 
 // Job is one command started from the window.
 type Job struct {
-	ID       string          `json:"id"`
-	Path     string          `json:"path"`
-	Argv     []string        `json:"argv"`
-	Apply    bool            `json:"apply"`
-	Elevated bool            `json:"elevated"`
-	State    State           `json:"state"`
-	ExitCode int             `json:"exitCode"`
-	Error    string          `json:"error,omitempty"`
+	ID       string   `json:"id"`
+	Path     string   `json:"path"`
+	Argv     []string `json:"argv"`
+	Apply    bool     `json:"apply"`
+	Elevated bool     `json:"elevated"`
+	State    State    `json:"state"`
+	ExitCode int      `json:"exitCode"`
+	Error    string   `json:"error,omitempty"`
+	// Question is what the command wanted to ask before it stopped.
+	Question string          `json:"question,omitempty"`
 	Result   json.RawMessage `json:"result,omitempty"`
 	Log      []core.Event    `json:"log"`
 	Started  time.Time       `json:"started"`
 	Ended    *time.Time      `json:"ended,omitempty"`
 
-	cancel  context.CancelFunc
-	mutates bool
+	cancel context.CancelFunc
+	yes    bool // the user answered the command's question in the window
 }
 
 // JobUpdate is sent to the window for every change of a job.
@@ -63,7 +65,16 @@ const (
 var (
 	errBusy   = errors.New("another change is still running: wait for it or cancel it")
 	errNoPlan = errors.New("a change needs a finished preview with the same arguments first")
+	errNoAsk  = errors.New("there is no open question of this command to answer")
 )
+
+// ownData lists commands that need --apply but change only cs2opt's own data
+// folder. They go through the same preview, without administrator rights.
+var ownData = map[string]bool{"data repair": true, "data restore": true}
+
+// refusal ends the message of core.UI.Confirm when nobody can answer it. The
+// text before it is the question.
+const refusal = " — refusing: no console to confirm on"
 
 // jobs runs commands and remembers their results.
 type jobs struct {
@@ -98,6 +109,10 @@ type request struct {
 	// Admin runs a command that only reads or measures with administrator
 	// rights (benchmark run, rollback list, ...).
 	Admin bool `json:"admin"`
+	// Confirm answers "yes" to the question of a command that changes no
+	// system setting (a download, a test that uses data, replacing a file).
+	// It names the finished job that asked, with exactly these arguments.
+	Confirm string `json:"confirm"`
 }
 
 // start checks a request and runs it in the background.
@@ -113,7 +128,7 @@ func (js *jobs) start(r request) (*Job, error) {
 	if cmd == nil || cmd.Hidden {
 		return nil, fmt.Errorf("%w: unknown command %q", cli.ErrUsage, strings.Join(rest, " "))
 	}
-	if r.Apply && !cmd.Mutates {
+	if r.Apply && !cmd.Mutates && !ownData[cmd.Path] {
 		return nil, fmt.Errorf("%w: %s changes nothing, there is nothing to apply", cli.ErrUsage, cmd.Path)
 	}
 	js.mu.Lock()
@@ -128,9 +143,14 @@ func (js *jobs) start(r request) (*Job, error) {
 			return nil, errBusy
 		}
 	}
+	if r.Confirm != "" && (r.Apply || !slices.ContainsFunc(js.list, func(j *Job) bool {
+		return j.ID == r.Confirm && !j.Apply && j.State != Running && j.Question != "" && slices.Equal(j.Argv, rest)
+	})) {
+		return nil, errNoAsk
+	}
 	ctx, cancel := context.WithCancel(js.base.Context)
 	j := &Job{ID: newID(), Path: cmd.Path, Argv: rest, Apply: r.Apply, State: Running, Started: time.Now(), Log: []core.Event{},
-		Elevated: (r.Apply || r.Admin) && !js.base.Elevated, cancel: cancel, mutates: r.Apply}
+		Elevated: ((r.Apply && !ownData[cmd.Path]) || r.Admin) && !js.base.Elevated, cancel: cancel, yes: r.Apply || r.Confirm != ""}
 	js.list = append(js.list, j)
 	for i := 0; len(js.list) > maxJobs && i < len(js.list); {
 		if js.list[i].State != Running {
@@ -151,12 +171,15 @@ func (js *jobs) run(ctx context.Context, j *Job) {
 	var out []byte
 	var code int
 	var err error
-	opts := cli.Options{JSON: true, NoColor: true, Apply: j.Apply, Yes: j.Apply}
+	opts := cli.Options{JSON: true, NoColor: true, Apply: j.Apply, Yes: j.yes}
 	switch {
 	case j.Elevated:
 		argv := append(append([]string{}, j.Argv...), "--json")
 		if j.Apply {
-			argv = append(argv, "--apply", "--yes")
+			argv = append(argv, "--apply")
+		}
+		if j.yes {
+			argv = append(argv, "--yes")
 		}
 		out, code, err = js.elevated(ctx, j, argv, sink)
 	default:
@@ -185,6 +208,9 @@ func Execute(ctx context.Context, app *cli.App, base *cli.Ctx, opts cli.Options,
 
 func (js *jobs) log(j *Job, e core.Event) {
 	js.mu.Lock()
+	if q, _, ok := strings.Cut(e.Text, refusal); ok && e.Kind == "warn" {
+		j.Question = q
+	}
 	n := len(j.Log)
 	switch {
 	case e.Kind == "data": // only forwarded: the result holds the samples

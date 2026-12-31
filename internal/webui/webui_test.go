@@ -267,7 +267,7 @@ func TestIdle(t *testing.T) {
 	r := httptest.NewRequest("GET", "/api/events", nil).WithContext(ctx)
 	done := make(chan struct{})
 	go func() { s.events(httptest.NewRecorder(), r); close(done) }()
-	for i := 0; i < 100 && !s.connected(); i++ {
+	for i := 0; i < 100 && !s.watched(); i++ {
 		time.Sleep(10 * time.Millisecond)
 	}
 	if s.idle(-1) {
@@ -275,7 +275,7 @@ func TestIdle(t *testing.T) {
 	}
 	cancel()
 	<-done
-	if s.connected() {
+	if s.watched() || !s.idle(-1) {
 		t.Error("window not removed")
 	}
 }

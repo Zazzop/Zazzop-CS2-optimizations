@@ -44,10 +44,15 @@ type server struct {
 
 	mu      sync.Mutex
 	used    bool
-	clients map[chan sse]bool
+	clients map[chan sse]stream
 	seen    time.Time // last time a window was connected
 	lastPic []byte    // newest live snapshot
 }
+
+// stream says which events a connection wants. The window closes its live
+// connection while it is hidden, so nothing is sampled during a match, and
+// keeps the job connection, so the server knows that the window still exists.
+type stream struct{ jobs, live bool }
 
 type sse struct {
 	name string
@@ -56,7 +61,7 @@ type sse struct {
 
 func newServer(app *cli.App, base *cli.Ctx, host string) *server {
 	s := &server{app: app, base: base, host: host, start: newID() + newID(), token: newID() + newID() + newID(),
-		clients: map[chan sse]bool{}, seen: time.Now()}
+		clients: map[chan sse]stream{}, seen: time.Now()}
 	s.jobs = newJobs(app, base, func(u JobUpdate) { s.send("job", u) })
 	return s
 }
@@ -76,7 +81,10 @@ func (s *server) send(name string, v any) {
 	if name == "live" {
 		s.lastPic = b
 	}
-	for ch := range s.clients {
+	for ch, want := range s.clients {
+		if (name == "live" && !want.live) || (name != "live" && !want.jobs) {
+			continue
+		}
 		select {
 		case ch <- sse{name, b}:
 		default:
@@ -90,7 +98,7 @@ func (s *server) send(name string, v any) {
 
 func (s *server) handler() http.Handler {
 	sub, _ := fs.Sub(staticFiles, "static")
-	files := http.FileServerFS(sub)
+	files := typed(http.FileServerFS(sub))
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /start", s.begin)
 	mux.Handle("GET /", s.auth(files))
@@ -101,6 +109,8 @@ func (s *server) handler() http.Handler {
 	mux.Handle("GET /api/jobs/{id}", s.auth(http.HandlerFunc(s.job)))
 	mux.Handle("POST /api/jobs/{id}/cancel", s.auth(http.HandlerFunc(s.cancel)))
 	mux.Handle("POST /api/run", s.auth(http.HandlerFunc(s.run)))
+	mux.Handle("POST /api/prefs", s.auth(http.HandlerFunc(s.setPrefs)))
+	mux.Handle("POST /api/open", s.auth(http.HandlerFunc(s.open)))
 	return s.guard(mux)
 }
 
@@ -175,7 +185,7 @@ func replyError(w http.ResponseWriter, code int, err error) {
 
 func (s *server) state(w http.ResponseWriter, _ *http.Request) {
 	reply(w, 200, map[string]any{"build": core.BuildInfo(), "elevated": s.base.Elevated, "foreignUser": s.base.ForeignUserSID != "",
-		"dataDir": s.base.Paths.Data, "stateDir": s.base.Paths.State})
+		"dataDir": s.base.Paths.Data, "stateDir": s.base.Paths.State, "exportDir": s.exportDir(), "prefs": s.readPrefs()})
 }
 
 // CommandInfo describes one command for the window.
@@ -185,6 +195,7 @@ type CommandInfo struct {
 	Summary string     `json:"summary"`
 	Usage   string     `json:"usage,omitempty"`
 	Mutates bool       `json:"mutates"`
+	NoAdmin bool       `json:"noAdmin,omitempty"` // changes only cs2opt's own data
 	AliasOf string     `json:"aliasOf,omitempty"`
 	Flags   []FlagInfo `json:"flags,omitempty"`
 }
@@ -203,7 +214,8 @@ func (s *server) commands(w http.ResponseWriter, r *http.Request) {
 		if c.Hidden {
 			continue
 		}
-		ci := CommandInfo{Path: c.Path, Group: strings.Fields(c.Path)[0], Summary: c.Summary, Usage: c.Usage, Mutates: c.Mutates, AliasOf: c.AliasOf}
+		ci := CommandInfo{Path: c.Path, Group: strings.Fields(c.Path)[0], Summary: c.Summary, Usage: c.Usage,
+			Mutates: c.Mutates || ownData[c.Path], NoAdmin: ownData[c.Path], AliasOf: c.AliasOf}
 		if r.URL.Query().Get("path") == c.Path {
 			ci.Flags = s.flags(r.Context(), c)
 			reply(w, 200, ci)
@@ -248,7 +260,7 @@ func (s *server) run(w http.ResponseWriter, r *http.Request) {
 	}
 	j, err := s.jobs.start(req)
 	switch {
-	case errors.Is(err, errBusy) || errors.Is(err, errNoPlan):
+	case errors.Is(err, errBusy) || errors.Is(err, errNoPlan) || errors.Is(err, errNoAsk):
 		replyError(w, 409, err)
 	case err != nil:
 		replyError(w, 400, err)
@@ -269,29 +281,35 @@ func (s *server) cancel(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, map[string]bool{"cancelling": s.jobs.stop(r.PathValue("id"))})
 }
 
-// events streams job updates and live samples.
+// events streams job updates and live samples; ?stream=jobs or ?stream=live
+// asks for only one of them.
 func (s *server) events(w http.ResponseWriter, r *http.Request) {
 	fl, ok := w.(http.Flusher)
 	if !ok {
 		replyError(w, 500, errors.New("streaming not supported"))
 		return
 	}
+	want := stream{jobs: true, live: true}
+	switch r.URL.Query().Get("stream") {
+	case "jobs":
+		want.live = false
+	case "live":
+		want.jobs = false
+	}
 	ch := make(chan sse, 256)
 	s.mu.Lock()
-	s.clients[ch] = true
+	s.clients[ch] = want
 	last := s.lastPic
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
-		if s.clients[ch] {
-			delete(s.clients, ch)
-		}
+		delete(s.clients, ch)
 		s.seen = time.Now()
 		s.mu.Unlock()
 	}()
 	w.Header().Set("Content-Type", "text/event-stream")
 	fmt.Fprint(w, "retry: 1000\n\n")
-	if last != nil {
+	if last != nil && want.live {
 		fmt.Fprintf(w, "event: live\ndata: %s\n\n", last)
 	}
 	fl.Flush()
@@ -311,10 +329,16 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *server) connected() bool {
+// watched reports whether a visible window shows live values.
+func (s *server) watched() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return len(s.clients) > 0
+	for _, want := range s.clients {
+		if want.live {
+			return true
+		}
+	}
+	return false
 }
 
 // idle reports whether no window has been connected for d and nothing runs.
@@ -353,7 +377,7 @@ func runUI(c *cli.Ctx, app *cli.App, args []string) error {
 	srv := &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return ctx }}
 	go live.Run(ctx, base.Fork(ctx, &core.UI{Out: discard{}, Err: discard{}, In: noInput(), NoColor: true, Quiet: true}, cli.Options{}, nil),
-		time.Second, s.connected, func(sn live.Snapshot) { s.send("live", sn) })
+		time.Second, s.watched, func(sn live.Snapshot) { s.send("live", sn) })
 
 	if *noOpen {
 		c.UI.Info("open once: %s", s.url())
