@@ -20,10 +20,13 @@ func Commands() []*cli.Command {
 		{Path: "windows profile apply", Summary: "Preview or apply a Windows profile: services, privacy, tasks, startup, power plan, network, apps",
 			Usage:   profileApplyUsage,
 			Mutates: true, Run: runProfileApply},
-		{Path: "windows audit", Summary: "Report about this Windows: load, hardware, startup apps, network adapters, settings, FACEIT", Run: runAudit},
+		{Path: "windows audit", Summary: "Report about this Windows: load, hardware, start-up, power plan, sound, interrupts, network adapters, FACEIT", Run: runAudit},
 		{Path: "windows faceit", Summary: "Does this PC meet the published requirements of FACEIT Anti-Cheat? Read-only", Run: runFaceit},
 		{Path: "windows healthcheck", Summary: "Health of Windows after a change: services, network, audio, devices, updates, errors, drift", Run: runHealth},
 		{Path: "windows explain", Summary: "Every service, scheduled task and app: what each profile does with it, and why", Usage: explainUsage, Run: runExplain},
+		{Path: "windows snapshot", Summary: "Record the configuration of Windows, to see later what changed", Usage: snapshotUsage, Run: runSnapshot},
+		{Path: "windows snapshot list", Summary: "List the snapshots", Run: runSnapshotList},
+		{Path: "windows snapshot compare", Summary: "What differs between a snapshot and now, or between two snapshots", Run: runSnapshotCompare},
 	}
 }
 

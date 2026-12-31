@@ -147,8 +147,8 @@ function Get-CsPowerPlanLabel($Data, [string]$Plan) {
 
 # ---------------------------------------------------------------- report
 function Get-CsPowerReport {
-    <# Plans, the active one's values, and the profile that fits. Read-only, no administrator rights needed. #>
-    [CmdletBinding()] param([hashtable]$Options = @{})
+    <# The active plan with its values, and the profile that fits. Read-only, no administrator rights needed. #>
+    [CmdletBinding()] param()
     $data = (Get-CsCatalog).PowerPlan
     $active = Get-CsActivePowerPlan
     $mode = Get-CsPowerMode
@@ -163,28 +163,20 @@ function Get-CsPowerReport {
         }
     }
     [pscustomobject]@{
-        Plans = @(Get-CsPowerPlans); Active = $active; ActiveName = Get-CsPowerPlanLabel $data $active
+        Active = $active; ActiveName = Get-CsPowerPlanLabel $data $active
         Mode = $(if ($mode.Mode -and $data.Modes.ContainsKey($mode.Mode)) { $data.Modes[$mode.Mode] } else { $mode.Mode })
-        ModernStandby = $mode.ModernStandby; Values = @($values); Fitting = Select-CsPowerProfile $cpu $Options
-        PolicyLocked = -not (Test-CsPowerPlanFree)
+        ModernStandby = $mode.ModernStandby; Values = @($values); Fitting = Select-CsPowerProfile $cpu @{}
+        PCores = $cpu.PCores; ECores = $cpu.ECores; PolicyLocked = -not (Test-CsPowerPlanFree)
     }
 }
 
-function Show-CsPowerReport {
-    <# Prints Get-CsPowerReport. Changes nothing. #>
-    [CmdletBinding()] param([hashtable]$Options = @{})
-    $r = Get-CsPowerReport -Options $Options
-    Write-Step 'Power plans'
-    foreach ($p in $r.Plans) { Write-Host "  $(if ($p.Active) { '*' } else { ' ' }) $($p.Guid)  $($p.Name)" -ForegroundColor $(if ($p.Active) { 'White' } else { 'Gray' }) }
-    Write-Host "  Power mode: $(if ($r.Mode) { $r.Mode } else { 'not reported' })"
-    if ($r.ModernStandby) { Write-Host '  Modern Standby PC: Windows usually lists only Balanced here. That is normal.' }
-    if ($r.PolicyLocked) { Write-Bad 'A policy chooses the power plan on this PC.' }
-    Write-Step "Values of the active plan ($($r.ActiveName))"
+function Show-CsPowerReport($Report) {
+    <# Prints an answer of Get-CsPowerReport. Changes nothing. #>
+    Write-Step "Active power plan: $($Report.ActiveName)"
+    Write-Host "  Power mode: $(if ($Report.Mode) { $Report.Mode } else { 'not reported' })"
+    if ($Report.ModernStandby) { Write-Host '  Modern Standby PC: Windows usually lists only Balanced here. That is normal.' }
+    if ($Report.PolicyLocked) { Write-Bad 'A policy chooses the power plan on this PC.' }
     Write-Host ('  {0,-17} {1,10} {2,10} {3,10}  {4}' -f 'Setting', 'plugged in', 'battery', 'Balanced', 'Meaning')
-    foreach ($v in $r.Values) { Write-Host ('  {0,-17} {1,10} {2,10} {3,10}  {4}' -f $v.Setting, $v.PluggedIn, $v.Battery, $v.Balanced, $v.Meaning) }
-    if (@($r.Values | Where-Object { $_.Setting -eq 'IDLEDISABLE' -and $_.PluggedIn }).Count) {
-        Write-Bad 'Processor idle states are off in this plan. That costs boost clock and a lot of power, and this tool did not do it.'
-    }
-    Write-Step 'Fitting profile'
-    Write-Host "  $($r.Fitting.Name): $($r.Fitting.Why)"
+    foreach ($v in $Report.Values) { Write-Host ('  {0,-17} {1,10} {2,10} {3,10}  {4}' -f $v.Setting, $v.PluggedIn, $v.Battery, $v.Balanced, $v.Meaning) }
+    Write-Host "  Fitting profile: $($Report.Fitting.Name) ($($Report.Fitting.Why))"
 }

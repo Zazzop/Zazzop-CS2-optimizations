@@ -119,7 +119,10 @@ type Audit struct {
 		RAMUsedGB       float64 `json:"ramUsedGB"`
 		RAMTotalGB      float64 `json:"ramTotalGB"`
 		UptimeMinutes   int     `json:"uptimeMinutes"`
-		TopProcesses    []struct {
+		// As Windows measured the last start; null when it has no record of it.
+		BootMs       *int     `json:"bootMs"`
+		LogonSeconds *float64 `json:"logonSeconds"` // from sign-in to desktop
+		TopProcesses []struct {
 			Name string `json:"name"`
 			MB   int    `json:"mb"`
 		} `json:"topProcesses"`
@@ -131,6 +134,33 @@ type Audit struct {
 		DriverVersion string `json:"driverVersion"`
 		DriverDate    string `json:"driverDate"`
 	} `json:"gpus"`
+	// GPUAdvice: what to set in the driver, for the makers `gpu nvidia-profile` does not cover.
+	GPUAdvice []struct {
+		Vendor string `json:"vendor"`
+		Level  string `json:"level"` // Recommended, Optional or Experimental
+		Title  string `json:"title"`
+		Text   string `json:"text"`
+		Source string `json:"source"`
+	} `json:"gpuAdvice"`
+	Power *struct { // null when it could not be read
+		ActiveName    string `json:"activeName"`
+		Mode          string `json:"mode"`
+		ModernStandby bool   `json:"modernStandby"`
+		PolicyLocked  bool   `json:"policyLocked"`
+		PCores        int    `json:"pCores"`
+		ECores        int    `json:"eCores"`
+		Fitting       struct {
+			Name string `json:"name"`
+			Why  string `json:"why"`
+		} `json:"fitting"`
+		Values []struct {
+			Setting   string `json:"setting"`
+			Meaning   string `json:"meaning"`
+			PluggedIn *int64 `json:"pluggedIn"`
+			Battery   *int64 `json:"battery"`
+			Balanced  *int64 `json:"balanced"` // the value of the Windows plan Balanced
+		} `json:"values"`
+	} `json:"power"`
 	Displays []struct {
 		Display      int `json:"display"`
 		Width        int `json:"width"`
@@ -172,13 +202,25 @@ func runAudit(c *cli.Ctx, args []string) error {
 	r.Settings, r.Faceit = cleanChecks(r.Settings), cleanChecks(r.Faceit)
 	r.System.TopProcesses, r.GPUs, r.Displays, r.Network = orEmpty(r.System.TopProcesses), orEmpty(r.GPUs), orEmpty(r.Displays), orEmpty(r.Network)
 	r.Startup.Apps, r.Startup.StoreApps = orEmpty(r.Startup.Apps), orEmpty(r.Startup.StoreApps)
+	r.GPUAdvice = orEmpty(r.GPUAdvice)
+	if r.Power != nil {
+		r.Power.Values, r.Power.Fitting.Why = orEmpty(r.Power.Values), appWords(r.Power.Fitting.Why)
+	}
 	for i := range r.Network {
 		r.Network[i].Settings = orEmpty(r.Network[i].Settings)
 	}
 	return c.Emit(r, func() {
 		s := r.System
 		c.UI.Header("Windows audit")
+		start := "not recorded by Windows"
+		if s.BootMs != nil {
+			start = fmt.Sprintf("%.1f s", float64(*s.BootMs)/1000)
+		}
+		if s.LogonSeconds != nil {
+			start += fmt.Sprintf(", %.1f s from sign-in to desktop", *s.LogonSeconds)
+		}
 		c.UI.KV([][2]string{
+			{"Last start", start},
 			{"Processes", fmt.Sprintf("%d (%d svchost), %d services running", s.Processes, s.Svchost, s.RunningServices)},
 			{"RAM in use", fmt.Sprintf("%.1f of %.1f GB", s.RAMUsedGB, s.RAMTotalGB)},
 			{"Startup apps", fmt.Sprintf("%d, and %d Store apps", len(r.Startup.Apps), len(r.Startup.StoreApps))},
@@ -188,6 +230,30 @@ func runAudit(c *cli.Ctx, args []string) error {
 			rows = append(rows, []string{p.Name, fmt.Sprintf("%d MB", p.MB)})
 		}
 		c.UI.Table([]string{"PROCESS", "RAM"}, rows)
+		if p := r.Power; p != nil {
+			c.UI.Header("Power plan: " + p.ActiveName)
+			num := func(v *int64) string {
+				if v == nil {
+					return "-"
+				}
+				return fmt.Sprint(*v)
+			}
+			var rows [][]string
+			for _, v := range p.Values {
+				rows = append(rows, []string{v.Setting, num(v.PluggedIn), num(v.Battery), num(v.Balanced), v.Meaning})
+			}
+			c.UI.Table([]string{"SETTING", "PLUGGED IN", "BATTERY", "BALANCED", "MEANING"}, rows)
+			c.UI.Printf("  fitting power profile: %s (%s)\n", p.Fitting.Name, p.Fitting.Why)
+			if p.PolicyLocked {
+				c.UI.Warn("a policy chooses the power plan on this PC")
+			}
+		}
+		if len(r.GPUAdvice) > 0 {
+			c.UI.Header("Graphics driver: set it yourself, this tool does not")
+			for _, x := range r.GPUAdvice {
+				c.UI.Printf("  %s, %s: %s\n      %s\n", x.Vendor, strings.ToLower(x.Level), x.Title, x.Text)
+			}
+		}
 		printChecks(c, "Settings", r.Settings)
 		printChecks(c, "FACEIT readiness: "+r.Verdict, r.Faceit)
 		noteRights(c)

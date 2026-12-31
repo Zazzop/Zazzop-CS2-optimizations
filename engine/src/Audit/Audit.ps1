@@ -155,6 +155,8 @@ function Get-CsAuditData {
     $os = Get-CimInstance Win32_OperatingSystem
     $procs = @(Get-Process)
     $startup = try { @(Get-CsStartupEntries | Where-Object { -not $_.Off } | ForEach-Object { $_.Name }) } catch { Write-Verbose "Startup apps not read: $($_.Exception.Message)"; @() }
+    $gpus = @(Get-CsAuditGpus)
+    $power = try { Get-CsPowerReport } catch { Write-Verbose "Power plan not read: $(Get-CsErrorText $_)"; $null }
     $adapters = try { @(Get-CsPhysicalAdapters) } catch { Write-Verbose "Adapters not read: $($_.Exception.Message)"; @() }
     $displays = @(try { Get-CsDisplays } catch { Write-Verbose "Displays not read: $($_.Exception.Message)" })
     $faceit = @(Get-CsFaceitChecks $c $admin)
@@ -176,12 +178,16 @@ function Get-CsAuditData {
             RunningServices = @(Get-Service -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running').Count
             RamUsedGB       = [math]::Round(($os.TotalVisibleMemorySize - $os.FreePhysicalMemory) / 1MB, 2)
             RamTotalGB      = [math]::Round($os.TotalVisibleMemorySize / 1MB, 2)
+            BootMs          = Get-CsBootMs $os.LastBootUpTime
+            LogonSeconds    = Get-CsLogonSeconds $os.LastBootUpTime
             UptimeMinutes   = [int][math]::Floor(($os.LocalDateTime - $os.LastBootUpTime).TotalMinutes)
             TopProcesses    = @($procs | Sort-Object WorkingSet64 -Descending | Select-Object -First 12 | ForEach-Object {
                 [pscustomobject]@{ Name = $_.Name; MB = [int][math]::Round($_.WorkingSet64 / 1MB) } })
         }
         Hardware      = [pscustomobject]$hardware
-        Gpus          = @(Get-CsAuditGpus)
+        Gpus          = $gpus
+        GpuAdvice     = @(Get-CsGpuAdvice $c $gpus)
+        Power         = $power
         Displays      = $displays
         Startup       = [pscustomobject]@{ Apps = @($startup); StoreApps = @(Get-CsStoreStartup) }
         Network       = @(foreach ($a in $adapters) {
@@ -191,7 +197,7 @@ function Get-CsAuditData {
                     [pscustomobject]@{ Keyword = $_.RegistryKeyword; Name = $_.DisplayName; Value = "$($_.DisplayValue)" } })
             }
         })
-        Settings      = @(Get-CsSettingChecks $displays) + @(Get-CsSvchostCheck $os.TotalVisibleMemorySize)
+        Settings      = @(Get-CsSettingChecks $displays) + @(Get-CsSvchostCheck $os.TotalVisibleMemorySize) + @(Get-CsCaptureCheck) + @(Get-CsAudioCheck) + @(Get-CsPowerCheck $power) + @(Get-CsInterruptChecks)
         Faceit        = $faceit
         Verdict       = Get-CsFaceitVerdict $faceit $admin
     }
@@ -222,6 +228,7 @@ function Show-CsAudit($Data) {
     Write-Step 'System'
     Write-Host "  Processes: $($s.Processes)   svchost: $($s.Svchost)   running services: $($s.RunningServices)"
     Write-Host "  RAM in use: $($s.RamUsedGB) GB of $($s.RamTotalGB) GB"
+    if ($s.BootMs) { Write-Host "  Last start of Windows: $([math]::Round($s.BootMs / 1000, 1)) s$(if ($null -ne $s.LogonSeconds) { ", $($s.LogonSeconds) s from sign-in to desktop" })" }
     Write-Host '  Largest processes:'
     foreach ($x in $s.TopProcesses) { Write-Host ('    {0,-32} {1,7:N0} MB' -f $x.Name, $x.MB) }
     if ($Data.OtherUser) { Write-Bad 'The signed-in user is a different account than this window: per-user settings would go to this one.' }
@@ -232,6 +239,9 @@ function Show-CsAudit($Data) {
     Write-Step 'Graphics'
     if (-not @($Data.Gpus).Count) { Write-Skip 'no graphics card found' }
     foreach ($g in $Data.Gpus) { Write-Host "  $($g.Name) - driver $($g.DriverVersion) ($($g.DriverDate))" }
+    foreach ($x in $Data.GpuAdvice) { Write-Host "  $($x.Level): $($x.Title). $($x.Text)" -ForegroundColor DarkGray }
+
+    if ($Data.Power) { Show-CsPowerReport $Data.Power }
 
     Write-Step 'Starts at sign-in'
     Write-Host "  Apps ($(@($Data.Startup.Apps).Count)): $($Data.Startup.Apps -join ', ')"
