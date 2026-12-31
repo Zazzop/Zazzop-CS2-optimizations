@@ -42,6 +42,7 @@ func Commands() []*cli.Command {
 		{Path: "benchmark history", Summary: "All sessions in time order with the changes and updates in between (for a trend chart)", Run: runHistory},
 		{Path: "benchmark frames", Summary: "Frame time series and histogram of one session for a chart: benchmark frames <id>", Run: runFrames},
 		{Path: "benchmark compare", Summary: "Compare two sets of runs by label or id, with a 95% range: benchmark compare <before> <after>", Run: runCompare},
+		{Path: "benchmark report", Summary: "One HTML file with charts to keep or share: benchmark report <id> [--against <id>] --to FILE.html", Run: runReport},
 		{Path: "benchmark export", Summary: "Export a session: benchmark export <id> --to DIR (raw CSV + summary + telemetry)", Run: runExport},
 		{Path: "benchmark import", Summary: "Analyse a PresentMon CSV, a CapFrameX record or the [VProf] result of the CS2 benchmark map: benchmark import <file>", Run: runImport},
 		{Path: "tools status", Summary: "PresentMon location, pinned hash check and capture rights", Run: runToolsStatus},

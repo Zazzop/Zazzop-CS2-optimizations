@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -120,6 +121,7 @@ func TestHistogram(t *testing.T) {
 		ft = append(ft, 2+float64(i%100)*0.01)
 	}
 	ft = append(ft, 80)
+	slices.Sort(ft)
 	bins := histogram(ft)
 	total, pct := 0, 0.0
 	for i, b := range bins {
@@ -129,7 +131,7 @@ func TestHistogram(t *testing.T) {
 			t.Errorf("gap before bar %d", i)
 		}
 	}
-	if total != len(ft) || math.Abs(pct-100) > 0.1 || len(bins) > 45 || bins[len(bins)-1].ToMs != nil || bins[len(bins)-1].Frames != 1 {
+	if total != len(ft) || math.Abs(pct-100) > 0.1 || len(bins) > 45 || bins[len(bins)-1].ToMs != nil || bins[len(bins)-1].Frames > len(ft)/50 {
 		t.Errorf("%d frames in %d bars, %.2f%%, last %+v", total, len(bins), pct, bins[len(bins)-1])
 	}
 	if b := histogram([]float64{5, 5, 5}); len(b) != 1 || b[0].Frames != 3 {

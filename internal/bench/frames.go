@@ -100,24 +100,30 @@ func middleRun(runs []*Summary) *Summary {
 }
 
 func loadFrames(c *cli.Ctx, s *Summary, points int) (*FrameSeries, error) {
+	fr, _, err := frameTimes(c, s, points)
+	return fr, err
+}
+
+// frameTimes returns the series for a chart and every single frame time.
+func frameTimes(c *cli.Ctx, s *Summary, points int) (*FrameSeries, []float64, error) {
 	if !s.hasFrames() {
-		return nil, errors.New("session " + s.ID + " holds only the average and the P1 that CS2 printed: there are no single frames to show")
+		return nil, nil, errors.New("session " + s.ID + " holds only the average and the P1 that CS2 printed: there are no single frames to show")
 	}
 	dir, err := sessionDir(c, s.ID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	f, err := os.Open(filepath.Join(dir, "presentmon.csv"))
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, errors.New("the frame file of session " + s.ID + " is gone: only its statistics are left")
+		return nil, nil, errors.New("the frame file of session " + s.ID + " is gone: only its statistics are left")
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer f.Close()
 	capture, err := ParseCSV(f, s.Process)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ft := make([]float64, len(capture.Frames))
 	for i, x := range capture.Frames {
@@ -130,7 +136,7 @@ func loadFrames(c *cli.Ctx, s *Summary, points int) (*FrameSeries, error) {
 	fr.SpikeMs = round(math.Max(2*fr.MedianMs, 8), 3)
 	fr.Series, fr.Sampled = thin(ft, points)
 	fr.Histogram = histogram(sorted)
-	return fr, nil
+	return fr, ft, nil
 }
 
 func round(v float64, digits int) float64 {
@@ -175,8 +181,8 @@ func thin(ft []float64, n int) (out [][2]float64, sampled bool) {
 	return out, true
 }
 
-// histogram counts the frame times in about 40 bars of a round width up to the
-// 99.9% quantile; the last bar takes everything longer.
+// histogram counts the frame times in up to 40 bars of a round width up to the
+// 99% quantile; the last bar takes everything longer.
 func histogram(sorted []float64) []Bin {
 	if len(sorted) == 0 {
 		return []Bin{}
@@ -185,7 +191,7 @@ func histogram(sorted []float64) []Bin {
 }
 
 func binWidth(sorted []float64) float64 {
-	raw := (QuantileR8(sorted, 0.999) - sorted[0]) / 40
+	raw := (QuantileR8(sorted, 0.99) - sorted[0]) / 40
 	for _, w := range []float64{0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50} {
 		if w >= raw {
 			return w
@@ -196,7 +202,7 @@ func binWidth(sorted []float64) float64 {
 
 func histogramWith(sorted []float64, width float64) []Bin {
 	start := math.Floor(sorted[0]/width) * width
-	last := int(math.Floor((QuantileR8(sorted, 0.999)-start)/width)) + 1
+	last := int(math.Floor((QuantileR8(sorted, 0.99)-start)/width)) + 1
 	bins := make([]Bin, last+1)
 	for i := range bins {
 		bins[i].FromMs = round(start+float64(i)*width, 3)
