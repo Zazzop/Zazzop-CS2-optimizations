@@ -105,6 +105,7 @@ function Get-CsPcState {
         UpdateInstalling = Test-CsUpdateInstalling
         OnBattery        = Test-CsOnBattery
         Running          = @(Get-CsRunningGames)
+        Managed          = [bool](Test-CsManaged)
     }
 }
 
@@ -141,6 +142,9 @@ function Test-CsPrerequisites {
 
     if ($s.OtherUser) { New-CsPrerequisite 'User' 'Account' 'warn' "$($s.OtherUser) is signed in, but this runs as $([Environment]::UserName). Settings per user (mouse, Game Bar, startup apps, CS2) would go to the wrong account. Sign in as the one who plays and make it an administrator for the installation" }
     else { New-CsPrerequisite 'User' 'Account' 'ok' 'the signed-in one' }
+
+    if ($s.Managed) { New-CsPrerequisite 'Managed' 'Owner' 'warn' 'a company or school manages this PC. Ask its administrator first: the profile removes apps and changes policies that they may need or set again' }
+    else { New-CsPrerequisite 'Managed' 'Owner' 'ok' 'not managed by an organisation' }
 
     if ($s.FreeGB -lt 1) { New-CsPrerequisite 'Disk' 'Free space' 'fail' "$($s.FreeGB) GB on $env:SystemDrive is not enough for a restore point and the backup" }
     elseif ($s.FreeGB -lt 5) { New-CsPrerequisite 'Disk' 'Free space' 'warn' "only $($s.FreeGB) GB on ${env:SystemDrive}: Windows may drop the restore point" }

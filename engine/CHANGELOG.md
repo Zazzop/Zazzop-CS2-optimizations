@@ -17,7 +17,8 @@ Compared with CS-FPS-OS v1.6.0 and CS2-Windows-Boost.
 
 - **Left on now, because they start on demand and switching them off saved nothing:** smart card, scanner, wired sign-in (802.1X) and Xbox
   controller services, `IpxlatCfgSvc`, the device picker, the Device Information tasks. Restore still undoes them from older backups.
-- PCs managed by a company or school (domain, Intune) keep the services that management needs.
+- PCs managed by a company or school (domain, Intune) keep the services that management needs, and the checks before a run say so.
+- The audit shows how many `svchost.exe` run, how many would be left when they are grouped, and whether a restart is still missing.
 - The Widgets policy is no longer written: Windows 11 refuses it from PowerShell. The Apps step removes Widgets.
 - Aggressive: telemetry services of Intel, HP and Dell off, five more apps. Safe: four more apps.
 

@@ -247,7 +247,7 @@ func TestProfileList(t *testing.T) {
 	}
 }
 
-const plannedRun = `{"Refused":[],"Run":{"Profile":"SafeCompetitive","Changed":3,"Failed":0,"Blocked":1,"FailedSteps":[],"Backup":null,"Log":null,"FaceitWorse":[],"Items":[
+const plannedRun = `{"Refused":[],"Warnings":[{"Id":"Managed","Check":"Owner","Status":"warn","Detail":"a company manages this PC"}],"Run":{"Profile":"SafeCompetitive","Changed":3,"Failed":0,"Blocked":1,"FailedSteps":[],"Backup":null,"Log":null,"FaceitWorse":[],"Items":[
  {"Step":"Services","Text":"disable service Spooler","Status":"Planned","Detail":"","Target":"service Spooler","From":"automatic","To":"disabled","Note":"Yazdırma","Permanent":false},
  {"Step":"Services","Text":"disable service WinDefend","Status":"Blocked","Detail":"protected","Target":"service WinDefend","From":"automatic","To":"disabled","Note":"","Permanent":false},
  {"Step":"Tasks","Text":"disable task \\a","Status":"Planned","Detail":"","Target":"task \\a","From":"enabled","To":"disabled","Note":"","Permanent":false},
@@ -274,7 +274,7 @@ func TestProfileApplyPreview(t *testing.T) {
 		t.Errorf("notes: %q, %q", r.Changes[0].Note, r.Changes[1].Note)
 	}
 	app := r.Changes[2]
-	if !app.Irreversible || !strings.Contains(app.Note, "CANNOT BE UNDONE") || !strings.Contains(r.Warning, "removed for good") || !strings.Contains(r.Warning, "FACEIT guard") {
+	if !app.Irreversible || !strings.Contains(app.Note, "CANNOT BE UNDONE") || !strings.Contains(r.Warning, "removed for good") || !strings.Contains(r.Warning, "FACEIT guard") || !strings.Contains(r.Warning, "a company manages this PC") {
 		t.Errorf("the removal of an app is not marked clearly: %+v, warning %q", app, r.Warning)
 	}
 	if n := len(tc.Runner.Calls); n != 1 {

@@ -58,7 +58,8 @@ type EngineRun struct {
 	Backup      string    `json:"backup"`
 	Log         string    `json:"log,omitempty"`
 	FaceitWorse []Check   `json:"faceitWorse"`
-	Refused     []Check   `json:"refused"` // why this PC cannot apply it right now
+	Refused     []Check   `json:"refused"`    // why this PC cannot apply it right now
+	Warnings    []Check   `json:"pcWarnings"` // what to know about this PC before applying
 }
 
 // ProfileRun is the result of `windows profile apply`, for preview and apply.
@@ -84,8 +85,9 @@ func (r ProfileRun) CSV() ([]string, [][]string) {
 
 // runAnswer is the answer of the engine to the call "run".
 type runAnswer struct {
-	Refused []Check
-	Run     *struct {
+	Refused  []Check
+	Warnings []Check
+	Run      *struct {
 		Profile                  string
 		Changed, Failed, Blocked int
 		Stopped                  bool
@@ -253,7 +255,7 @@ func newRun(p Profile, req Request, a runAnswer) ProfileRun {
 	r := a.Run
 	out := ProfileRun{Title: p.Title, Profile: p.ID, Changes: []ProfileChange{}, Costs: p.Costs,
 		Engine: EngineRun{Version: engineVersion(), Profile: p.EngineProfile, Items: []RunItem{}, Changed: r.Changed, Failed: r.Failed, Blocked: r.Blocked,
-			Stopped: r.Stopped, FailedSteps: orEmpty(r.FailedSteps), Backup: r.Backup, Log: r.Log, FaceitWorse: orEmpty(r.FaceitWorse), Refused: orEmpty(a.Refused)}}
+			Stopped: r.Stopped, FailedSteps: orEmpty(r.FailedSteps), Backup: r.Backup, Log: r.Log, FaceitWorse: orEmpty(r.FaceitWorse), Refused: orEmpty(a.Refused), Warnings: orEmpty(a.Warnings)}}
 	if len(req.Steps) != len(p.Steps) {
 		out.Title += ": " + strings.Join(req.Steps, ", ")
 	}
@@ -283,6 +285,9 @@ func newRun(p Profile, req Request, a runAnswer) ProfileRun {
 	}
 	if len(a.Refused) > 0 {
 		warn = append(warn, "It cannot be applied right now. "+refusedText(a.Refused))
+	}
+	for _, x := range a.Warnings {
+		warn = append(warn, x.Check+": "+appWords(x.Detail))
 	}
 	if r.Blocked > 0 {
 		warn = append(warn, fmt.Sprintf("%d change(s) are blocked by the FACEIT guard and are not made.", r.Blocked))

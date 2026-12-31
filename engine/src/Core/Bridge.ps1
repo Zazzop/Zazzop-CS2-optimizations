@@ -20,12 +20,14 @@ function Invoke-CsBridgeRun($Request) {
     # A preview shows them as well: better to read "close CS2 first" now than after typing the password.
     # Never ignored: the wrong kind of process and missing rights.
     $skip = @(Get-CsRequestValue $Request 'ignore' @() | Where-Object { $_ -notin 'Process', 'Admin' })
-    $refused = @(Test-CsPrerequisites | Where-Object { $_.Status -eq 'fail' -and $skip -notcontains $_.Id -and -not ($preview -and $_.Id -eq 'Admin') })
+    $checks = @(Test-CsPrerequisites)
+    $warnings = @($checks | Where-Object { $_.Status -eq 'warn' })
+    $refused = @($checks | Where-Object { $_.Status -eq 'fail' -and $skip -notcontains $_.Id -and -not ($preview -and $_.Id -eq 'Admin') })
     if ($refused.Count -and -not $preview) {
         foreach ($c in $refused) { Write-Bad "$($c.Check): $($c.Detail)" }
-        return [pscustomobject]@{ Refused = $refused; Run = $null }
+        return [pscustomobject]@{ Refused = $refused; Warnings = $warnings; Run = $null }
     }
-    [pscustomobject]@{ Refused = $refused; Run = (Invoke-CsRun -Profile "$($Request.profile)" @only -Options $options -Preview:$preview) }
+    [pscustomobject]@{ Refused = $refused; Warnings = $warnings; Run = (Invoke-CsRun -Profile "$($Request.profile)" @only -Options $options -Preview:$preview) }
 }
 
 # Every open backup with the state of its entries, for "rollback verify". Live: applied, original or unknown.

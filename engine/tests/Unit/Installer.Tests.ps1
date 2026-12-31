@@ -5,7 +5,7 @@ BeforeAll {
     Import-Module (Join-Path $root 'src\ZazzopCS2.psm1') -Force -DisableNameChecking
     function New-State([hashtable]$Change = @{}) {
         $s = @{ Build = 26200; Revision = 1; Release = '25H2'; Edition = 'Professional'; InstallationType = 'Client'; Architecture = 'AMD64'; Process64 = $true
-            Admin = $true; OtherUser = $null; FreeGB = 100; RebootPending = $false; UpdateInstalling = $false; OnBattery = $false; Running = @() }
+            Admin = $true; OtherUser = $null; FreeGB = 100; RebootPending = $false; UpdateInstalling = $false; OnBattery = $false; Running = @(); Managed = $false }
         foreach ($k in $Change.Keys) { $s[$k] = $Change[$k] }
         [pscustomobject]$s
     }
@@ -48,6 +48,7 @@ Describe 'Prerequisites' {
         @{ Name = 'a pending restart'; Change = @{ RebootPending = $true }; Id = 'Reboot'; Status = 'warn' }
         @{ Name = 'battery power'; Change = @{ OnBattery = $true }; Id = 'Power'; Status = 'warn' }
         @{ Name = 'a running game'; Change = @{ Running = @('cs2') }; Id = 'Games'; Status = 'fail' }
+        @{ Name = 'a company PC'; Change = @{ Managed = $true }; Id = 'Managed'; Status = 'warn' }
     ) {
         $hit = @(Test-CsPrerequisites -State (New-State $Change) | Where-Object Id -EQ $Id)
         $hit.Count | Should -Be 1
