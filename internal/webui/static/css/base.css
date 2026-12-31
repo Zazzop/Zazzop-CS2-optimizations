@@ -35,9 +35,6 @@ html {
   background: var(--bg);
 }
 
-/* A 4K screen without Windows scaling: everything grows with the text. */
-@media (min-width: 2300px) { html { font-size: 17.5px; } }
-@media (min-width: 3200px) { html { font-size: 22px; } }
 
 body {
   margin: 0;
