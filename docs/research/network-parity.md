@@ -72,7 +72,7 @@ Which command replaces which part of the engine, so the PowerShell duplicates ca
 - The engine can also be used alone (docs/ARCHITECTURE.md). Without these scripts it no longer tests the connection by itself.
 - `scripts/NetworkTest.ps1` and `scripts/Dns.ps1` are started only by the engine menu (`src/UI/MenuData.ps1`). `Diagnostics.ps1`
   can go with them, except `Get-CsNetworkPath` and `Get-CsPercentile`, if a part that stays still uses them.
-- The option `ResetTcp` is a parameter of `Install.ps1`, `scripts/Apply.ps1` and `scripts/Preview.ps1`, and an entry in the menu.
+- The option `ResetTcp` is a parameter of `scripts/Apply.ps1` and `scripts/Preview.ps1`, and an entry in the menu.
 - `Dns.ps1`, `Tcp.ps1` and `Network.ps1` must keep their change types (`NicDns`, `TcpSettings`, `TcpRegistry`, `NicProps`,
   `NicPower`): the engine restores its own backups with them, `cs2opt rollback` does not. `src/Validation/Health.ps1` also calls
   `Test-CsDnsSame`.

@@ -5,6 +5,5 @@
 *.out
 /bin/
 /dist/
-/engine/dist/
 test-results.xml
 .claude/

@@ -17,6 +17,7 @@ One app instead of several projects. [docs/SOURCES.md](docs/SOURCES.md) lists wh
 - **Network:** connection monitor, background traffic, TCP settings, MTU test. Changes to the adapter or DNS are measured before and after.
 - **Benchmark:** history, frame time charts, HTML report, consistency, import from CapFrameX and from the CS2 benchmark map.
 - **Hardware profile:** which profile and options fit this PC, and why.
+- **Windows snapshot:** save the state of services, tasks, adapters and settings, and compare it later.
 - Memory report, background software, and a game session that closes programs and opens them again after the game.
 
 ### Changed
