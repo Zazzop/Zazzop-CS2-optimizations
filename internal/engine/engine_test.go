@@ -5,13 +5,16 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
+	files "github.com/Zazzop/Zazzop-CS2-optimizations/engine"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/cli"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/core"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/journal"
@@ -430,5 +433,147 @@ func TestReportsHaveNoNullLists(t *testing.T) {
 		if code := run(tc, line); code != 0 {
 			t.Errorf("%s without --json: %s", line, tc.Stderr)
 		}
+	}
+}
+
+func writeBackup(t *testing.T, tc *cli.TestCtx, name, body string) {
+	t.Helper()
+	p := filepath.Join(BackupDir(tc.Ctx), name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("\xEF\xBB\xBF"+body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const fullBackup = `{"Tool":"Zazzop CS2 Optimizations","Version":1,"Profile":"SafeCompetitive","Steps":["Privacy","Services"],
+ "Registry":[{"Path":"HKLM:\\SOFTWARE\\A","Name":"x","Existed":true,"Kind":"DWord","Value":1},{"Path":"HKLM:\\SOFTWARE\\A","Name":"y","Existed":false}],
+ "Services":[{"Name":"DiagTrack","Start":2}],"Tasks":[{"Path":"\\Microsoft\\Windows\\","Name":"T"}],"QosPolicies":["CS2"],"FutureThing":[{"a":1}],"AppxRemoved":["Microsoft.BingNews"]}`
+
+func TestBackupsAreSessions(t *testing.T) {
+	tc := testCtx(t)
+	if bs, bad, err := Backups(tc.Ctx); err != nil || len(bs)+len(bad) != 0 {
+		t.Fatalf("no folder means no sessions, got %v %v %v", bs, bad, err)
+	}
+	writeBackup(t, tc, "restored/backup-20260102-100000.json", fullBackup)
+	writeBackup(t, tc, "backup-20260102-100000.json", `{"Tool":"Zazzop CS2 Optimizations","Profile":"SafeCompetitive","Registry":[],"Services":[{"Start":2,"Name":"DiagTrack"}]}`)
+	writeBackup(t, tc, "backup-20260103-100000.json", fullBackup)
+	writeBackup(t, tc, "backup-20260104-100000.json", `{"Tool":"other","Registry":[]}`)
+	writeBackup(t, tc, "backup-20260105-100000.json.tmp", `half`)
+	writeBackup(t, tc, "restored/backup-20260101-100000.json", `{"Tool":"Zazzop CS2 Optimizations","Steps":["CPU"],"Registry":[{"Path":"HKCU:\\A","Name":"x"}]}`)
+	bs, bad, err := Backups(tc.Ctx)
+	if err != nil || len(bad) != 1 || len(bs) != 3 {
+		t.Fatalf("got %d backups, damaged %v, %v", len(bs), bad, err)
+	}
+	b := bs[0]
+	if b.ID != "engine-20260103-100000" || b.Command != "windows profile apply safe" || b.Pending() != 6 || b.Created.Hour() != 10 {
+		t.Errorf("newest: %+v, %d pending", b, b.Pending())
+	}
+	var got []string
+	for _, e := range b.Entries {
+		got = append(got, e.Kind+"="+e.Target+"="+string(e.State))
+	}
+	want := `registry=HKLM\SOFTWARE\A\x=applied registry=HKLM\SOFTWARE\A\y=applied service-start=service DiagTrack=applied schtask=\Microsoft\Windows\T=applied ` +
+		`qos-policy=QoS policy CS2=applied futurething=FutureThing=applied appx-remove=appx Microsoft.BingNews=not-reversible`
+	if strings.Join(got, " ") != want {
+		t.Errorf("entries:\n%s\nwant\n%s", strings.Join(got, " "), want)
+	}
+	if half := bs[1]; half.Pending() != 1 || half.Entries[2].State != journal.Applied || half.Entries[0].State != journal.Reverted || len(half.Entries) != 7 {
+		t.Errorf("a half restored run: %d pending of %d", half.Pending(), len(half.Entries))
+	}
+	if old := bs[2]; old.Pending() != 0 || old.Command != "Windows engine: CPU" {
+		t.Errorf("a restored run: %d pending, %q", old.Pending(), old.Command)
+	}
+}
+
+func TestRestoreReportsEveryEntry(t *testing.T) {
+	tc := testCtx(t)
+	writeBackup(t, tc, "backup-20260103-100000.json", fullBackup)
+	bs, _, err := Backups(tc.Ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tc.Runner.Responses[`ps:"call":"restore"`] = answer("== Restoring", `{"Restored":0,"Left":2,"Skipped":0,"Problems":[],"Open":[{"List":"Services","Text":"service DiagTrack","Why":"Failed"},{"List":"FutureThing","Text":"FutureThing","Why":"Unknown"}]}`)
+	rs, err := Restore(tc.Ctx, bs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed := map[string]string{}
+	for _, r := range rs {
+		if !r.OK {
+			failed[r.Target] = r.Error
+		}
+	}
+	if len(rs) != 6 || len(failed) != 2 || failed["service DiagTrack"] != whyOpen["Failed"] || failed["FutureThing"] != whyOpen["Unknown"] {
+		t.Errorf("got %d results, failed: %v", len(rs), failed)
+	}
+	if bs[0].Pending() != 2 {
+		t.Errorf("%d pending after the restore, want 2", bs[0].Pending())
+	}
+	last := tc.Runner.Calls[len(tc.Runner.Calls)-1]
+	if !strings.Contains(last, `"file":"backup-20260103-100000.json"`) {
+		t.Errorf("request: %s", last)
+	}
+
+	bs, _, _ = Backups(tc.Ctx)
+	tc.Runner.Responses[`ps:"call":"restore"`] = answer("", `{"Restored":0,"Left":0,"Skipped":1,"Open":[],"Problems":["backup-1: not trusted"]}`)
+	rs, err = Restore(tc.Ctx, bs[0])
+	if err != nil || rs[0].OK || rs[0].Error != "backup-1: not trusted" || bs[0].Pending() != 6 {
+		t.Errorf("a refused backup must stay listed: %+v %v", rs, err)
+	}
+}
+
+// The engine names what it left in place by its own text. This test compares
+// the Go copy of these texts with the source of the engine.
+func TestListsMatchTheEngine(t *testing.T) {
+	var src strings.Builder
+	_ = fs.WalkDir(files.Files, ".", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && strings.HasSuffix(p, ".ps1") {
+			b, _ := files.Files.ReadFile(p)
+			src.Write(b)
+		}
+		return err
+	})
+	text := map[string]string{}
+	for _, m := range regexp.MustCompile(`(?s)Register-CsChangeType '(\w+)'.*?-Text \{(?: param\(\$Entry\))? ['"](.*?)['"] \}`).FindAllStringSubmatch(src.String(), -1) {
+		text[m[1]] = m[2]
+	}
+	if len(text) != len(lists) {
+		t.Errorf("the engine has %d kinds of changes, Go knows %d", len(text), len(lists))
+	}
+	fields := map[string]any{}
+	var vars []string
+	for _, f := range []string{"Path", "Name", "Value", "Adapter", "Keyword", "ComponentID", "Plan", "Setting"} {
+		fields[f] = "<" + f + ">"
+		vars = append(vars, "$($Entry."+f+")", "<"+f+">")
+	}
+	r := strings.NewReplacer(append(vars, "$Entry", "<entry>")...)
+	for _, l := range lists {
+		f := l.text
+		if f == nil {
+			f = l.target
+		}
+		if got, want := f(rawEntry{fields: fields, value: "<entry>"}), r.Replace(text[l.name]); got != want {
+			t.Errorf("%s: Go says %q, the engine %q", l.name, got, want)
+		}
+	}
+}
+
+func TestVerifyMapsTheLiveState(t *testing.T) {
+	tc := testCtx(t)
+	if s, bad, err := Verify(tc.Ctx, nil); s != nil || bad != nil || err != nil || len(tc.Runner.Calls) != 0 {
+		t.Errorf("without open backups the engine must not start: %v", tc.Runner.Calls)
+	}
+	writeBackup(t, tc, "restored/backup-20260103-100000.json", fullBackup)
+	writeBackup(t, tc, "backup-20260103-100000.json", `{"Tool":"Zazzop CS2 Optimizations","Registry":[{"Path":"HKLM:\\SOFTWARE\\A","Name":"y","Existed":false}]}`)
+	bs, _, err := Backups(tc.Ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tc.Runner.Responses[`ps:"call":"backups"`] = answer("", `{"Backups":[{"File":"backup-20260103-100000.json","Ok":true,"Problem":"","Entries":[{"List":"Registry","Index":0,"Text":"t","Ok":true,"Live":"applied","Detail":""}]},{"File":"backup-20260104-100000.json","Ok":false,"Problem":"x","Entries":[]}]}`)
+	s, bad, err := Verify(tc.Ctx, bs)
+	if err != nil || len(bad) != 0 || len(s) != 1 || s[0].Seq != 2 || s[0].Live != LiveChanged || !s[0].OK {
+		t.Errorf("got %+v %v %v", s, bad, err)
 	}
 }

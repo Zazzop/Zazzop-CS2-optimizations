@@ -108,14 +108,36 @@ function Get-CsNewerChanges([string]$File, $Backup) {
     $again.Count
 }
 
+# After an older run alone was undone, the PC has its original values. A newer backup still holds the value in between for
+# the same settings, and undoing that run later would bring it back. So those entries leave the newer backups.
+function Remove-CsSupersededEntries([string]$File, [string[]]$Done) {
+    $name = Split-Path $File -Leaf
+    foreach ($f in @(Get-CsBackupFiles | Where-Object { [string]::CompareOrdinal($_.Name, $name) -gt 0 })) {
+        try {
+            if (-not (Test-CsTrustedFile $f.FullName)) { continue }
+            $newer = Read-CsBackup $f.FullName
+            $left = New-Object System.Collections.ArrayList; $dropped = 0
+            foreach ($list in $script:ChangeTypes.Keys) {
+                $entries = @(Get-CsBackupEntries $newer $list); [array]::Reverse($entries)
+                foreach ($e in $entries) { if ($Done -contains "$list|$(Get-CsEntryKey $list $e)") { $dropped++ } else { [void]$left.Add([pscustomobject]@{ List = $list; Entry = $e }) } }
+            }
+            foreach ($list in @(Get-CsUnknownLists $newer)) { foreach ($e in @($newer.$list)) { [void]$left.Add([pscustomobject]@{ List = $list; Entry = $e }) } }
+            if (-not $dropped) { continue }
+            Complete-CsBackup ([pscustomobject]@{ File = $f.FullName; Backup = $newer }) $left
+            Write-Skip "$($f.Name): $dropped setting(s) have their original value now and are no longer part of it"
+        } catch { Write-Bad "$($f.Name) could not be updated: $(Get-CsErrorText $_)" }
+    }
+}
+
 function Invoke-CsRestore {
     <#
       Undoes every run, newest first, then moves the finished backups to .\restored. -BackupFile: only this run.
-      Returns one object: Restored (finished backups), Left (entries still to do), Skipped (unreadable files).
+      Returns one object: Restored (finished backups), Left (entries still to do), Skipped (unreadable files),
+      Open (the entries still to do, with the reason) and Problems (why a file was skipped).
     #>
     [CmdletBinding()]
     param([string]$BackupFile)
-    $result = [pscustomobject]@{ Restored = 0; Left = 0; Skipped = 0 }
+    $result = [pscustomobject]@{ Restored = 0; Left = 0; Skipped = 0; Open = @(); Problems = @() }
     if (-not (Test-CsAdmin)) { throw 'Administrator rights are required.' }
     if (-not (Test-Path $script:BackupDir)) { Write-Skip "Nothing to restore (no $script:BackupDir)"; return $result }
     Initialize-CsBackupDir
@@ -136,6 +158,7 @@ function Invoke-CsRestore {
                 Restore-CsBackup $f.FullName $backup $catalog
             } catch {
                 $result.Skipped++
+                $result.Problems += "$($f.Name): $(Get-CsErrorText $_)"
                 Write-Bad "Skipped $($f.Name): $(Get-CsErrorText $_)$(if ($files.Count -gt 1) { '. The other backups are still restored' })."
             }
         })
@@ -145,7 +168,14 @@ function Invoke-CsRestore {
         # What an older backup has put back after this one failed is at its original value: nothing left to do.
         $later = @(for ($k = $i + 1; $k -lt $runs.Count; $k++) { $runs[$k].Done })
         $left = @($runs[$i].Left | Where-Object { $later -notcontains "$($_.List)|$($_.Key)" })
-        try { Complete-CsBackup $runs[$i] $left } catch { $result.Skipped++; Write-Bad "$(Split-Path $runs[$i].File -Leaf) could not be updated: $(Get-CsErrorText $_)"; continue }
+        try { Complete-CsBackup $runs[$i] $left } catch {
+            $result.Skipped++
+            $result.Problems += "$(Split-Path $runs[$i].File -Leaf) could not be updated: $(Get-CsErrorText $_)"
+            Write-Bad $result.Problems[-1]
+            continue
+        }
+        if ($BackupFile) { Remove-CsSupersededEntries $runs[$i].File @($runs[$i].Done) }
+        $result.Open += @($left | ForEach-Object { [pscustomobject]@{ List = $_.List; Text = $_.Text; Why = $_.Why } })
         if ($left.Count) {
             $result.Left += $left.Count
             Write-Bad "$(Split-Path $runs[$i].File -Leaf): $($left.Count) entries are left and stay in the backup. Run Restore again after a reboot."

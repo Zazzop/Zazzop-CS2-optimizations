@@ -34,6 +34,7 @@ Describe 'Restore' {
             New-Backup '20261211-100000' @{ Registry = @(New-Value); FirewallRules = @(@{ Name = 'x' }, @{ Name = 'y' }) }
             $r = Invoke-CsRestore 6>$null
             $r.Left | Should -Be 2; $r.Restored | Should -Be 0
+            @($r.Open | ForEach-Object { "$($_.List) $($_.Why)" }) | Should -Be @('FirewallRules Unknown', 'FirewallRules Unknown')
             $rest = Get-Backup '20261211-100000'
             @($rest.FirewallRules).Count | Should -Be 2
             @($rest.Registry).Count | Should -Be 0
@@ -61,7 +62,21 @@ Describe 'Restore' {
             New-Backup '20261211-100000' @{ Registry = @(New-Value); Services = @(New-Service) }
             New-Backup '20261212-100000' @{ Registry = @(New-Value 'AllowNewsAndInterests' 5) }
             Get-Output { Invoke-CsRestore -BackupFile (Join-Path $dir 'backup-20261211-100000.json') } | Should -Match '1 setting\(s\) of this run were changed again'
+        }
+        It 'does not warn when the newest run is undone' {
+            New-Backup '20261211-100000' @{ Registry = @(New-Value) }
+            New-Backup '20261212-100000' @{ Registry = @(New-Value 'AllowNewsAndInterests' 5) }
             Get-Output { Invoke-CsRestore -BackupFile (Join-Path $dir 'backup-20261212-100000.json') } | Should -Not -Match 'changed again'
+        }
+        It 'a newer run cannot bring back the value in between after an older run alone was undone' {
+            New-Backup '20261211-100000' @{ Registry = @(New-Value); Services = @(New-Service) }
+            New-Backup '20261212-100000' @{ Registry = @((New-Value 'AllowNewsAndInterests' 5), (New-Value 'HideRecommendedSection' 7)); FirewallRules = @(@{ Name = 'x' }) }
+            New-Backup '20261213-100000' @{ Registry = @(New-Value 'AllowNewsAndInterests' 6) }
+            (Invoke-CsRestore -BackupFile (Join-Path $dir 'backup-20261211-100000.json') 6>$null).Restored | Should -Be 1
+            @((Get-Backup '20261212-100000').Registry | ForEach-Object Name) | Should -Be @('HideRecommendedSection')
+            @((Get-Backup '20261212-100000').FirewallRules).Count | Should -Be 1 -Because 'what this version does not know stays'
+            Join-Path $dir 'backup-20261213-100000.json' | Should -Not -Exist -Because 'nothing of it is left to undo'
+            @((Get-Content (Join-Path $dir 'restored\backup-20261213-100000.json') -Raw | ConvertFrom-Json).Registry).Count | Should -Be 1 -Because 'the full copy is kept'
         }
     }
 
@@ -71,6 +86,7 @@ Describe 'Restore' {
             Mock -ModuleName ZazzopCS2 Write-CsBackupFile { throw 'power cut' }
             $r = Invoke-CsRestore 6>$null
             $r.Skipped | Should -Be 1
+            $r.Problems | Should -Match 'power cut'
             @((Get-Backup '20261211-100000').Services).Count | Should -Be 2
             @((Get-Content (Join-Path $dir 'restored\backup-20261211-100000.json') -Raw | ConvertFrom-Json).Services).Count | Should -Be 2
             Join-Path $dir 'restored\backup-20261211-100000.json.tmp' | Should -Not -Exist
