@@ -388,6 +388,7 @@ func runDNSSet(c *cli.Ctx, args []string) error {
 	adapter := fs.Int("adapter", 0, "ifIndex of the adapter (see 'cs2opt network analyze')")
 	ipv6 := fs.Bool("ipv6", false, "also set the provider's IPv6 resolvers")
 	noVerify := fs.Bool("no-verify", false, noVerifyHelp)
+	measure := fs.Bool("measure", true, measureHelp)
 	if err := cli.Parse(fs, args, false); err != nil {
 		return err
 	}
@@ -416,8 +417,13 @@ func runDNSSet(c *cli.Ctx, args []string) error {
 	if err != nil || ss == nil {
 		return err
 	}
+	var effect *effectMeter
+	if *measure && !*noVerify {
+		effect = newEffectMeter(c)
+		effect.dns = dnsLookups(c, a.IfIndex)
+	}
 	rep, err := applyChange(c, ss, changeSpec{
-		Name: "DNS servers of " + a.Name, Count: len(states),
+		Name: "DNS servers of " + a.Name, Count: len(states), Effect: effect,
 		Apply: func() error {
 			for _, st := range states {
 				before, after := st[0], st[1]

@@ -34,6 +34,8 @@ const (
 	srcNICTune  = "https://learn.microsoft.com/en-us/windows-server/networking/technologies/network-subsystem/net-sub-performance-tuning-nics"
 	srcKeywords = "https://learn.microsoft.com/en-us/windows-hardware/drivers/network/enumeration-keywords"
 	srcPowerKW  = "https://learn.microsoft.com/en-us/windows-hardware/drivers/network/standardized-inf-keywords-for-power-management"
+	srcEEEIntel = "https://edc.intel.com/content/www/us/en/design/products/ethernet/adapters-and-devices-user-guide/other-power-options"
+	srcI225     = "https://www.intel.com/content/www/us/en/support/articles/000093989/ethernet-products.html"
 	srcBloat    = "https://www.bufferbloat.net/projects/bloat/wiki/What_can_I_do_about_Bufferbloat/"
 )
 
@@ -184,7 +186,7 @@ func Commands() []*cli.Command {
 		{Path: "network blocker block", Summary: "Block exact relay IPs of chosen POPs (outbound UDP firewall rules)", Mutates: true, Run: runBlockerBlock},
 		{Path: "network blocker unblock", Summary: "Remove CS2OPT-Block rules (one POP or --all)", Mutates: true, Run: runBlockerUnblock},
 		{Path: "network nic", Summary: "NIC advanced properties by RegistryKeyword with evidence classes", Run: runNIC},
-		{Path: "network nic tune", Summary: "Latency profile: EEE/green ethernet off, power saving off (+opt-in interrupt moderation)", Mutates: true, Run: runNICTune},
+		{Path: "network nic tune", Summary: "Adapter profile: Energy-Efficient Ethernet and power saving off, measured before and after", Mutates: true, Run: runNICTune},
 		{Path: "network mtu", Summary: "Largest packet that reaches 1.1.1.1 and the nearest Valve relay in one piece", Run: runMTU},
 		{Path: "network tcp", Summary: "TCP settings and tweak leftovers compared with the Windows defaults (no effect on in-match ping)", Run: runTCP},
 		{Path: "network tcp reset", Summary: "Put changed TCP settings back to the Windows defaults", Mutates: true, Run: runTCPReset},
