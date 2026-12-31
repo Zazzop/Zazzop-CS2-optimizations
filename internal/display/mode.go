@@ -314,3 +314,26 @@ func (modeHandler) Current(_ context.Context, _ journal.Env, e *journal.Entry) (
 	}
 	return nil, errNoSuchMonitor
 }
+
+// MainMonitor is a short description of the primary monitor for other modules.
+type MainMonitor struct {
+	Name     string `json:"name"`
+	Current  Mode   `json:"current"`
+	Native   Size   `json:"native"`
+	MaxHz    int    `json:"maxHz"`          // at any resolution
+	MaxHzNow int    `json:"maxHzAtCurrent"` // at the current one
+}
+
+// Main describes the primary monitor. Read-only.
+func Main() (MainMonitor, error) {
+	ms, _, _, err := monitorModes()
+	if err != nil {
+		return MainMonitor{}, err
+	}
+	for _, m := range ms {
+		if m.Primary || len(ms) == 1 {
+			return MainMonitor{m.Name, m.Current, m.Native, m.MaxHz, m.MaxHzNow}, nil
+		}
+	}
+	return MainMonitor{}, errNoDisplays
+}
