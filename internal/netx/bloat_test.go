@@ -81,6 +81,8 @@ func TestBloatInvalidPhasesAreNeverGraded(t *testing.T) {
 			stalled.Rate[i].Bytes = stalled.Rate[i-i%10+3].Bytes
 		}
 	}
+	refused := stalled
+	refused.LastErr = "HTTP 403"
 	dead := loadObs{Start: t0, Stop: t0.Add(15 * time.Second), Warmup: 3 * time.Second, LastErr: "HTTP 429"}
 	cases := []struct {
 		name   string
@@ -93,6 +95,7 @@ func TestBloatInvalidPhasesAreNeverGraded(t *testing.T) {
 		{"budget too small", short, timed(150, constant(21)), idle, []string{"--max-mb", "900 Mbps"}},
 		{"line too fast for the cap", tooFast, timed(150, constant(21)), idle, []string{"too fast", "--warmup 1s"}},
 		{"stalled transfer", stalled, timed(150, constant(21)), idle, []string{"stalled"}},
+		{"server refuses", refused, timed(150, constant(21)), idle, []string{"refused", "HTTP 403", "nothing about your line"}},
 		{"too few probes", steadyLoad(50, 15*time.Second), timed(35, constant(21)), idle, []string{"probes fell into the loaded time"}},
 		{"nearly all lost", steadyLoad(50, 15*time.Second), timed(150, func(i int) float64 {
 			if i%10 == 0 {

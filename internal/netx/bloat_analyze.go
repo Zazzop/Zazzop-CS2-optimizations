@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -176,6 +177,9 @@ func checkLoad(o loadObs, probes Stats, r bloatRules) string {
 		return why + fmt.Sprintf(" because the --max-mb budget ran out at %.0f Mbps: use --max-mb %d or more (it really transfers that much data)", o.mbps(), mb)
 	}
 	if a := activeShare(o); a < r.MinActive {
+		if strings.HasPrefix(o.LastErr, "HTTP 4") {
+			return "the speed-test server refused to transfer more data (" + o.LastErr + "). This says nothing about your line: wait some minutes before the next test, or use --endpoint"
+		}
 		why := fmt.Sprintf("the transfer stalled: data was moving in only %.0f%% of the loaded time", a*100)
 		if o.LastErr != "" {
 			why += "; last transfer error: " + o.LastErr
