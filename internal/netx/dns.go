@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/netip"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -229,7 +230,11 @@ func dnsAdvice(rows []DNSRow) (recommended, text string) {
 		return best.Provider, fmt.Sprintf("%s is clearly faster here: %s ms instead of %s ms. Names are found faster, the ping in a match stays the same. Change with: cs2opt network dns set --provider %s",
 			best.Provider, fmtMS(best.Cached.P50), fmtMS(cur.Cached.P50), best.Provider)
 	}
-	return "", fmt.Sprintf("keep the current DNS server (%s ms). The best other one, %s, is not clearly faster (%s ms)", fmtMS(cur.Cached.P50), best.Provider, fmtMS(best.Cached.P50))
+	verdict := "is not clearly faster"
+	if gain <= 0 {
+		verdict = "is not faster"
+	}
+	return "", fmt.Sprintf("keep the current DNS server (%s ms). The best other one, %s, %s (%s ms)", fmtMS(cur.Cached.P50), best.Provider, verdict, fmtMS(best.Cached.P50))
 }
 
 // benchmarkDNS queries every server concurrently (each server sequentially).
@@ -346,6 +351,22 @@ func readStaticDNS(reg core.Registry, family, guid string) ([]string, error) {
 	}
 	// Windows sometimes pads the value with NUL characters.
 	return splitList(strings.ReplaceAll(v.Str, "\x00", " ")), nil
+}
+
+// privateDNS lists the servers in use that sit in a private network, are not
+// the router, and are missing in want. Names only they know would be lost.
+func privateDNS(inUse, want []string) []string {
+	gw := ""
+	if rt, err := defaultRoute(); err == nil {
+		gw = rt.NextHop.String()
+	}
+	var out []string
+	for _, s := range inUse {
+		if a, err := netip.ParseAddr(s); err == nil && a.IsPrivate() && s != gw && !slices.Contains(want, s) {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // customDNS sorts addresses typed by the user into the two families.
@@ -493,6 +514,9 @@ func runDNSSet(c *cli.Ctx, args []string) error {
 	if eff, err := effectiveDNS(c, a.IfIndex); err == nil {
 		if v := effectiveV4(eff); len(v) > 0 && len(plan.Changes) > 0 {
 			plan.Changes[0].Note = "currently in use: " + strings.Join(v, ", ")
+			if own := privateDNS(v, want4); len(own) > 0 {
+				plan.Warning = strings.Join(own, ", ") + " will no longer be asked. This is a server of a private network, not your router: names of a company, VPN or home server may stop working without it. " + plan.Warning
+			}
 		}
 	}
 	ss, err := c.Gate(plan)

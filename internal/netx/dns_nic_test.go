@@ -189,6 +189,18 @@ func TestDNSSetCustomServersAndPaddedValue(t *testing.T) {
 	}
 }
 
+func TestPrivateDNSIsNamedBeforeItIsLost(t *testing.T) {
+	withSys(t, nil)
+	rt, err := defaultRoute()
+	if err != nil {
+		t.Fatal(err)
+	}
+	inUse := []string{rt.NextHop.String(), "10.20.30.5", "10.20.30.6", "8.8.8.8"}
+	if got := privateDNS(inUse, []string{"10.20.30.6"}); strings.Join(got, ",") != "10.20.30.5" {
+		t.Errorf("%v", got)
+	}
+}
+
 func TestDNSAdvice(t *testing.T) {
 	row := func(p string, ms, success float64) DNSRow {
 		return DNSRow{Provider: p, Server: p, SuccessPct: success, Cached: ComputeStats(timed(10, constant(ms)))}
