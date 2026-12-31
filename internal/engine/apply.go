@@ -16,7 +16,7 @@ import (
 const profileApplyUsage = "Without --apply this shows every change and changes nothing.\n" +
 	"  cs2opt windows profile apply --profile safe                          preview\n" +
 	"  cs2opt windows profile apply --profile safe --apply                  apply, after a question\n" +
-	"  cs2opt windows profile apply --profile performance --skip-apps       keep all built-in apps\n" +
+	"  cs2opt windows profile apply --profile performance --remove-apps     also remove built-in apps\n" +
 	"  cs2opt windows profile apply --profile safe --steps Network,GPU      only these steps\n" +
 	"Everything except removed apps can be undone: cs2opt rollback --last --apply"
 
@@ -121,7 +121,7 @@ func runProfileApply(c *cli.Ctx, args []string) error {
 	if err != nil {
 		return err
 	}
-	picked, err := pickSteps(p, *steps, fs.Lookup("skip-apps").Value.String() == "true")
+	picked, err := pickSteps(p, *steps, fs.Lookup("remove-apps").Value.String() == "true")
 	if err != nil {
 		return err
 	}
@@ -140,8 +140,9 @@ func splitList(s string) []string {
 }
 
 // pickSteps returns the steps to run. All of them are named, so the engine
-// never falls back to "everything", which would include the removal of apps.
-func pickSteps(p Profile, only string, skipApps bool) ([]string, error) {
+// never falls back to "everything". Apps are removed only when that is asked
+// for: it is the one step a rollback cannot undo.
+func pickSteps(p Profile, only string, removeApps bool) ([]string, error) {
 	out := slices.Clone(p.Steps)
 	if wanted := splitList(only); len(wanted) > 0 {
 		out = nil
@@ -153,7 +154,10 @@ func pickSteps(p Profile, only string, skipApps bool) ([]string, error) {
 			out = append(out, p.Steps[i])
 		}
 	}
-	if skipApps {
+	if !removeApps {
+		if only != "" && slices.Contains(out, appsStep) {
+			return nil, fmt.Errorf("%w: the step Apps cannot be undone, so it also needs --remove-apps", cli.ErrUsage)
+		}
 		out = slices.DeleteFunc(out, func(s string) bool { return s == appsStep })
 	}
 	if len(out) == 0 {
@@ -180,7 +184,7 @@ func applyProfile(c *cli.Ctx, p Profile, req Request) error {
 	}
 	if len(plan.Changes) > 0 && !c.Opts.JSON {
 		c.UI.Header("What " + p.Title + " costs")
-		for _, x := range p.Costs {
+		for _, x := range doc.Costs {
 			c.UI.Println("  - " + x)
 		}
 	}
@@ -256,8 +260,17 @@ func newRun(p Profile, req Request, a runAnswer) ProfileRun {
 	out := ProfileRun{Title: p.Title, Profile: p.ID, Changes: []ProfileChange{}, Costs: p.Costs,
 		Engine: EngineRun{Version: engineVersion(), Profile: p.EngineProfile, Items: []RunItem{}, Changed: r.Changed, Failed: r.Failed, Blocked: r.Blocked,
 			Stopped: r.Stopped, FailedSteps: orEmpty(r.FailedSteps), Backup: r.Backup, Log: r.Log, FaceitWorse: orEmpty(r.FaceitWorse), Refused: orEmpty(a.Refused), Warnings: orEmpty(a.Warnings)}}
-	if len(req.Steps) != len(p.Steps) {
+	switch all := slices.DeleteFunc(slices.Clone(p.Steps), func(s string) bool { return s == appsStep }); {
+	case !slices.Contains(req.Steps, appsStep):
+		if len(req.Steps) != len(all) {
+			out.Title += ": " + strings.Join(req.Steps, ", ")
+		}
+	case len(req.Steps) == len(p.Steps):
+		out.Title += " and app removal"
+		out.Costs = slices.Concat(p.Costs, p.AppCosts)
+	default:
 		out.Title += ": " + strings.Join(req.Steps, ", ")
+		out.Costs = slices.Concat(p.Costs, p.AppCosts)
 	}
 	apps := 0
 	for _, x := range r.Items {
@@ -278,7 +291,7 @@ func newRun(p Profile, req Request, a runAnswer) ProfileRun {
 	}
 	var warn []string
 	if apps > 0 {
-		warn = append(warn, fmt.Sprintf("%d built-in app(s) are removed for good; rollback does not bring them back. Use --skip-apps to keep them.", apps))
+		warn = append(warn, fmt.Sprintf("%d built-in app(s) are removed for good; rollback does not bring them back. Leave out --remove-apps to keep them.", apps))
 	}
 	if n := out.Irreversible - apps; n > 0 {
 		warn = append(warn, fmt.Sprintf("%d more change(s) delete data for good, see the notes.", n))

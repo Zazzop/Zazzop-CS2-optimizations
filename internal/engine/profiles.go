@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -35,6 +36,7 @@ type Profile struct {
 	Summary       string   `json:"summary"`
 	Tier          string   `json:"tier"`
 	Costs         []string `json:"costs"`
+	AppCosts      []string `json:"appCosts"` // only with --remove-apps
 	Steps         []string `json:"steps"`
 	RemovesApps   bool     `json:"removesApps"`
 }
@@ -51,9 +53,13 @@ func readProfile(id string) (Profile, error) {
 		}
 		summary, _ := m["Summary"].(string)
 		tier, _ := m["Tier"].(string)
-		out := Profile{ID: id, EngineProfile: p.engine, Title: p.title, Summary: appWords(summary), Tier: tier, Costs: texts(m["Costs"]), Steps: texts(m["Steps"])}
-		for i := range out.Costs {
-			out.Costs[i] = appWords(out.Costs[i])
+		out := Profile{ID: id, EngineProfile: p.engine, Title: p.title, Summary: appWords(summary), Tier: tier, Costs: []string{}, AppCosts: []string{}, Steps: texts(m["Steps"])}
+		for _, x := range texts(m["Costs"]) {
+			if appCost.MatchString(x) {
+				out.AppCosts = append(out.AppCosts, appWords(x))
+			} else {
+				out.Costs = append(out.Costs, appWords(x))
+			}
 		}
 		out.RemovesApps = slices.Contains(out.Steps, appsStep)
 		return out, nil
@@ -78,8 +84,11 @@ var appNames = sync.OnceValue(func() *strings.Replacer {
 	return strings.NewReplacer(r...)
 })
 
-// appsStep is the one step that cannot be undone.
+// appsStep cannot be undone, so it only runs when it is asked for by name.
 const appsStep = "Apps"
+
+// appCost finds the costs of that step in the list of a profile.
+var appCost = regexp.MustCompile(`(?i)\b(apps?|Clock|Game Bar|Paint)\b.*\bremoved\b|removed built-in apps`)
 
 // Option is a switch of "windows profile apply".
 type Option struct {
@@ -92,7 +101,7 @@ type Option struct {
 }
 
 var options = []Option{
-	{Name: "skip-apps", Type: "switch", Summary: "Keep all built-in apps. Removed apps are the only change that cannot be undone here"},
+	{Name: "remove-apps", Type: "switch", Summary: "Also remove built-in apps. This cannot be undone: only Microsoft Store brings them back"},
 	{Name: "keep-printer", Type: "switch", Summary: "Keep printing and scanning although no printer is installed now", engine: "KeepPrinter"},
 	{Name: "keep-bluetooth", Type: "switch", Summary: "Keep Bluetooth although no adapter is found now", engine: "KeepBluetooth"},
 	{Name: "keep-wifi", Type: "switch", Summary: "Keep Wi-Fi although no adapter is found now", engine: "KeepWifi"},
@@ -194,6 +203,10 @@ func runProfileList(c *cli.Ctx, args []string) error {
 			c.UI.Println("  Steps: " + strings.Join(p.Steps, ", "))
 			c.UI.Println("  Costs:")
 			for _, x := range p.Costs {
+				c.UI.Println("    - " + x)
+			}
+			c.UI.Println("  Only with --remove-apps, and not undoable:")
+			for _, x := range p.AppCosts {
 				c.UI.Println("    - " + x)
 			}
 		}

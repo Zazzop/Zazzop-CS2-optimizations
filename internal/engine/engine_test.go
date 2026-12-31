@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -256,7 +257,7 @@ const plannedRun = `{"Refused":[],"Warnings":[{"Id":"Managed","Check":"Owner","S
 func TestProfileApplyPreview(t *testing.T) {
 	tc := testCtx(t)
 	tc.Runner.Responses[`ps:"preview":true`] = answer("== Services", plannedRun)
-	if code := run(tc, "windows profile apply --profile safe --json"); code != 0 {
+	if code := run(tc, "windows profile apply --profile safe --remove-apps --json"); code != 0 {
 		t.Fatal(code, tc.Stderr.String())
 	}
 	var r ProfileRun
@@ -267,7 +268,7 @@ func TestProfileApplyPreview(t *testing.T) {
 	if dec.More() {
 		t.Error("a second document was printed")
 	}
-	if r.Applied || len(r.Changes) != 3 || len(r.Engine.Items) != 4 || r.Irreversible != 1 || r.Title != "Safe Optimization" || len(r.Costs) == 0 {
+	if r.Applied || len(r.Changes) != 3 || len(r.Engine.Items) != 4 || r.Irreversible != 1 || r.Title != "Safe Optimization and app removal" || len(r.Costs) == 0 {
 		t.Errorf("unexpected preview: %+v", r)
 	}
 	if r.Changes[0].Note != "Yazdırma" || r.Changes[1].Note != "" {
@@ -279,6 +280,38 @@ func TestProfileApplyPreview(t *testing.T) {
 	}
 	if n := len(tc.Runner.Calls); n != 1 {
 		t.Errorf("a preview must start one read-only run, not %d", n)
+	}
+}
+
+// Removed apps do not come back, so no profile removes one unless it is told to.
+func TestAppsStayUnlessAsked(t *testing.T) {
+	for _, x := range profiles {
+		p, err := readProfile(x.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(p.AppCosts) == 0 && x.id != "aggressive" {
+			t.Errorf("%s: no app costs found", x.id)
+		}
+		for _, cost := range p.Costs {
+			if strings.Contains(cost, "emoved") && !strings.HasPrefix(cost, "Recall") {
+				t.Errorf("%s: %q belongs to the app costs", x.id, cost)
+			}
+		}
+		for flags, want := range map[string]bool{"": false, " --remove-apps": true, " --steps Services,Apps --remove-apps": true, " --steps Services --remove-apps": false} {
+			tc := testCtx(t)
+			tc.Runner.Responses["ps:"] = answer("", plannedRun)
+			if code := run(tc, "windows profile apply --json --profile "+x.id+flags); code != 0 {
+				t.Fatal(tc.Stderr.String())
+			}
+			var req Request
+			if err := json.Unmarshal([]byte(strings.TrimPrefix(tc.Runner.Calls[0], "ps:")), &req); err != nil {
+				t.Fatal(err)
+			}
+			if got := slices.Contains(req.Steps, appsStep); got != want || len(req.Steps) == 0 {
+				t.Errorf("%s%s: apps step %v, want %v (steps %v)", x.id, flags, got, want, req.Steps)
+			}
+		}
 	}
 }
 
@@ -354,7 +387,7 @@ func TestProfileApply(t *testing.T) {
 func TestProfileApplyArguments(t *testing.T) {
 	tc := testCtx(t)
 	tc.Runner.Responses["ps:"] = answer("", plannedRun)
-	if code := run(tc, "windows profile apply --profile performance --skip-apps --keep-printer --keep-startup Discord,Steam --power-profile amdx3d --prefer-wifi-5ghz --json"); code != 0 {
+	if code := run(tc, "windows profile apply --profile performance --keep-printer --keep-startup Discord,Steam --power-profile amdx3d --prefer-wifi-5ghz --json"); code != 0 {
 		t.Fatal(tc.Stderr.String())
 	}
 	var req Request
@@ -367,7 +400,7 @@ func TestProfileApplyArguments(t *testing.T) {
 	if o := req.Options; len(o) != 4 || o["KeepPrinter"] != true || o["KeepStartup"] != "Discord,Steam" || o["PowerProfile"] != "AmdX3D" || o["PreferWifi5GHz"] != true {
 		t.Errorf("unexpected options: %v", o)
 	}
-	for _, bad := range []string{"", "--profile turbo", "--profile safe --steps Kernel", "--profile safe --steps Apps --skip-apps", "--profile safe --power-profile warp", "--profile safe extra"} {
+	for _, bad := range []string{"", "--profile turbo", "--profile safe --steps Kernel", "--profile safe --steps Apps", "--profile safe --power-profile warp", "--profile safe extra"} {
 		tc := testCtx(t)
 		if code := run(tc, "windows profile apply --json "+bad); code != cli.ExitUsage {
 			t.Errorf("%q: exit code %d, want %d", bad, code, cli.ExitUsage)
