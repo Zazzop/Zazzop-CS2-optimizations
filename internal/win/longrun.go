@@ -297,6 +297,9 @@ func (p *progressLine) text() string {
 
 // Set records a percentage.
 func (p *progressLine) Set(v float64) {
+	if p.c.UI.Sink != nil {
+		p.c.UI.Sink(core.Event{Kind: "progress", Text: p.label, Done: int(v), Total: 100})
+	}
 	p.mu.Lock()
 	p.pct, p.has = v, true
 	tenth := int(v / 10)

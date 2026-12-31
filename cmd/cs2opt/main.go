@@ -1,4 +1,4 @@
-// Command cs2opt is the CS2 Competitive Optimizer CLI.
+// Command cs2opt is Zazzop CS2 Optimizations: app window and command line.
 package main
 
 import (
@@ -56,6 +56,11 @@ func run() int {
 		Reg:   reg,
 		Paths: paths, Cfg: cfg, Log: log, Opts: opts,
 		Elevated: elevated, Argv: os.Args, ForeignUserSID: foreign,
+	}
+	if len(rest) == 0 && len(os.Args) == 1 && core.OwnsConsole() {
+		// Started from Explorer: show the window, not a console menu.
+		core.DropConsole()
+		rest = []string{"ui"}
 	}
 	return app.Build().Execute(c, rest)
 }

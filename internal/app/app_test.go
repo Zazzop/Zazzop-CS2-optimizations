@@ -1,6 +1,7 @@
 package app
 
 import (
+	"flag"
 	"strings"
 	"testing"
 
@@ -230,5 +231,22 @@ func TestScanTimings(t *testing.T) {
 	}
 	if out := tc.Stdout.String(); !strings.Contains(out, "Time per check") || !strings.Contains(out, "power: active plan") {
 		t.Errorf("no times in:\n%s", out)
+	}
+}
+
+// The app window builds its forms by asking every command for --help: that
+// must list the flags and must not touch the system.
+func TestHelpListsFlagsAndDoesNothing(t *testing.T) {
+	for _, cmd := range Build().Commands() {
+		if cmd.Hidden {
+			continue
+		}
+		tc := cli.NewTestCtx(t.TempDir(), "", false)
+		called := false
+		tc.OnFlags = func(*flag.FlagSet) { called = true }
+		_ = cmd.Run(tc.Ctx, []string{"--help"})
+		if !called || len(tc.Runner.Calls) != 0 {
+			t.Errorf("%s: flags listed %v, ran %q", cmd.Path, called, tc.Runner.Calls)
+		}
 	}
 }

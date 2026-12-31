@@ -49,6 +49,9 @@ type Ctx struct {
 	ForeignUserSID string
 	// Argv is the original command line (for elevation relaunch and journal).
 	Argv []string
+	// OnFlags, when set, receives a command's flags right before parsing
+	// (the app window builds its forms from them).
+	OnFlags func(*flag.FlagSet)
 
 	store   *journal.Store
 	session *journal.Session
@@ -319,6 +322,9 @@ func (c *Ctx) Flags(cmd string, usage string) *flag.FlagSet {
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	fs.SetOutput(c.UI.Err)
 	fs.Usage = func() {
+		if c.OnFlags != nil {
+			c.OnFlags(fs)
+		}
 		fmt.Fprintf(c.UI.Err, "Usage: cs2opt %s [flags]\n", cmd)
 		if usage != "" {
 			fmt.Fprintln(c.UI.Err, usage)

@@ -12,6 +12,7 @@ import (
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/netx"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/power"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/system"
+	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/webui"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/win"
 )
 
@@ -57,12 +58,18 @@ func Build() *cli.App {
 	a.Group("rollback", "Undo any change this tool made")
 	a.Group("tools", "Helper tools (PresentMon) status and download")
 	a.Group("optimize", "Measure, apply, verify, keep or roll back: profiles and selected recommendations")
+	a.Group("ui", "The app window: dashboard and all modules")
+	a.Group("menu", "Interactive menu in the terminal")
 	a.Group("version", "Show version and build information")
 	a.Group("doctor", "Self-check of cs2opt: folders, settings, history, backups, tools")
 	a.Group("data", "cs2opt's own history and settings: status, check, export, import, backup, restore")
 
 	a.Add(&cli.Command{Path: "version", Summary: "Show version, commit, build time and toolchain", Run: runVersion},
 		&cli.Command{Path: "doctor", Summary: "Check cs2opt itself: folders, settings, history, backups, helper tools", Run: runDoctor})
+	a.Add(&cli.Command{Path: "menu", Summary: "Interactive menu in the terminal", Hidden: true, Run: func(c *cli.Ctx, _ []string) error {
+		a.RunMenu(c)
+		return nil
+	}})
 	a.Add(dataCommands()...)
 	a.Add(rollbackCommands()...)
 	a.Add(analysisCommands(a)...)
@@ -70,6 +77,8 @@ func Build() *cli.App {
 	for _, m := range modules {
 		a.Add(m()...)
 	}
+
+	a.Add(webui.Commands(a)...)
 
 	addAliases(a)
 

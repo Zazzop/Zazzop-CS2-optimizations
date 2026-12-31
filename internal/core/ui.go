@@ -38,12 +38,33 @@ type UI struct {
 	// Interactive is true when stdin is a console; confirmations are refused
 	// otherwise unless --yes was given.
 	Interactive bool
+	// Sink receives status lines, progress and live data in structured form.
+	// The app window sets it; on the command line it is nil.
+	Sink func(Event)
 	// JSONDocs counts the documents EmitJSON produced (also collected ones),
 	// so the framework can tell whether a command already has its result.
 	JSONDocs int
 	mu       sync.Mutex
 	collect  *[]any
 	emitted  int
+}
+
+// Event is one structured status message for a front end.
+type Event struct {
+	// Kind is info, ok, warn, fail, step (long work started), progress or data.
+	Kind  string `json:"kind"`
+	Text  string `json:"text,omitempty"`
+	Done  int    `json:"done,omitempty"`
+	Total int    `json:"total,omitempty"`
+	Data  any    `json:"data,omitempty"`
+}
+
+// Live hands an intermediate result (one sample of a running measurement) to
+// the front end. Without one it does nothing: the final result has the data.
+func (u *UI) Live(v any) {
+	if u.Sink != nil {
+		u.Sink(Event{Kind: "data", Data: v})
+	}
 }
 
 // NewUI builds a UI on the process's standard streams.
@@ -96,7 +117,10 @@ func (u *UI) Header(title string) {
 }
 
 // Status messages always go to stderr so they never corrupt JSON on stdout.
-func (u *UI) status(tag, msg string) {
+func (u *UI) status(kind, tag, msg string) {
+	if u.Sink != nil {
+		u.Sink(Event{Kind: kind, Text: msg})
+	}
 	if u.Quiet {
 		return
 	}
@@ -105,10 +129,16 @@ func (u *UI) status(tag, msg string) {
 	fmt.Fprintf(u.Err, "%s %s\n", tag, msg)
 }
 
-func (u *UI) Info(format string, a ...any) { u.status(u.Blue("[i]"), fmt.Sprintf(format, a...)) }
-func (u *UI) OK(format string, a ...any)   { u.status(u.Green("[✓]"), fmt.Sprintf(format, a...)) }
-func (u *UI) Warn(format string, a ...any) { u.status(u.Yellow("[!]"), fmt.Sprintf(format, a...)) }
-func (u *UI) Fail(format string, a ...any) { u.status(u.Red("[✗]"), fmt.Sprintf(format, a...)) }
+func (u *UI) Info(format string, a ...any) {
+	u.status("info", u.Blue("[i]"), fmt.Sprintf(format, a...))
+}
+func (u *UI) OK(format string, a ...any) { u.status("ok", u.Green("[✓]"), fmt.Sprintf(format, a...)) }
+func (u *UI) Warn(format string, a ...any) {
+	u.status("warn", u.Yellow("[!]"), fmt.Sprintf(format, a...))
+}
+func (u *UI) Fail(format string, a ...any) {
+	u.status("fail", u.Red("[✗]"), fmt.Sprintf(format, a...))
+}
 
 // KV prints aligned key/value pairs.
 func (u *UI) KV(pairs [][2]string) {
@@ -229,6 +259,9 @@ type Spinner struct {
 // not a terminal.
 func (u *UI) Spin(msg string) *Spinner {
 	s := &Spinner{u: u, msg: msg, stop: make(chan struct{}), done: make(chan struct{})}
+	if u.Sink != nil {
+		u.Sink(Event{Kind: "step", Text: msg})
+	}
 	if u.Quiet || !IsTerminal(os.Stderr) {
 		close(s.done)
 		return s
@@ -265,7 +298,13 @@ func (s *Spinner) Stop() {
 
 // Progress prints a progress bar line (overwritten in place on terminals).
 func (u *UI) Progress(label string, done, total int) {
-	if u.Quiet || total <= 0 {
+	if total <= 0 {
+		return
+	}
+	if u.Sink != nil {
+		u.Sink(Event{Kind: "progress", Text: label, Done: done, Total: total})
+	}
+	if u.Quiet {
 		return
 	}
 	const width = 30
