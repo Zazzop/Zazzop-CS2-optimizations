@@ -369,7 +369,7 @@ func runNVProfileApply(c *cli.Ctx, args []string) error {
 	}
 	var todo []change
 	plan := cli.Plan{Title: "NVIDIA driver settings for CS2 (profile: " + p.Name + ")",
-		Warning: "Restart CS2 afterwards. No CS2 measurement shows a gain for every PC: compare with cs2opt bench."}
+		Warning: "Restart CS2 afterwards. No CS2 measurement shows a gain for every PC: compare with 'cs2opt benchmark run'."}
 	for n, w := range want {
 		at := slices.IndexFunc(drsSettings, func(x drsSettingInfo) bool { return strings.EqualFold(x.id, w) })
 		if at < 0 {
