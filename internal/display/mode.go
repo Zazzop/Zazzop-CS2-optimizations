@@ -126,7 +126,7 @@ func monitorModes() ([]MonitorModes, []ScalingState, []Display, error) {
 	return out, ss, ds, nil
 }
 
-const customResolution = "A resolution that is not in the list needs a custom resolution: NVIDIA Control Panel › Change resolution › Customize, or AMD Software › Settings › Display › Custom Resolutions. The monitor must support it; this app does not create one."
+const customResolution = "A resolution that is not in the list needs a custom resolution: NVIDIA Control Panel › Change resolution › Customize, or AMD Software › Settings › Display › Custom Resolutions. This app does not create one: a mode the monitor cannot show may damage it, and some makers (ZOWIE) then end the warranty."
 
 func runMode(c *cli.Ctx, args []string) error {
 	fs := c.Flags("display mode", "Read-only. All resolutions Windows offers for each monitor, with the highest refresh rate of each.")

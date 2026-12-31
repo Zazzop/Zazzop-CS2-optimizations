@@ -246,6 +246,8 @@ func Commands() []*cli.Command {
 		{Path: "display mode", Summary: "All resolutions and refresh rates of each monitor", Run: runMode},
 		{Path: "display mode set", Summary: "Set resolution and refresh rate; goes back by itself unless you confirm", Mutates: true, Run: runModeSet},
 		{Path: "display mode keep", Summary: "Confirm a display mode change that is waiting", Run: runKeep("display mode keep")},
+		{Path: "display profiles", Summary: "Setups for competitive play (4:3 black bars, stretched, ZOWIE menu) and if this monitor can do them", Run: runProfiles},
+		{Path: "display profile show", Summary: "The steps of one display profile", Run: runProfileShow},
 	}
 }
 

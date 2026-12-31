@@ -15,13 +15,17 @@ import (
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/journal"
 )
 
+// The control panel texts follow the makers' own help pages, read on 2026-12-31:
+// nvidia.com/content/Control-Panel-Help (Adjust Desktop Size and Position),
+// amd.com support article DH3-019, intel.com support articles 000100754 and
+// 000058312.
 const (
 	kindScaling = "display-scaling"
 	kindMode    = "display-mode"
 
 	nvidiaPath = "NVIDIA Control Panel › Display › Adjust desktop size and position (or NVIDIA App › System › Displays): choose the scaling, 'Perform scaling on: GPU' and 'Override the scaling mode set by games and programs'"
 	amdPath    = "AMD Software › Settings (gear) › Display › GPU Scaling and Scaling Mode"
-	intelPath  = "Intel Graphics Software › Display › Scale (older: Intel Graphics Command Center › Display › General › Scale)"
+	intelPath  = "Intel Graphics Software › Display: Scaling Mode 'GPU Scaling', then Scaling Method (older: Intel Graphics Command Center › Display › Scale, visible only at a resolution below the monitor's own)"
 )
 
 func init() {
