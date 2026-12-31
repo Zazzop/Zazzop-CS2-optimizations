@@ -44,6 +44,7 @@ type DisplayDevice struct {
 	DeviceID uint32
 	SubSysID uint32
 	VRAM     uint64 // DedicatedVideoMemory
+	LUID     LUID
 	Software bool
 }
 
@@ -107,7 +108,7 @@ var EnumDisplayAdapters = func() ([]DisplayDevice, error) {
 			continue
 		}
 		out = append(out, DisplayDevice{Name: windows.UTF16ToString(d.Description[:]), VendorID: d.VendorID,
-			DeviceID: d.DeviceID, SubSysID: d.SubSysID, VRAM: uint64(d.DedicatedVideoMemory),
+			DeviceID: d.DeviceID, SubSysID: d.SubSysID, VRAM: uint64(d.DedicatedVideoMemory), LUID: LUID{d.LuidLow, d.LuidHigh},
 			Software: d.Flags&dxgiAdapterFlagSoftware != 0 || d.VendorID == 0x1414})
 	}
 	return out, nil

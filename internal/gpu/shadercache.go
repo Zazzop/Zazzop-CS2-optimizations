@@ -64,6 +64,7 @@ func KnownCacheDirs(steamLibs []string) []CacheDir {
 		ll := filepath.Join(prof, "AppData", "LocalLow", "NVIDIA")
 		add("NVIDIA DirectX (LocalLow)", filepath.Join(ll, "DXCache"), "newer drivers")
 		add("NVIDIA per-driver DX", filepath.Join(ll, "PerDriverVersion", "DXCache"), "drivers ~545+")
+		add("Intel (LocalLow)", filepath.Join(prof, "AppData", "LocalLow", "Intel", "ShaderCache"), "path unverified")
 		add("NVIDIA per-driver GL", filepath.Join(ll, "PerDriverVersion", "GLCache"), "")
 	}
 	for _, lib := range steamLibs {

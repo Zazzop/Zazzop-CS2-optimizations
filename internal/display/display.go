@@ -1,7 +1,8 @@
-// Package display analyses monitors ("ZOWIE Monitor"): active displays,
-// current mode, supported refresh rates, DPI scaling and the monitor model.
-// It is read-only: GPU scaling mode (NVIDIA App) and monitor OSD
-// features (DyAc, Black eQualizer, picture modes) have no documented API.
+// Package display analyses and sets up monitors ("ZOWIE Monitor"): active
+// displays, resolution, refresh rate, black bars or stretched picture, DPI
+// scaling and the monitor model. Every change goes back by itself unless it is
+// confirmed (guard.go). Monitor OSD features (DyAc, Black eQualizer, picture
+// modes) have no documented API: the user sets them by hand.
 package display
 
 import (
@@ -184,7 +185,7 @@ func Analyze(d Display) Analysis {
 		a.Notes = append(a.Notes, "BenQ ZOWIE: DyAc/DyAc+/DyAc 2, Black eQualizer, Color Vibrance, AMA and picture modes are OSD (or S.Switch) settings — no documented Windows API can read or set them. Set them on the monitor; DyAc needs the monitor's max refresh (e.g. XL2546K: 240 Hz) and is incompatible with VRR.")
 	}
 	if a.Native.Width > 0 && d.Current.Width > 0 && d.Current.Width*a.Native.Height != a.Native.Width*d.Current.Height {
-		a.Notes = append(a.Notes, fmt.Sprintf("desktop runs %dx%d on a %dx%d panel (different aspect). In-game 4:3 stretch vs black bars depends on the GPU scaling mode (NVIDIA App › System › Displays, or AMD Software) or the monitor's OSD scaling — neither is controllable through a documented API.", d.Current.Width, d.Current.Height, a.Native.Width, a.Native.Height))
+		a.Notes = append(a.Notes, fmt.Sprintf("desktop runs %dx%d on a %dx%d panel (different aspect). Black bars or a stretched picture depends on the GPU scaling or the monitor's own menu: see cs2opt display scaling.", d.Current.Width, d.Current.Height, a.Native.Width, a.Native.Height))
 	}
 	if a.MaxAnyHz > a.MaxAtCurrent && a.MaxAtCurrent > 0 {
 		a.Notes = append(a.Notes, fmt.Sprintf("%d Hz is available, but only at other resolutions", a.MaxAnyHz))
@@ -218,7 +219,7 @@ func Collect(c *cli.Ctx, ddc bool) (Report, error) {
 	}
 	Attach(ds, ids)
 	rep := Report{Notes: []string{
-		"GPU scaling (on the GPU or the display, aspect or full-screen) has no documented API: set it in the NVIDIA App (System › Displays) or AMD Software.",
+		"Black bars, stretched picture and who scales: cs2opt display scaling. Resolutions and refresh rates: cs2opt display mode.",
 		"Monitor OSD features (overdrive, DyAc, picture mode) are only reachable via the OSD; DDC/CI is probed read-only (--ddc) and never written.",
 	}}
 	for _, d := range ds {
@@ -239,6 +240,14 @@ func Collect(c *cli.Ctx, ddc bool) (Report, error) {
 func Commands() []*cli.Command {
 	return []*cli.Command{
 		{Path: "display analyze", Summary: "Monitors, current mode vs max refresh, supported rates, DPI scaling, ZOWIE/BenQ detection, DDC/CI probe", Run: runAnalyze},
+		{Path: "display scaling", Summary: "Black bars or stretched: how each monitor shows a 4:3 picture, and who scales it", Run: runScaling},
+		{Path: "display scaling set", Summary: "Choose black bars, stretched or centered; goes back by itself unless you confirm", Mutates: true, Run: runScalingSet},
+		{Path: "display scaling keep", Summary: "Confirm a scaling change that is waiting", Run: runKeep("display scaling keep")},
+		{Path: "display mode", Summary: "All resolutions and refresh rates of each monitor", Run: runMode},
+		{Path: "display mode set", Summary: "Set resolution and refresh rate; goes back by itself unless you confirm", Mutates: true, Run: runModeSet},
+		{Path: "display mode keep", Summary: "Confirm a display mode change that is waiting", Run: runKeep("display mode keep")},
+		{Path: "display profiles", Summary: "Setups for competitive play (4:3 black bars, stretched, ZOWIE menu) and if this monitor can do them", Run: runProfiles},
+		{Path: "display profile show", Summary: "The steps of one display profile", Run: runProfileShow},
 	}
 }
 
