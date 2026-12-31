@@ -26,6 +26,11 @@ pending  →  (change applied)  →  applied
 - **Newer content is kept.** CS2 rewrites its config files when it closes. If a file differs from what cs2opt wrote, rollback first saves the current version as `before-rollback-<time>-<name>` in `<session>.files\`, then restores the original.
 - **Drift.** Where the live state can be read, the rollback preview says when something else changed a target after cs2opt did, and when a newer cs2opt session changed the same target and should be rolled back first.
 - **Damaged sessions are reported.** A session file that cannot be read is listed with its path. A journal that this process may not read (not elevated) is reported as such, never as "no changes".
+- **Files.** A byte-exact copy goes into `<session>.files\` together with its SHA-256. Restore verifies the hash before writing, so a corrupted or tampered backup is never written back.
+- **Entries that cannot be undone.** Deleted temp files, restore points, SFC/DISM repairs and Winsock/TCP-IP resets have no previous state to restore. Rollback explains what to do by hand, marks the entry `not-reversible` and does not list it again.
+- **Retired changes.** A tweak or task that a newer version no longer offers stays on the restore list, so an old session can always be undone.
+- **Unreadable sessions.** A journal file that is damaged or cannot be opened is named in a warning, with the reason, and skipped. It does not stop the rollback of the others.
+- **Order.** Sessions are undone newest first, by their exact creation time.
 - **Allowlist on restore.** Each change kind has a validator. Registry entries must sit under a key prefix a module has registered. File entries must be CS2/Steam config files (`localconfig.vdf`, `cs2_*.txt/.vcfg`, `autoexec.cfg`, `gamestate_integration_*.cfg`). Firewall rules must carry the `CS2OPT-Block-` prefix, and so on. A tampered journal therefore cannot be used to write arbitrary keys or files.
 
 ## Commands
@@ -58,7 +63,7 @@ The journal is plain JSON in `%ProgramData%\CS2Optimizer\journal\` (administrato
 
 ## Restore points
 
-`cs2opt windows restorepoint create` makes a Windows System Restore point. `optimize --apply` creates one first. If System Protection is disabled, cs2opt says so and continues only if you confirm. It never silently enables System Protection.
+`cs2opt windows restorepoint create` makes a Windows System Restore point. `optimize --apply` creates one first. It changes Windows settings only; CS2 launch options and video settings need `--cs2-settings`, and the power plan is never switched. If System Protection is disabled, cs2opt says so and continues only if you confirm. It never silently enables System Protection.
 
 ## Anti-cheat compatibility (VAC, FACEIT, Vanguard)
 
@@ -67,11 +72,13 @@ cs2opt **never**:
 - injects code into CS2, reads or modifies game memory, or touches game binaries or `gameinfo.gi`;
 - manipulates game packets, or blocks Steam login (CM) servers or anti-cheat services;
 - installs kernel drivers. No WinRing0: it is on Microsoft's vulnerable driver blocklist;
-- disables Defender, SmartScreen, VBS/HVCI/Memory Integrity, Secure Boot or TPM, or uses `bcdedit`;
+- disables Defender, SmartScreen, VBS/HVCI/Memory Integrity, Secure Boot or TPM, or writes boot options (`bcdedit` is only read, to warn about debugging clock options);
 - permanently disables Windows Update;
 - changes mouse polling through undocumented methods.
 
 What it does change is limited to documented OS settings (registry values, services, scheduled tasks, firewall rules, DNS, NIC properties, power plans) and Valve's own user config files. These are the same files the CS2 settings menu writes.
+
+Neither Valve nor FACEIT publishes a list of approved tools, and neither says anything about PresentMon. cs2opt keeps to the rules above; that is a design rule, not a certificate. Run benchmarks on a local map, not in a match.
 
 Process priority (IFEO `CpuPriorityClass`) is an OS feature, not a game modification. Because anti-cheat behaviour around it is unverified, it is offered only as an *experimental*, opt-in, measured change.
 

@@ -240,7 +240,7 @@ func (repairHandler) Revert(_ context.Context, _ journal.Env, e *journal.Entry) 
 	case e.State == journal.Pending || e.State == journal.Failed:
 		return fmt.Errorf("%s did not finish; what it already repaired stays repaired and cannot be undone. Restart Windows, then check the state with: cs2opt windows repair --dism-check", e.Target)
 	}
-	return errors.New("SFC/DISM repairs restore Microsoft's original system files and cannot be undone (use a restore point if needed)")
+	return journal.CannotUndo("SFC/DISM repairs restore Microsoft's original system files and cannot be undone (use a restore point if needed)")
 }
 
 // repairStep describes one --flag of windows repair.

@@ -47,7 +47,11 @@ type OptProfile struct {
 	Evidence      string   `json:"evidence"`
 	Rollback      string   `json:"rollback"`
 	Steps         []Step   `json:"steps"`
-	Custom        bool     `json:"custom,omitempty"`
+	// CS2Steps change the game's own settings (launch options, cs2_video.txt).
+	// They run only with --cs2-settings: those are the player's choices, and a
+	// Windows optimisation must not rewrite them by itself.
+	CS2Steps []Step `json:"cs2Steps,omitempty"`
+	Custom   bool   `json:"custom,omitempty"`
 }
 
 const (
@@ -57,7 +61,7 @@ const (
 
 var (
 	stepTweaks = Step{Argv: []string{"windows", "tweaks", "apply", "--profile", "safe", "--class", "A,B"}, Why: "safe registry tweaks, classes A/B only", Class: "A/B"}
-	stepLaunch = Step{Argv: []string{"cs2", "launch", "set", "--clean"}, Why: "remove deprecated/harmful launch options", Class: "A", Optional: true}
+	stepLaunch = Step{Argv: []string{"cs2", "launch", "set", "--clean"}, Why: "remove launch options that do nothing or do harm (-noreflex and -noantilag stay)", Class: "C", Optional: true}
 	stepGame   = Step{Argv: []string{"gpu", "gamemode", "--enable"}, Why: "Game Mode on", Class: "C/A", Adapt: func(e env) ([]string, string, string) {
 		if e.HW != nil && e.HW.CPU.DualCCDX3D {
 			return nil, "required on this CPU: AMD's V-Cache driver parks the second CCD only in Game Mode (class A)", ""
@@ -97,7 +101,8 @@ var optProfiles = []OptProfile{
 		Hardware:      []string{"any; Game Mode matters most on dual-CCD Ryzen X3D", "Reflex needs an NVIDIA GPU"},
 		Disadvantages: []string{"some image detail is reduced", "CS2 and Steam must be closed while it is applied"},
 		Evidence:      "A/B, " + evidenceLink,
-		Steps: []Step{stepTweaks, stepGame, stepLaunch,
+		Steps:         []Step{stepTweaks, stepGame},
+		CS2Steps: []Step{stepLaunch,
 			{Argv: []string{"pro", "apply", "balanced"}, Why: "Reflex on, V-Sync off, fullscreen, max refresh, sensible GPU load", Class: "A", Optional: true}},
 	},
 	{
@@ -106,9 +111,10 @@ var optProfiles = []OptProfile{
 		Hardware:      []string{"most useful when the GPU is the bottleneck", "Reflex needs an NVIDIA GPU; laptops get On instead of On+Boost"},
 		Disadvantages: []string{"lower image quality", "Reflex On+Boost raises GPU power draw and heat", "the network adapter restarts once, which drops connections for a few seconds"},
 		Evidence:      "A/B, " + evidenceLink,
-		Steps: []Step{stepTweaks, stepGame, stepLaunch,
-			{Argv: []string{"pro", "apply", "low-latency"}, Why: "Reflex On+Boost, GPU kept un-saturated", Class: "A", Optional: true, Adapt: reflexForPC},
-			{Argv: []string{"network", "nic", "tune", "--profile", "latency"}, Why: "NIC power saving / EEE off (class B)", Class: "B", Optional: true}},
+		Steps: []Step{stepTweaks, stepGame,
+			{Argv: []string{"network", "nic", "tune", "--profile", "latency"}, Why: "network adapter power saving / EEE off (class B)", Class: "B", Optional: true}},
+		CS2Steps: []Step{stepLaunch,
+			{Argv: []string{"pro", "apply", "low-latency"}, Why: "V-Sync off, fullscreen, GPU kept un-saturated", Class: "A/B", Optional: true, Adapt: reflexForPC}},
 	},
 	{
 		ID: "max-fps", Title: "Maximum FPS",
@@ -116,7 +122,8 @@ var optProfiles = []OptProfile{
 		Hardware:      []string{"older or entry-level GPUs gain most", "with a fast GPU the CPU is usually the limit: check 'cs2opt benchmark analyze'"},
 		Disadvantages: []string{"lowest image quality", "some player shadows are not drawn, which can hide information"},
 		Evidence:      "A/B, " + evidenceLink,
-		Steps: []Step{stepTweaks, stepGame, stepLaunch,
+		Steps:         []Step{stepTweaks, stepGame},
+		CS2Steps: []Step{stepLaunch,
 			{Argv: []string{"pro", "apply", "max-fps"}, Why: "cheapest GPU settings", Class: "B", Optional: true}},
 	},
 	{
@@ -125,7 +132,8 @@ var optProfiles = []OptProfile{
 		Hardware:      []string{"useful when FPS varies a lot", "the cap comes from your own benchmark; without one no cap is set"},
 		Disadvantages: []string{"average FPS is limited on purpose", "a cap can add a little latency compared with uncapped FPS"},
 		Evidence:      "A/B, " + evidenceLink,
-		Steps: []Step{stepTweaks, stepGame, stepLaunch,
+		Steps:         []Step{stepTweaks, stepGame},
+		CS2Steps: []Step{stepLaunch,
 			{Argv: []string{"pro", "apply", "stable-frametime"}, Why: "moderate settings, frame cap from your benchmark", Class: "B", Optional: true, Adapt: capBelowP1}},
 	},
 }
@@ -280,8 +288,12 @@ func renderProfile(c *cli.Ctx, p OptProfile) {
 		{"Evidence", p.Evidence},
 		{"Rollback", p.Rollback},
 	})
-	for i, s := range p.Steps {
-		c.UI.Printf("  %d. %s %s %s\n", i+1, "cs2opt "+strings.Join(s.Argv, " "), c.UI.Dim("["+s.Class+"]"), s.Why)
+	for i, s := range append(append([]Step(nil), p.Steps...), p.CS2Steps...) {
+		note := ""
+		if i >= len(p.Steps) {
+			note = c.UI.Dim(" (only with --cs2-settings)")
+		}
+		c.UI.Printf("  %d. %s %s %s%s\n", i+1, "cs2opt "+strings.Join(s.Argv, " "), c.UI.Dim("["+s.Class+"]"), s.Why, note)
 	}
 }
 
@@ -298,7 +310,7 @@ func newCustom(c *cli.Ctx, a *cli.App, id, from string) error {
 	}
 	var cp customProfile
 	cp.ID, cp.Title = id, "Custom: "+id
-	for _, s := range src.Steps {
+	for _, s := range append(append([]Step(nil), src.Steps...), src.CS2Steps...) {
 		cp.Steps = append(cp.Steps, struct {
 			Run string `json:"run"`
 			Why string `json:"why"`

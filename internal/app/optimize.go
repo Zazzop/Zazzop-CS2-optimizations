@@ -42,6 +42,7 @@ func optimizeCommands(a *cli.App) []*cli.Command {
 		"you confirm once, and every change lands in one rollback session.\n" +
 		"  cs2opt optimize --profile low-latency                preview a profile\n" +
 		"  cs2opt optimize apply --select ID,ID --apply         apply chosen recommendations\n" +
+		"CS2's launch options and video settings are only changed with --cs2-settings.\n" +
 		"Not included in any profile on purpose (measure individually): power plan, HAGS, GPU undervolt, server blocker, DNS, process priority."
 	return []*cli.Command{
 		{Path: "optimize", Summary: "Run a whole optimisation profile (competitive, low-latency, max-fps, stable-frametime, custom)",
@@ -63,6 +64,7 @@ func runOptimize(c *cli.Ctx, a *cli.App, path string, args []string) error {
 	exp := fs.Bool("allow-experimental", false, "permit selected class D/E findings (possible regression, experimental)")
 	baseline := fs.String("baseline", "latest", "benchmark id, group or label measured before the change; 'none' to skip")
 	noRP := fs.Bool("no-restore-point", false, "skip creating a Windows restore point")
+	cs2Settings := fs.Bool("cs2-settings", false, "also clean CS2's launch options and apply the matching CS2 video profile (off by default)")
 	if err := cli.Parse(fs, args, false); err != nil {
 		return err
 	}
@@ -86,7 +88,13 @@ func runOptimize(c *cli.Ctx, a *cli.App, path string, args []string) error {
 		if err != nil {
 			return err
 		}
-		steps, title, res.Profile = p.Steps, "Optimisation profile: "+p.Title, p.ID
+		steps, title, res.Profile = append([]Step(nil), p.Steps...), "Optimisation profile: "+p.Title, p.ID
+		if *cs2Settings {
+			steps = append(steps, p.CS2Steps...)
+		} else if len(p.CS2Steps) > 0 {
+			res.Notes = append(res.Notes, cs2SettingsNote(p.ID))
+			c.UI.Info("%s", cs2SettingsNote(p.ID))
+		}
 	}
 	plan, skipped := adapt(steps, readEnv(c))
 	res.Steps = append(res.Steps, skipped...)
@@ -209,6 +217,11 @@ func runOptimize(c *cli.Ctx, a *cli.App, path string, args []string) error {
 		return fmt.Errorf("%d step(s) failed", failed)
 	}
 	return nil
+}
+
+// cs2SettingsNote tells the player that their game settings were left alone.
+func cs2SettingsNote(profile string) string {
+	return "CS2's own settings (launch options, video settings) are not touched. See them with 'cs2opt cs2 launch analyze' and 'cs2opt cs2 video analyze'; include them with: cs2opt optimize --profile " + profile + " --cs2-settings"
 }
 
 type plannedStep struct {

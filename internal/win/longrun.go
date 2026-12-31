@@ -75,7 +75,7 @@ func runLong(c *cli.Ctx, s longStep) (longResult, error) {
 		},
 		Partial: seen,
 	}
-	ctx := context.Context(c)
+	ctx := core.WithTimeout(c, core.TimeoutRepair)
 	watch := make(chan struct{})
 	if s.Uninterruptible {
 		ctx = context.WithoutCancel(c)

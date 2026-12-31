@@ -224,7 +224,7 @@ func TestProfilesAdaptToHardware(t *testing.T) {
 	step := func(id string) Step {
 		for _, p := range optProfiles {
 			if p.ID == id {
-				return p.Steps[3]
+				return p.CS2Steps[1]
 			}
 		}
 		t.Fatal(id)

@@ -38,9 +38,12 @@ type UI struct {
 	// Interactive is true when stdin is a console; confirmations are refused
 	// otherwise unless --yes was given.
 	Interactive bool
-	mu          sync.Mutex
-	collect     *[]any
-	emitted     int
+	// JSONDocs counts the documents EmitJSON produced (also collected ones),
+	// so the framework can tell whether a command already has its result.
+	JSONDocs int
+	mu       sync.Mutex
+	collect  *[]any
+	emitted  int
 }
 
 // NewUI builds a UI on the process's standard streams.
@@ -284,6 +287,7 @@ func (u *UI) Progress(label string, done, total int) {
 // Scripts rely on stdout holding exactly one document per invocation, so
 // orchestration commands wrap their sub-commands in CollectJSON.
 func (u *UI) EmitJSON(v any) error {
+	u.JSONDocs++
 	if u.collect != nil {
 		*u.collect = append(*u.collect, v)
 		return nil

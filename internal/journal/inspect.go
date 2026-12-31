@@ -51,7 +51,15 @@ func (s *Store) AllSessions() ([]*Session, []BadSession, error) {
 		}
 		out = append(out, ss)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID > out[j].ID })
+	// Newest first, by the exact creation time: undoing two changes to one
+	// value in the wrong order would leave the older change in place. The ID
+	// has local time (wrong order when the clocks change) and random digits.
+	sort.Slice(out, func(i, j int) bool {
+		if a, b := out[i], out[j]; !a.Created.Equal(b.Created) {
+			return a.Created.After(b.Created)
+		}
+		return out[i].ID > out[j].ID
+	})
 	return out, bad, nil
 }
 

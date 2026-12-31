@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -82,6 +83,22 @@ func warnBad(c *cli.Ctx, bad []journal.BadSession) {
 	}
 }
 
+// readSessions loads all sessions, newest first, and names the files that
+// cannot be read: without this, "nothing to roll back" would hide changes
+// that are still in place.
+func readSessions(c *cli.Ctx) ([]*journal.Session, error) {
+	st, err := c.Journal()
+	if err != nil {
+		return nil, err
+	}
+	ss, bad, err := st.AllSessions()
+	if errors.Is(err, journal.ErrNotReadable) {
+		return nil, fmt.Errorf("%w: %v", cli.ErrNeedAdmin, err)
+	}
+	warnBad(c, bad)
+	return ss, err
+}
+
 func viewOf(s *journal.Session, detail bool) sessionView {
 	v := sessionView{ID: s.ID, Command: s.Command, Created: s.Created.Format("2006-01-02 15:04:05"), Pending: s.Pending()}
 	if detail {
@@ -91,15 +108,10 @@ func viewOf(s *journal.Session, detail bool) sessionView {
 }
 
 func listSessions(c *cli.Ctx, detail bool) error {
-	st, err := c.Journal()
+	ss, err := readSessions(c)
 	if err != nil {
 		return err
 	}
-	ss, bad, err := st.AllSessions()
-	if err != nil {
-		return err
-	}
-	warnBad(c, bad)
 	views := sessionViews{}
 	for _, s := range ss {
 		views = append(views, viewOf(s, detail))
@@ -162,15 +174,10 @@ func runRollback(c *cli.Ctx, args []string) error {
 	case modes == 0:
 		return listSessions(c, false)
 	}
-	st, err := c.Journal()
+	sessions, err := readSessions(c)
 	if err != nil {
 		return err
 	}
-	sessions, bad, err := st.AllSessions()
-	if err != nil {
-		return err
-	}
-	warnBad(c, bad)
 	var targets []*journal.Session
 	switch {
 	case fs.NArg() > 0:
@@ -184,7 +191,7 @@ func runRollback(c *cli.Ctx, args []string) error {
 		}
 	case *all:
 		targets = sessions
-	case *last:
+	default: // --last
 		for _, s := range sessions {
 			if s.Pending() > 0 {
 				targets = append(targets, s)
@@ -238,7 +245,7 @@ func runRollback(c *cli.Ctx, args []string) error {
 		return err
 	}
 	results := []journal.RollbackResult{}
-	failed := 0
+	reverted, permanent, failed := 0, 0, 0
 	for _, s := range targets {
 		var rs []journal.RollbackResult
 		if len(picked) > 0 {
@@ -248,9 +255,14 @@ func runRollback(c *cli.Ctx, args []string) error {
 		}
 		for _, r := range rs {
 			results = append(results, r)
-			if r.OK {
+			switch {
+			case r.OK:
+				reverted++
 				c.UI.OK("reverted %s", r.Target)
-			} else {
+			case r.NotReversible:
+				permanent++
+				c.UI.Warn("not reversible: %s: %s", r.Target, r.Error)
+			default:
 				failed++
 				c.UI.Fail("could not revert %s: %s", r.Target, r.Error)
 			}
@@ -262,7 +274,10 @@ func runRollback(c *cli.Ctx, args []string) error {
 	if failed > 0 {
 		return fmt.Errorf("%d change(s) could not be reverted; they remain listed for retry", failed)
 	}
-	c.UI.OK("rollback complete (%d change(s)); some settings need a reboot or a CS2 restart to take effect", len(results))
+	if permanent > 0 {
+		c.UI.Info("%d entry(ies) cannot be undone (see above) and will not be listed again", permanent)
+	}
+	c.UI.OK("rollback complete (%d change(s) reverted); some settings need a reboot or a CS2 restart to take effect", reverted)
 	return nil
 }
 
