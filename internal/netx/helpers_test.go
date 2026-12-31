@@ -93,6 +93,11 @@ func (f fakeCounters) Interface(i uint32) (IfStat, error) {
 	return IfStat{IfIndex: i, Oper: 1, Media: 1, RxBps: 1e9, TxBps: 1e9}, nil
 }
 
+func (f fakeCounters) Hardware() ([]IfStat, error) {
+	s, err := f.Interface(4)
+	return []IfStat{s}, err
+}
+
 func (f fakeCounters) UDP() (UDPStat, error) {
 	if f.udp != nil {
 		return f.udp()

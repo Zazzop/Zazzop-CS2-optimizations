@@ -5,6 +5,9 @@ import "net/netip"
 // Counters reads interface and UDP statistics through documented Win32 APIs.
 type Counters interface {
 	Interface(ifIndex uint32) (IfStat, error)
+	// Hardware lists the real adapters that are up. Traffic of a VPN or a
+	// virtual switch passes one of them, so their sum counts it once.
+	Hardware() ([]IfStat, error)
 	UDP() (UDPStat, error)
 	Endpoints() ([]UDPEndpoint, error)
 }
@@ -12,10 +15,13 @@ type Counters interface {
 // IfStat is the live state of one interface (MIB_IF_ROW2).
 type IfStat struct {
 	IfIndex     uint32 `json:"ifIndex"`
-	Oper        int    `json:"operStatus"` // 1 = up
-	Media       int    `json:"mediaState"` // 1 = connected
+	Name        string `json:"name,omitempty"` // alias, may be localized: label only
+	Oper        int    `json:"operStatus"`     // 1 = up
+	Media       int    `json:"mediaState"`     // 1 = connected
 	RxBps       uint64 `json:"rxBps"`
 	TxBps       uint64 `json:"txBps"`
+	InOctets    uint64 `json:"inBytes"`
+	OutOctets   uint64 `json:"outBytes"`
 	InUcast     uint64 `json:"inUnicast"`
 	OutUcast    uint64 `json:"outUnicast"`
 	InDiscards  uint64 `json:"inDiscards"`
@@ -64,6 +70,14 @@ func grown(a, b uint64) uint64 {
 		return 0
 	}
 	return b - a
+}
+
+// mbps converts a byte count over some seconds to Mbit/s.
+func mbps(bytes uint64, seconds float64) float64 {
+	if seconds <= 0 {
+		return 0
+	}
+	return float64(bytes) * 8 / 1e6 / seconds
 }
 
 func counterDelta(a, b IfStat, ua, ub UDPStat, seconds float64) CounterDelta {

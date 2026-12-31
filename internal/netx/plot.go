@@ -59,6 +59,8 @@ type PlotResult struct {
 	Interval string         `json:"interval"`
 	Targets  []TargetResult `json:"targets"`
 	Note     string         `json:"note"`
+	// PingBlocked says why no Internet target answered.
+	PingBlocked string `json:"pingBlocked,omitempty"`
 }
 
 func (r PlotResult) CSV() ([]string, [][]string) {
@@ -130,39 +132,25 @@ func runPlot(c *cli.Ctx, args []string) error {
 	if *duration > 0 {
 		count = max(1, int(*duration / *interval))
 	}
-	live := sys.Terminal(c)
-	drawn := 0
+	view := newRoundView(c, targets, "Live latency (Ctrl+C to stop)", "sampling", count, *width)
 	pc := probeConfig{Count: count, Interval: *interval, Opts: PingOpts{Timeout: *timeout}}
-	pc.OnRound = func(round int, series [][]Sample) {
-		if !live {
-			if !c.Opts.JSON && !c.UI.Quiet && count > 0 {
-				c.UI.Progress("sampling", round+1, count)
-			}
-			return
-		}
-		lines := renderPlotFrame(targets, series, *width)
-		if drawn > 0 {
-			fmt.Fprintf(c.UI.Out, "\x1b[%dA", drawn)
-		}
-		for _, l := range lines {
-			fmt.Fprintf(c.UI.Out, "\r\x1b[2K%s\n", l)
-		}
-		drawn = len(lines)
-	}
-	if live {
-		c.UI.Header("Live latency (Ctrl+C to stop)")
-	}
+	pc.OnRound = func(round int, series [][]Sample) { view.round(round, series, nil) }
 	series := probeSeries(c, targets, pc)
+	view.end()
 	res := PlotResult{Interval: interval.String(), Note: honestPingNote}
 	for i, t := range targets {
 		res.Targets = append(res.Targets, TargetResult{Target: t, Stats: ComputeStats(series[i]), Samples: series[i]})
 	}
+	res.PingBlocked = pingBlocked(c, targets, statsOf(res.Targets))
 	return c.Emit(res, func() {
-		if !live {
+		if !view.graph {
 			c.UI.Header("Latency plot")
 			for _, l := range renderPlotFrame(targets, series, *width) {
 				c.UI.Println(l)
 			}
+		}
+		if res.PingBlocked != "" {
+			c.UI.Warn("%s", res.PingBlocked)
 		}
 		for _, t := range targets {
 			if t.Kind == "pop" {

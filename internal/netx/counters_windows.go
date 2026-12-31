@@ -27,12 +27,41 @@ func (winCounters) Interface(ifIndex uint32) (IfStat, error) {
 	if err := windows.GetIfEntry2Ex(windows.MibIfTableNormal, &row); err != nil {
 		return IfStat{}, fmt.Errorf("GetIfEntry2Ex(%d): %w", ifIndex, err)
 	}
+	return ifStat(&row), nil
+}
+
+func ifStat(row *windows.MibIfRow2) IfStat {
 	return IfStat{
-		IfIndex: row.InterfaceIndex, Oper: int(row.OperStatus), Media: int(row.MediaConnectState),
+		IfIndex: row.InterfaceIndex, Name: windows.UTF16ToString(row.Alias[:]), Oper: int(row.OperStatus), Media: int(row.MediaConnectState),
 		RxBps: linkSpeed(row.ReceiveLinkSpeed), TxBps: linkSpeed(row.TransmitLinkSpeed),
-		InUcast: row.InUcastPkts, OutUcast: row.OutUcastPkts,
+		InOctets: row.InOctets, OutOctets: row.OutOctets, InUcast: row.InUcastPkts, OutUcast: row.OutUcastPkts,
 		InDiscards: row.InDiscards, InErrors: row.InErrors, OutDiscards: row.OutDiscards, OutErrors: row.OutErrors,
-	}, nil
+	}
+}
+
+// Bits of InterfaceAndOperStatusFlags in MIB_IF_ROW2.
+const (
+	ifHardware = 1 << 0
+	ifFilter   = 1 << 1 // a filter driver on top of an adapter repeats its counters
+)
+
+// Hardware implements Counters.
+func (winCounters) Hardware() ([]IfStat, error) {
+	var table *windows.MibIfTable2
+	if err := windows.GetIfTable2Ex(windows.MibIfTableNormal, &table); err != nil {
+		return nil, fmt.Errorf("GetIfTable2Ex: %w", err)
+	}
+	defer windows.FreeMibTable(unsafe.Pointer(table))
+	var out []IfStat
+	rows := unsafe.Slice(&table.Table[0], table.NumEntries)
+	for i := range rows {
+		f := rows[i].InterfaceAndOperStatusFlags
+		if f&ifHardware == 0 || f&ifFilter != 0 || rows[i].OperStatus != 1 {
+			continue
+		}
+		out = append(out, ifStat(&rows[i]))
+	}
+	return out, nil
 }
 
 // linkSpeed maps the "unknown" marker (all bits set) to 0.
