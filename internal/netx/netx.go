@@ -102,6 +102,7 @@ type sysEnv struct {
 	HTTP     HTTPDoer
 	DNS      DNSClient
 	Counters Counters
+	TCP      TCPTable
 	Procs    core.ProcessLister
 	LookupIP func(ctx context.Context, host string) ([]netip.Addr, error)
 	// Resolve asks the system's DNS servers, bypassing the cache.
@@ -124,6 +125,7 @@ func defaultEnv() sysEnv {
 		HTTP:     &http.Client{Timeout: 60 * time.Second},
 		DNS:      udpDNS{},
 		Counters: winCounters{},
+		TCP:      winTCP{},
 		Procs:    core.ListProcesses,
 		LookupIP: func(ctx context.Context, host string) ([]netip.Addr, error) {
 			return net.DefaultResolver.LookupNetIP(ctx, "ip4", host)
@@ -169,6 +171,7 @@ func Commands() []*cli.Command {
 		{Path: "network servers", Summary: "CS2 server plotter: every SDR POP with relays, latency, loss and jitter", Run: runServers},
 		{Path: "network plot", Summary: "Live latency graph (sparklines) for several targets, CSV export of samples", Run: runPlot},
 		{Path: "network monitor", Summary: "Watch the connection: ping, jitter, loss and spikes with their time, until Ctrl+C", Run: runMonitor},
+		{Path: "network usage", Summary: "Which programs use the network now (per program as administrator)", Run: runUsage},
 		{Path: "network route", Summary: "Native traceroute / pathping (per-hop RTT and loss) to a POP or host", Run: runRoute},
 		{Path: "network bufferbloat", Summary: "Latency under load (Waveform-style grade) using Cloudflare speed endpoints", Run: runBufferbloat},
 		{Path: "network dns test", Summary: "Benchmark current, Cloudflare, Google and Quad9 resolvers (cached + cache-busting)", Run: runDNSTest},

@@ -107,6 +107,37 @@ func (f fakeCounters) UDP() (UDPStat, error) {
 
 func (f fakeCounters) Endpoints() ([]UDPEndpoint, error) { return f.eps, nil }
 
+// fakeTCP lists fixed connections. Every connection moves perRead bytes in and
+// a tenth of it out between two reads.
+type fakeTCP struct {
+	conns    []TCPConn
+	services map[uint32][]string
+	denied   bool
+	perRead  map[uint32]uint64
+	total    map[TCPConn]uint64
+	counting int
+}
+
+func (f *fakeTCP) Connections() ([]TCPConn, error) { return f.conns, nil }
+
+func (f *fakeTCP) CountBytes(TCPConn) error {
+	if f.denied {
+		return os.ErrPermission
+	}
+	f.counting++
+	return nil
+}
+
+func (f *fakeTCP) Bytes(c TCPConn) (in, out uint64, err error) {
+	if f.total == nil {
+		f.total = map[TCPConn]uint64{}
+	}
+	f.total[c] += f.perRead[c.PID]
+	return f.total[c], f.total[c] / 10, nil
+}
+
+func (f *fakeTCP) Services() (map[uint32][]string, error) { return f.services, nil }
+
 // fakeClock makes Sleep advance Now, so timed loops finish instantly.
 type fakeClock struct {
 	mu sync.Mutex
@@ -143,6 +174,7 @@ func withSys(t *testing.T, mod func(e *sysEnv)) *sysEnv {
 			return DNSAnswer{RTT: 5 * time.Millisecond}, nil
 		}},
 		Counters: fakeCounters{},
+		TCP:      &fakeTCP{},
 		Procs:    func() ([]core.Proc, error) { return nil, nil },
 		LookupIP: func(context.Context, string) ([]netip.Addr, error) {
 			return []netip.Addr{netip.MustParseAddr("192.0.2.10")}, nil
