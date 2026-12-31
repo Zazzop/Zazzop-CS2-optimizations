@@ -117,3 +117,17 @@ func TestTimeoutOf(t *testing.T) {
 		t.Errorf("0 must mean no limit, got %s", d)
 	}
 }
+
+// A redirected powershell.exe 5.1 writes its errors as XML. Seen on a Windows
+// Server without System Restore.
+func TestExecErrorReadsPowerShellXML(t *testing.T) {
+	e := &ExecError{Cmd: "powershell.exe", ExitCode: 1, Stderr: "#< CLIXML\r\n<Objs Version=\"1.1.0.1\" xmlns=\"http://schemas.microsoft.com/powershell/2004/04\">" +
+		"<S S=\"Error\">Get-X : a &lt;b&gt; is missing_x000D__x000A_</S><S S=\"Error\">At line:1_x000D__x000A_</S></Objs>"}
+	if got, want := e.Error(), "powershell.exe failed (exit 1): Get-X : a <b> is missing\r\nAt line:1"; got != want {
+		t.Errorf("%q", got)
+	}
+	e.Stderr = "plain _x000D_ text"
+	if got := e.Error(); !strings.HasSuffix(got, "plain _x000D_ text") {
+		t.Errorf("%q", got)
+	}
+}

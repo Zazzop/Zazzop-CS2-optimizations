@@ -10,8 +10,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"os/exec"
+	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -33,7 +36,7 @@ type ExecError struct {
 }
 
 func (e *ExecError) Error() string {
-	msg := strings.TrimSpace(e.Stderr)
+	msg := strings.TrimSpace(plainError(e.Stderr))
 	if len(msg) > 400 {
 		msg = msg[:400] + "..."
 	}
@@ -187,6 +190,30 @@ func utf16leToUTF8(b []byte) []byte {
 		u[i] = binary.LittleEndian.Uint16(b[i*2:])
 	}
 	return []byte(string(utf16.Decode(u)))
+}
+
+var (
+	clixmlError  = regexp.MustCompile(`(?s)<S S="Error">(.*?)</S>`)
+	clixmlEscape = regexp.MustCompile(`_x([0-9A-Fa-f]{4})_`)
+)
+
+// plainError turns the XML that powershell.exe writes to a redirected error
+// stream into the text a person would have seen. Other text stays as it is.
+func plainError(s string) string {
+	if !strings.HasPrefix(strings.TrimSpace(s), "#< CLIXML") {
+		return s
+	}
+	var b strings.Builder
+	for _, m := range clixmlError.FindAllStringSubmatch(s, -1) {
+		b.WriteString(clixmlEscape.ReplaceAllStringFunc(html.UnescapeString(m[1]), func(x string) string {
+			n, _ := strconv.ParseUint(x[2:6], 16, 16)
+			return string(rune(n))
+		}))
+	}
+	if b.Len() == 0 {
+		return s
+	}
+	return b.String()
 }
 
 // PowerShell runs a Windows PowerShell 5.1 script (always present on
