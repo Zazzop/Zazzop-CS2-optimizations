@@ -183,6 +183,6 @@ function Invoke-CsRestore {
             if (@($left | Where-Object { $_.Why -eq 'Waiting' }).Count) { Write-Bad 'If you no longer have that adapter, you can delete the backup file.' }
         } else { $result.Restored++ }
     }
-    Write-Host "`n  Restored $($result.Restored) of $($files.Count) run(s). Reboot to finish." -ForegroundColor Green
+    Write-Host "`n  Restored $($result.Restored) of $($files.Count) run(s). Choose Restart to finish (Shut down is not enough when Fast Startup is on)." -ForegroundColor Green
     $result
 }

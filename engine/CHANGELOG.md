@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+Compared with CS-FPS-OS v1.6.0 and CS2-Windows-Boost.
+
+### Fixed
+
+- **"Allow the computer to turn off this device":** the command was called with a parameter that does not exist, so this change failed on every
+  PC. A test now compares every Windows command in the scripts with the parameters it really has.
+- Built-in apps: the copy for new users is removed first. Removing the app for all users takes that copy along, and the second step then failed.
+- A Windows account named like a hardware brand ("Asus") kept every startup app on.
+- An unknown kind of system disk (RAID, virtual machine) counts as a hard disk: SysMain stays.
+- Printing stays when the printers belong to another account and cannot be seen.
+
+### Changed
+
+- **Left on now, because they start on demand and switching them off saved nothing:** smart card, scanner, wired sign-in (802.1X) and Xbox
+  controller services, `IpxlatCfgSvc`, the device picker, the Device Information tasks. Restore still undoes them from older backups.
+- PCs managed by a company or school (domain, Intune) keep the services that management needs.
+- The Widgets policy is no longer written: Windows 11 refuses it from PowerShell. The Apps step removes Widgets.
+- Aggressive: telemetry services of Intel, HP and Dell off, five more apps. Safe: four more apps.
+
 ## 1.0.0
 
 First release. Started from [CS-FPS-OS](https://github.com/Zazzop/CS-FPS-OS) v1.2.0.

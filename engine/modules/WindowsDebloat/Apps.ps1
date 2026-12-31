@@ -61,19 +61,20 @@ function Invoke-CsApps($State, $C, $O) {
         if ($script:Preview) { Write-Ok "remove $name"; Add-Item "remove $name" 'Planned' ''; continue }
         if (Test-CsStopRequested) { break }
         Confirm-CsRestorePoint
-        $hit = $false
-        foreach ($pkg in $app.Packages) {
-            try { Remove-AppxPackage -Package $pkg.PackageFullName -AllUsers -ErrorAction Stop; $hit = $true }
-            catch {
-                try { Remove-AppxPackage -Package $pkg.PackageFullName -ErrorAction Stop; $hit = $true }
-                catch { Add-Item "remove $name" 'Failed' (Get-CsErrorText $_); Write-Bad "$name : $(Get-CsErrorText $_)" }
-            }
-        }
+        $hit = $false; $detail = ''
+        # The copy for new users first: removing the app for all users takes that copy along, and then this would fail.
         foreach ($pp in $app.Provisioned) {
             try { Remove-AppxProvisionedPackage -Online -PackageName $pp.PackageName -ErrorAction Stop | Out-Null; $hit = $true }
             catch { Add-Item "remove $name (copy for new users)" 'Failed' (Get-CsErrorText $_); Write-Bad "$name (copy for new users): $(Get-CsErrorText $_)" }
         }
-        if ($hit) { [void]$State.AppxRemoved.Add($name); Add-Item "remove $name" 'Done' ''; Write-Ok "removed $name" }
+        foreach ($pkg in $app.Packages) {
+            try { Remove-AppxPackage -Package $pkg.PackageFullName -AllUsers -ErrorAction Stop; $hit = $true }
+            catch {
+                try { Remove-AppxPackage -Package $pkg.PackageFullName -ErrorAction Stop; $hit = $true; $detail = 'only for this account' }
+                catch { Add-Item "remove $name" 'Failed' (Get-CsErrorText $_); Write-Bad "$name : $(Get-CsErrorText $_)" }
+            }
+        }
+        if ($hit) { [void]$State.AppxRemoved.Add($name); Add-Item "remove $name" 'Done' $detail; Write-Ok "removed $name$(if ($detail) { " ($detail)" })" }
     }
     if ($State.AppxRemoved.Count) { Save-CsState $State }
     Write-CsDuration 'Apps' $clock.Elapsed.TotalSeconds 0

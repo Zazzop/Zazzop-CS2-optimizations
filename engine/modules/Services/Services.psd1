@@ -17,8 +17,8 @@
             # the Remote Desktop services as "Don't disable" because companies manage PCs with them. A gaming PC is not managed;
             # Remote Desktop and shared folders stay when they are in use, see InUse.
             'RemoteRegistry', 'SessionEnv', 'TermService', 'UmRdpService',
-            'WinRM', 'RpcLocator', 'SharedAccess', 'iphlpsvc', 'IpxlatCfgSvc', 'lmhosts', 'LanmanServer',
-            'WebClient', 'fdPHost', 'FDResPub', 'SSDPSRV', 'upnphost', 'lltdsvc',
+            'WinRM', 'RpcLocator', 'SharedAccess', 'iphlpsvc', 'lmhosts', 'LanmanServer',
+            'WebClient', 'FDResPub', 'SSDPSRV', 'upnphost', 'lltdsvc',
             'PeerDistSvc', 'p2psvc', 'p2pimsvc', 'PNRPsvc', 'PNRPAutoReg', 'NcdAutoSetup', 'NcaSvc',
             'CscService', 'workfolderssvc', 'TrkWks', 'MSiSCSI', 'SNMPTrap', 'ALG', 'icssvc', 'WMPNetworkSvc',
             # Maps / phone / wallet
@@ -40,20 +40,17 @@
         #   Wifi       the PC has a wireless adapter, or it is a laptop
         #   Laptop     a battery exists (sensors drive auto-brightness / rotation)
         #   Touch      a touch screen or pen digitizer exists
-        #   XboxPad    an Xbox controller or wireless adapter is connected
         #   DualCcdX3D a Ryzen 9 X3D whose V-Cache sits on one of two dies: Windows needs Game Bar to pick the right one
         #   Hdd        Windows is on a spinning disk (SysMain prefetch helps there)
-        #   SmartCard  a smart card reader or security key is connected
         #   Domain     the PC is joined to a work/school domain
         Groups = @(
-            # The last three are the 24H2+ helpers of the spooler (IPP and Universal Print printers)
-            @{ Name = 'Printing and scanning'; Detect = 'Printer'; Services = @('Spooler', 'PrintNotify', 'Fax', 'StiSvc', 'WiaRpc', 'PrintDeviceConfigurationService', 'PrintScanBrokerService', 'McpManagementService'); UserServices = @('PrintWorkflowUserSvc') }
-            @{ Name = 'Bluetooth';       Detect = 'Bluetooth';  Services = @('bthserv', 'BTAGService', 'BthAvctpSvc'); UserServices = @('BluetoothUserService', 'DeviceAssociationBrokerSvc', 'DevicePickerUserSvc', 'DevicesFlowUserSvc') }
+            # fdPHost finds network printers. The last three are the 24H2+ helpers of the spooler (IPP and Universal Print printers)
+            @{ Name = 'Printing'; Detect = 'Printer'; Services = @('Spooler', 'PrintNotify', 'Fax', 'fdPHost', 'PrintDeviceConfigurationService', 'PrintScanBrokerService', 'McpManagementService'); UserServices = @('PrintWorkflowUserSvc') }
+            @{ Name = 'Bluetooth';       Detect = 'Bluetooth';  Services = @('bthserv', 'BTAGService', 'BthAvctpSvc'); UserServices = @('BluetoothUserService', 'DeviceAssociationBrokerSvc') }
             # McmSvc (24H2+, mobile broadband) depends on wlpasvc and WwanSvc
-            @{ Name = 'Wi-Fi / WWAN';    Detect = 'Wifi';       Services = @('WlanSvc', 'WwanSvc', 'dot3svc', 'wlpasvc', 'McmSvc', 'WFDSConMgrSvc', 'wcncsvc'); UserServices = @() }
+            @{ Name = 'Wi-Fi / WWAN';    Detect = 'Wifi';       Services = @('WlanSvc', 'WwanSvc', 'wlpasvc', 'McmSvc', 'WFDSConMgrSvc', 'wcncsvc'); UserServices = @() }
             @{ Name = 'Laptop sensors'; Detect = 'Laptop'; Services = @('SensorService', 'SensrSvc', 'SensorDataService'); UserServices = @() }
             @{ Name = 'Touch / pen';     Detect = 'Touch';      Services = @(); UserServices = @('PenService') }
-            @{ Name = 'Xbox controller'; Detect = 'XboxPad';    Services = @('XboxGipSvc'); UserServices = @() }
             @{ Name = 'Game Bar recording'; Detect = 'DualCcdX3D'; Services = @(); UserServices = @('BcastDVRUserService') }
             @{ Name = 'Domain logon';    Detect = 'Domain';     Services = @('Netlogon'); UserServices = @() }
         )
@@ -65,6 +62,10 @@
             'CDPSvc',                                                 # Night light, Phone Link, nearby sharing
             'lfsvc',                                                  # no Find my device, no automatic time zone, weather and maps ask for a place
             'ShellHWDetection',                                       # AutoPlay: no window when a USB drive or camera is connected; open it in Explorer
+            # Telemetry that PC makers install, each in a process of its own. Not their drivers, hotkeys or fan control
+            'ESRV_SVC_QUEENCREEK', 'USER_ESRV_SVC_QUEENCREEK', 'SystemUsageReportSvc_QUEENCREEK', 'IntelTelemetryAgent', 'IntelCollectorService',   # Intel Computing Improvement Program
+            'HpTouchpointAnalyticsService',                           # HP
+            'DDVDataCollector', 'DDVRulesProcessor', 'DDVCollectorSvcApi',   # Dell Data Vault: SupportAssist loses its history
             'wuqisvc'                                                 # usage and quality insights (24H2+): Windows cannot use them to repair or personalise itself
         )
         UserServices = @(
@@ -77,8 +78,6 @@
         Groups = @(
             # Off: Windows does not preload programs any more, so their first start can be slower. Microsoft: "Don't disable"
             @{ Name = 'SysMain (HDD)';         Detect = 'Hdd';       Services = @('SysMain'); UserServices = @() }
-            # Off: cards and readers connected later do not work until Restore
-            @{ Name = 'Smart card';            Detect = 'SmartCard'; Services = @('ScDeviceEnum', 'SCardSvr', 'SCPolicySvc', 'CertPropSvc'); UserServices = @() }
             # Off: Windows does not collect performance traces to tune itself (24H2+)
             @{ Name = 'Windows health (laptop)'; Detect = 'Laptop';  Services = @('whesvc'); UserServices = @() }
         )
@@ -94,14 +93,27 @@
             @{ Path = 'HKLM:\SYSTEM\CurrentControlSet\Control'; Name = 'SvcHostSplitThresholdInKB'; Kind = 'DWord'; Value = 0xFFFFFFFF }
         )
     }
-    Retired = @{}
+    # Changed by older versions, Restore still accepts them. They start on demand, so switching them off saved nothing, and each
+    # one could break something that is not connected at the moment.
+    Retired = @{
+        Services     = @(
+            'dot3svc',                                                # wired networks with a sign-in (802.1X: dorms, campus)
+            'IpxlatCfgSvc',                                           # IPv4 on networks that only have IPv6
+            'StiSvc', 'WiaRpc',                                       # scanners and cameras, also without a printer
+            'XboxGipSvc',                                             # Xbox controllers plugged in later
+            'ScDeviceEnum', 'SCardSvr', 'SCPolicySvc', 'CertPropSvc'  # smart cards and e-signature sticks
+        )
+        UserServices = @('DevicePickerUserSvc', 'DevicesFlowUserSvc') # connecting to screens and speakers, not only over Bluetooth
+    }
 
     # Kept although a list above names them, because something on this PC shows they are used. If a check cannot run, they stay.
     # MaxTier: from the next tier on they are switched off anyway.
     InUse = @(
         @{ Check = 'Shares';        Why = 'this PC shares a folder or printer'; Services = @('LanmanServer') }
         @{ Check = 'RemoteDesktop'; Why = 'Remote Desktop is switched on';      Services = @('TermService', 'UmRdpService', 'SessionEnv') }
-        @{ Check = 'Wired8021X';    Why = 'wired sign-in (802.1X) is set up';   Services = @('dot3svc') }
+        # Company management uses these, and Microsoft lists most of them as "Don't disable" for that reason.
+        @{ Check = 'Managed';       Why = 'an organisation manages this PC';    Services = @('dmwappushservice', 'RemoteRegistry', 'WinRM', 'TermService', 'UmRdpService', 'SessionEnv',
+                'AppMgmt', 'EntAppSvc', 'PushToInstall', 'NcaSvc', 'PeerDistSvc', 'CscService', 'workfolderssvc') }
         @{ Check = 'XboxGames';     Why = 'Xbox app games are installed';       Services = @('XblAuthManager', 'XblGameSave', 'XboxNetApiSvc', 'iphlpsvc'); MaxTier = 'Safe' }   # iphlpsvc: Teredo, for party chat and multiplayer
         @{ Check = 'PortProxy';     Why = 'port forwarding (netsh portproxy) is set up'; Services = @('iphlpsvc') }
         # Memory compression is reported to stop with SysMain. Microsoft documents neither that nor the opposite, so a PC that
@@ -131,6 +143,7 @@
         Gaming = @('FACEIT*', 'Steam*', 'GameInputSvc', 'GamingServices', 'GamingServicesNet', 'GraphicsPerfSvc', 'WarpJITSvc', 'vgc', 'vgk', 'EasyAntiCheat*', 'BEService')
         HardwareDependent = @(
             'NVDisplay*', 'nvagent', 'NvContainer*', 'NVWMI', 'AMD *', 'amd*', 'igfx*', 'igcc*', 'cphs', 'cplspcon', 'IntelAudioService', 'RtkAudio*', 'esifsvc',
+            'dot3svc', 'StiSvc', 'WiaRpc', 'XboxGipSvc', 'ScDeviceEnum', 'SCardSvr', 'SCPolicySvc', 'CertPropSvc',
             'RmSvc', 'DeviceAssociationService', 'FrameServer', 'FrameServerMonitor', 'WPDBusEnum', 'midisrv', 'ApxSvc', 'DisplayEnhancementService',
             'vmic*', 'vmcompute', 'hns', 'TieringEngineService', 'smphost', 'StorSvc', 'refsdedupsvc'
         )
@@ -142,7 +155,7 @@
         )
         # Useful to some people, off or idle unless used: left as they are, switching them off gains nothing.
         Optional = @(
-            'WpcMonSvc', 'QWAVE', 'AssignedAccessManagerSvc', 'diagnosticshub.standardcollector.service', 'Wecsvc', 'WEPHOSTSVC', 'cloudidsvc', 'dcsvc', 'DmEnrollmentSvc',
+            'IpxlatCfgSvc', 'DevicePickerUserSvc', 'DevicesFlowUserSvc', 'WpcMonSvc', 'QWAVE', 'AssignedAccessManagerSvc', 'diagnosticshub.standardcollector.service', 'Wecsvc', 'WEPHOSTSVC', 'cloudidsvc', 'dcsvc', 'DmEnrollmentSvc',
             'AppVClient', 'UevAgentService', 'shpamsvc', 'ssh-agent', 'sshd', 'tzautoupdate', 'RemoteAccess', 'NetTcpPortSharing', 'MsKeyboardFilter', 'DialogBlockingService'
         )
     }

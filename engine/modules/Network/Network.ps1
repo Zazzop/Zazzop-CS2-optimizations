@@ -26,13 +26,20 @@ Register-CsChangeType 'NicProps' -Apply {
     @(Get-CsNicKeywords $Catalog.Network) -contains $Entry.Keyword -and "$($Entry.Value)" -match '^-?[0-9]{1,6}$'
 } -Text { param($Entry) "$($Entry.Adapter): $($Entry.Keyword)" }
 
+# "Allow the computer to turn off this device". Set-NetAdapterPowerManagement has no parameter for it: it goes through the object.
+function Set-CsAdapterTurnOff([string]$Adapter, [string]$Value) {
+    $pm = Get-NetAdapterPowerManagement -Name $Adapter -ErrorAction Stop
+    $pm.AllowComputerToTurnOffDevice = $Value
+    Set-NetAdapterPowerManagement -InputObject $pm -NoRestart -ErrorAction Stop
+}
+
 Register-CsChangeType 'NicPower' -Apply {
-    param($Entry) Set-NetAdapterPowerManagement -Name $Entry.Adapter -AllowComputerToTurnOffDevice Disabled -NoRestart -ErrorAction Stop
+    param($Entry) Set-CsAdapterTurnOff $Entry.Adapter 'Disabled'
 } -Restore {
     param($Entry)
     $adapter = Get-CsEntryAdapter $Entry
     if (-not $adapter) { return 'Waiting' }
-    Set-NetAdapterPowerManagement -Name $adapter.Name -AllowComputerToTurnOffDevice Enabled -NoRestart -ErrorAction Stop
+    Set-CsAdapterTurnOff $adapter.Name 'Enabled'
     'Done'
 } -Validate { $true } -Text { param($Entry) "$($Entry.Adapter): power saving" } -View { 'on'; 'off' }
 

@@ -161,7 +161,7 @@ function Get-CsAuditData {
     $keys = @(Get-CsAllItems $c.Network 'NicProperties' | ForEach-Object { $_.Keys })
 
     $hardware = [ordered]@{}
-    foreach ($k in 'Printer', 'Bluetooth', 'Wifi', 'Laptop', 'Touch', 'XboxPad', 'Hdd', 'SmartCard', 'DualCcdX3D', 'Domain') { $hardware[$k] = [bool](Test-CsHardware $k) }
+    foreach ($k in 'Printer', 'Bluetooth', 'Wifi', 'Laptop', 'Touch', 'Hdd', 'DualCcdX3D', 'Domain') { $hardware[$k] = [bool](Test-CsHardware $k) }
 
     [pscustomobject]@{
         Tool          = $script:ToolName

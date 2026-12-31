@@ -38,9 +38,9 @@ var reasons = map[string]string{
 	"service:sysmain": "As WSearch. The engine also keeps it with a hard disk, less than 16 GB RAM or an unknown disk.",
 
 	"service:lanmanserver": noDetection, "service:sharedaccess": noDetection, "service:iphlpsvc": noDetection, "service:lmhosts": noDetection,
-	"service:wlansvc": noDetection, "service:dot3svc": noDetection, "service:bthserv": noDetection, "service:btagservice": noDetection,
+	"service:wlansvc": noDetection, "service:bthserv": noDetection, "service:btagservice": noDetection,
 	"service:bthavctpsvc": noDetection, "service:bluetoothuserservice": noDetection, "service:xblauthmanager": noDetection,
-	"service:xblgamesave": noDetection, "service:xboxnetapisvc": noDetection, "service:xboxgipsvc": noDetection, "service:bcastdvruserservice": noDetection,
+	"service:xblgamesave": noDetection, "service:xboxnetapisvc": noDetection, "service:bcastdvruserservice": noDetection,
 	"service:ncbservice": "Only in the aggressive profile, with its cost: Store apps get no live connection. The Go command refuses all network services.",
 
 	`task:\microsoft\xblgamesave\xblgamesavetask`: "The engine disables it only when no Xbox app games are installed. The Go command does not check that and refuses.",
@@ -266,7 +266,9 @@ These commands write what you ask for, so there is no fixed value to compare. Th
 | Startup apps (StartupApproved) | one entry by name | all that are not on the keep list |
 | Power plan | ` + "`power set`" + ` | per profile; a laptop keeps its plan unless ` + "`--power-plan-on-laptop`" + ` is given |
 | Update sharing (DODownloadMode) | ` + "`windows update`" + ` | off, safe |
-| Network adapter: Energy Efficient Ethernet, selective suspend, interrupt moderation | ` + "`network nic tune`" + `, value 0 for all | the same value 0; interrupt moderation only in aggressive |
+| Network adapter: Energy Efficient Ethernet, selective suspend, "turn off this device" | ` + "`network nic tune`" + `, off | off, safe |
+| Network adapter: power saving of the maker, interrupt moderation | ` + "`network nic tune`" + `, off, each only with its own option | off, safe; interrupt moderation only in aggressive |
+| TCP settings and NetworkThrottlingIndex of other tools | ` + "`network tcp reset`" + `, back to the Windows defaults; ` + "`windows tweaks defaults`" + ` resets NetworkThrottlingIndex to the same 10 | the same defaults, only with ` + "`--reset-tcp`" + ` |
 | Graphics card for cs2.exe (UserGpuPreferences) | ` + "`gpu hwaccel`" + ` | the fast one, safe |
 | DNS servers | ` + "`network dns set`" + ` | only with ` + "`--dns`" + ` |
 `

@@ -60,8 +60,8 @@ The preview (Safe Competitive, shortened):
   Profile: SafeCompetitive, tier: Safe
 
 == Services
-  [*] Printing and scanning: not needed on this PC
-  [-] kept: WlanSvc, WwanSvc, dot3svc, ... (Wi-Fi / WWAN: needed on this PC)
+  [*] Printing: not needed on this PC
+  [-] kept: WlanSvc, WwanSvc, wlpasvc, ... (Wi-Fi / WWAN: needed on this PC)
   [-] kept: SharedAccess (hns depends on it and stays enabled)
   59 services to disable. 15 of them are running now; the others only start on demand. Active after a reboot.
   [~] would: disable service Spooler

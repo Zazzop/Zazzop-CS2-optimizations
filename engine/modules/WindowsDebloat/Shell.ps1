@@ -1,5 +1,5 @@
-# Shell: Search box, Widgets, Game Bar recording, Edge in the background, mouse, Sticky Keys prompt, active hours, looks.
-Register-CsStep 'Shell' 30 'Search box, Widgets, background apps, Game Bar recording, mouse, looks'
+# Shell: Search box, Game Bar recording, Edge in the background, mouse, Sticky Keys prompt, active hours, looks.
+Register-CsStep 'Shell' 30 'Search box, background apps, Game Bar recording, mouse, looks'
 
 Register-CsChangeType 'Features' -Apply {
     param($Entry) Disable-WindowsOptionalFeature -Online -FeatureName $Entry -NoRestart -ErrorAction Stop | Out-Null
@@ -26,7 +26,7 @@ function Test-CsActiveHoursFree($Data) {
 }
 
 function Step-Shell($C, $O) {
-    Write-Step 'Shell: Search box, Widgets, Game Bar recording, mouse, active hours, looks'
+    Write-Step 'Shell: Search box, Game Bar recording, mouse, active hours, looks'
     $data = $C.WindowsDebloat
     $values = @(Get-CsTierItems $data $O 'Registry')
     if (Test-CsActiveHoursFree $data) { $values += $data.ActiveHours }

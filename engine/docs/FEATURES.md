@@ -10,7 +10,7 @@ They run in this order. Every step only reads; the engine asks the guard, saves 
 |---|---|---|
 | Services | switches off services a CS2 PC does not need. Hardware, use and dependencies decide | [DEBLOAT.md](DEBLOAT.md) |
 | Privacy | telemetry level, advertising ID, suggestions, tips; from Aggressive on Recall and settings sync | [DEBLOAT.md](DEBLOAT.md) |
-| Shell | web search, Widgets, Game Bar recording, mouse acceleration, Sticky Keys window, animations, active hours; Game Mode on | [DEBLOAT.md](DEBLOAT.md) |
+| Shell | web search, Game Bar recording, mouse acceleration, Sticky Keys window, animations, active hours; Game Mode on | [DEBLOAT.md](DEBLOAT.md) |
 | Tasks | scheduled tasks for telemetry, feedback, maps and similar | [DEBLOAT.md](DEBLOAT.md) |
 | Startup | startup apps off, except game, voice, driver, peripheral, security, backup and accessibility software | [DEBLOAT.md](DEBLOAT.md) |
 | CPU | reports scheduler and timer tweaks of other tools. Changes nothing without `-ResetCpuTweaks` | [CPU_POWER.md](CPU_POWER.md) |

@@ -27,7 +27,9 @@ These commands write what you ask for, so there is no fixed value to compare. Th
 | Startup apps (StartupApproved) | one entry by name | all that are not on the keep list |
 | Power plan | `power set` | per profile; a laptop keeps its plan unless `--power-plan-on-laptop` is given |
 | Update sharing (DODownloadMode) | `windows update` | off, safe |
-| Network adapter: Energy Efficient Ethernet, selective suspend, interrupt moderation | `network nic tune`, value 0 for all | the same value 0; interrupt moderation only in aggressive |
+| Network adapter: Energy Efficient Ethernet, selective suspend, "turn off this device" | `network nic tune`, off | off, safe |
+| Network adapter: power saving of the maker, interrupt moderation | `network nic tune`, off, each only with its own option | off, safe; interrupt moderation only in aggressive |
+| TCP settings and NetworkThrottlingIndex of other tools | `network tcp reset`, back to the Windows defaults; `windows tweaks defaults` resets NetworkThrottlingIndex to the same 10 | the same defaults, only with `--reset-tcp` |
 | Graphics card for cs2.exe (UserGpuPreferences) | `gpu hwaccel` | the fast one, safe |
 | DNS servers | `network dns set` | only with `--dns` |
 
@@ -55,7 +57,6 @@ Safe, performance and aggressive are the profiles of `windows profile apply`; ea
 | `HKCU\System\GameConfigStore\GameDVR_Enabled` | 0 (DWORD), tweak `game-dvr-background-recording-off` (safe) | 0 (DWORD), safe |  |
 | `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\NetworkThrottlingIndex` | 10 (DWORD), `windows tweaks defaults` | 10 (DWORD), on request |  |
 | `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\SystemResponsiveness` | 20 (DWORD), `windows tweaks defaults` | 20 (DWORD), on request |  |
-| `HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests` | 0 (DWORD), tweak `widgets-news-off` (safe) | 0 (DWORD), safe |  |
 | `HKLM\SOFTWARE\Policies\Microsoft\Edge\BackgroundModeEnabled` | 0 (DWORD), tweak `edge-background-mode-off` (safe) | 0 (DWORD), safe |  |
 | `HKLM\SOFTWARE\Policies\Microsoft\Edge\StartupBoostEnabled` | 0 (DWORD), tweak `edge-startup-boost-off` (safe) | 0 (DWORD), safe |  |
 | `HKLM\SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo\DisabledByGroupPolicy` | 1 (DWORD), tweak `advertising-id-off` (safe) | 1 (DWORD), safe |  |
@@ -83,8 +84,7 @@ Safe, performance and aggressive are the profiles of `windows profile apply`; ea
 | `bthserv` | refused (audio/Bluetooth) | disabled, safe, group Bluetooth | The Go command changes one service by name and does not look at the PC, so it refuses. The engine disables it only when its test shows that the PC does not use it (hardware, shares, Remote Desktop, Xbox games). |
 | `DiagTrack` | disabled (moderate) | disabled, safe |  |
 | `dmwappushservice` | disabled (moderate) | disabled, safe |  |
-| `dot3svc` | refused (networking) | disabled, safe, group Wi-Fi / WWAN | The Go command changes one service by name and does not look at the PC, so it refuses. The engine disables it only when its test shows that the PC does not use it (hardware, shares, Remote Desktop, Xbox games). |
-| `Fax` | disabled (moderate) | disabled, safe, group Printing and scanning |  |
+| `Fax` | disabled (moderate) | disabled, safe, group Printing |  |
 | `iphlpsvc` | refused (networking) | disabled, safe | The Go command changes one service by name and does not look at the PC, so it refuses. The engine disables it only when its test shows that the PC does not use it (hardware, shares, Remote Desktop, Xbox games). |
 | `LanmanServer` | refused (networking) | disabled, safe | The Go command changes one service by name and does not look at the PC, so it refuses. The engine disables it only when its test shows that the PC does not use it (hardware, shares, Remote Desktop, Xbox games). |
 | `lmhosts` | refused (networking) | disabled, safe | The Go command changes one service by name and does not look at the PC, so it refuses. The engine disables it only when its test shows that the PC does not use it (hardware, shares, Remote Desktop, Xbox games). |
@@ -94,14 +94,13 @@ Safe, performance and aggressive are the profiles of `windows profile apply`; ea
 | `PimIndexMaintenanceSvc` | disabled (advanced) | disabled, safe |  |
 | `RetailDemo` | disabled (safe) | disabled, safe |  |
 | `SharedAccess` | refused (networking) | disabled, safe | The Go command changes one service by name and does not look at the PC, so it refuses. The engine disables it only when its test shows that the PC does not use it (hardware, shares, Remote Desktop, Xbox games). |
-| `Spooler` | disabled (advanced) | disabled, safe, group Printing and scanning |  |
+| `Spooler` | disabled (advanced) | disabled, safe, group Printing |  |
 | `SysMain` | manual (advanced) | disabled, performance, group SysMain (HDD) | As WSearch. The engine also keeps it with a hard disk, less than 16 GB RAM or an unknown disk. |
 | `TrkWks` | disabled (advanced) | disabled, safe |  |
 | `WlanSvc` | refused (networking) | disabled, safe, group Wi-Fi / WWAN | The Go command changes one service by name and does not look at the PC, so it refuses. The engine disables it only when its test shows that the PC does not use it (hardware, shares, Remote Desktop, Xbox games). |
 | `WSearch` | manual (advanced) | disabled, performance | The Go command proposes manual: Windows can still start the index. The aggressive engine profiles trade search for fewer processes and say so. |
 | `XblAuthManager` | refused (gaming/anti-cheat) | disabled, safe | The Go command changes one service by name and does not look at the PC, so it refuses. The engine disables it only when its test shows that the PC does not use it (hardware, shares, Remote Desktop, Xbox games). |
 | `XblGameSave` | refused (gaming/anti-cheat) | disabled, safe | The Go command changes one service by name and does not look at the PC, so it refuses. The engine disables it only when its test shows that the PC does not use it (hardware, shares, Remote Desktop, Xbox games). |
-| `XboxGipSvc` | refused (gaming/anti-cheat) | disabled, safe, group Xbox controller | The Go command changes one service by name and does not look at the PC, so it refuses. The engine disables it only when its test shows that the PC does not use it (hardware, shares, Remote Desktop, Xbox games). |
 | `XboxNetApiSvc` | refused (gaming/anti-cheat) | disabled, safe | The Go command changes one service by name and does not look at the PC, so it refuses. The engine disables it only when its test shows that the PC does not use it (hardware, shares, Remote Desktop, Xbox games). |
 
 ## Scheduled tasks
@@ -116,8 +115,6 @@ The Go list may be more careful than the engine (a wider profile), not less.
 | `\Microsoft\Windows\Autochk\Proxy` | disabled (safe) | disabled, safe |  |
 | `\Microsoft\Windows\Customer Experience Improvement Program\Consolidator` | disabled (safe) | disabled, safe |  |
 | `\Microsoft\Windows\Customer Experience Improvement Program\UsbCeip` | disabled (safe) | disabled, safe |  |
-| `\Microsoft\Windows\Device Information\Device` | disabled (moderate) | disabled, performance |  |
-| `\Microsoft\Windows\Device Information\Device User` | disabled (moderate) | disabled, performance |  |
 | `\Microsoft\Windows\DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector` | disabled (safe) | disabled, safe |  |
 | `\Microsoft\Windows\Feedback\Siuf\DmClient` | disabled (safe) | disabled, safe |  |
 | `\Microsoft\Windows\Feedback\Siuf\DmClientOnScenarioDownload` | disabled (safe) | disabled, safe |  |
