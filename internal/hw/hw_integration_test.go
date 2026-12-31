@@ -68,3 +68,22 @@ func TestIntegrationPDH(t *testing.T) {
 		t.Error("Processor Frequency missing")
 	}
 }
+
+// Read-only: Windows' own GPU sensors.
+func TestIntegrationKMT(t *testing.T) {
+	ds, err := EnumDisplayAdapters()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range ds {
+		a, err := OpenKMT(d.LUID)
+		if err != nil {
+			t.Logf("%s: %v", d.Name, err)
+			continue
+		}
+		s, err := a.Sensors()
+		h, herr := a.HAGS()
+		t.Logf("%s %s node=%d %+v %v hags=%+v %v", d.Name, d.LUID, a.node, s, err, h, herr)
+		a.Close()
+	}
+}

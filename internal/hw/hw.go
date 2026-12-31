@@ -86,6 +86,9 @@ type GPU struct {
 	Resolution    string `json:"resolution,omitempty"`
 	RefreshHz     int    `json:"refreshHz,omitempty"`
 	PNP           string `json:"pnp,omitempty"`
+	// LUID finds the adapter in Windows' counters. It is known only from
+	// QuickGPUs and changes with every restart, so it is never written down.
+	LUID LUID `json:"-"`
 }
 
 // DIMM is one memory module.
@@ -865,7 +868,9 @@ func gpusFromDevices(reg core.Registry, devs []DisplayDevice) []GPU {
 				g.QwMemorySize = class[best].vram
 			}
 		}
-		out = append(out, buildGPU(g))
+		x := buildGPU(g)
+		x.LUID = d.LUID
+		out = append(out, x)
 	}
 	return out
 }

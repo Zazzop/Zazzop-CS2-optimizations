@@ -47,6 +47,10 @@ type GPU struct {
 	PowerW      *float64 `json:"powerW"`
 	VRAMUsedMB  *float64 `json:"vramUsedMb"`
 	VRAMTotalMB *float64 `json:"vramTotalMb"`
+	// Limits says what holds the clock down right now (power, heat). Source
+	// names the interface the values come from.
+	Limits []string `json:"limits,omitempty"`
+	Source string   `json:"source,omitempty"`
 }
 
 // Net is the connection to the gateway and to the nearest Valve relay.
