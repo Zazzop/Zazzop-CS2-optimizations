@@ -74,7 +74,7 @@ func appWords(s string) string { return appNames().Replace(s) }
 var appNames = sync.OnceValue(func() *strings.Replacer {
 	r := []string{"Safe Competitive", "Safe", "Aggressive Competitive", "Performance", "Extreme Experimental", "Aggressive",
 		`scripts\Restore.ps1`, "cs2opt rollback", "only after Restore", "only after a rollback", "until Restore", "until a rollback",
-		"run Restore without -BackupFile", "run: cs2opt rollback --all", "Run Restore", "Run the rollback", "undone with Restore", "undone with a rollback", "used by Restore", "used for a rollback", "Run Preview to see", "Preview the profile again to see", ", see SECURITY.md", "",
+		"run Restore without -BackupFile", "run: cs2opt rollback --all", "Run Restore", "Run the rollback", "undone with Restore", "undone with a rollback", "used by Restore", "used for a rollback", "Run Preview to see", "Preview the profile again to see",
 		`scripts\HealthCheck.ps1`, "cs2opt windows healthcheck", "off from Aggressive on", "off from Performance on", "off from Extreme on", "off in Aggressive"}
 	for _, o := range options {
 		if o.engine != "" {

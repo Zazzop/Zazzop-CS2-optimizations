@@ -2,7 +2,20 @@
 
 ## Unreleased
 
-Compared with CS-FPS-OS v1.6.0 and CS2-Windows-Boost.
+The engine is now part of the app `cs2opt.exe`. Compared with CS-FPS-OS v1.6.0 and CS2-Windows-Boost.
+
+### Removed, because the app does it
+
+- `Install.bat`, `Install.ps1`, the menu and the release tools: `cs2opt.exe`.
+- `Benchmark.ps1`: `cs2opt benchmark`. `Gpu.ps1`: `cs2opt gpu`. `NetworkTest.ps1` and `Dns.ps1`: `cs2opt network`. `Cs2.ps1`: `cs2opt cs2`.
+- `Hardware.ps1`, `PowerPlan.ps1`: `cs2opt windows audit`, and `Apply.ps1 -Steps PowerPlan -PowerProfile <name>`.
+- `Snapshot.ps1`: `cs2opt windows snapshot`. States saved by version 1.0.0 stay in `%LOCALAPPDATA%\Zazzop-CS2\snapshots`; copy them into the
+  `snapshots` folder of the app's data to compare them.
+- Backups of version 1.0.0 can still be restored completely, DNS servers included.
+
+### New
+
+- The audit shows the power plan, the playback device, interrupt modes, start-up time, "Record what happened" and driver advice for AMD and Intel.
 
 ### Fixed
 

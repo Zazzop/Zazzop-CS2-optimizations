@@ -15,17 +15,16 @@ They run in this order. Every step only reads; the engine asks the guard, saves 
 | Startup | startup apps off, except game, voice, driver, peripheral, security, backup and accessibility software | [DEBLOAT.md](DEBLOAT.md) |
 | CPU | reports scheduler and timer tweaks of other tools. Changes nothing without `-ResetCpuTweaks` | [CPU_POWER.md](CPU_POWER.md) |
 | PowerPlan | the power profile that fits the processor. Nothing on laptops without `-PowerPlanOnLaptop` | [CPU_POWER.md](CPU_POWER.md) |
-| GPU | reports. Changes only GPU scheduling, and only with `-Hags` | [GPU.md](GPU.md) |
+| GPU | reports. Changes only GPU scheduling, and only with `-Hags` | [below](#looked-at-and-left-out) |
 | Network | power saving and discovery protocols of the adapters | [NETWORK.md](NETWORK.md) |
-| Dns | name servers. In no profile, only with `scripts\Dns.ps1 -Set` | [NETWORK.md](NETWORK.md#dns) |
-| CS2 | fast GPU for cs2.exe; two options on request | [CS2.md](CS2.md) |
+| CS2 | fast GPU for cs2.exe; two options on request | [below](#looked-at-and-left-out) |
 | Apps | removes built-in apps. The only step that Restore cannot undo | [DEBLOAT.md](DEBLOAT.md) |
 
 Single steps: `Apply.ps1 -Profile SafeCompetitive -Steps Network,GPU`.
 
 ## Options
 
-For `Preview.ps1`, `Apply.ps1` and `Install.ps1`.
+For `Preview.ps1` and `Apply.ps1`. `cs2opt windows profile apply` has the same ones in small letters, for example `--keep-printer`.
 
 | Option | Effect |
 |---|---|
@@ -41,20 +40,17 @@ For `Preview.ps1`, `Apply.ps1` and `Install.ps1`.
 | `-QosDscp` | marks CS2 traffic for your own router. Useless when the router ignores it |
 | `-PreferWifi5GHz` | Intel Wi-Fi adapters prefer 5 GHz |
 | `-NoFullscreenOptimizations` | compatibility flag for cs2.exe. No proven gain |
-| `-DefenderExclusion` | Defender does not scan the CS2 folder. A security cost, see [SECURITY.md](../SECURITY.md) |
+| `-DefenderExclusion` | Defender does not scan the CS2 folder. A security cost: malware in that folder is not found |
 
-## Tools that change nothing
+## Reports that change nothing
 
-| Script | Shows |
-|---|---|
-| `Audit.ps1` | state of the PC as text, HTML or JSON, and the difference between two reports |
-| `Hardware.ps1` | processor layout, graphics, memory speed, storage, network; with `-Interrupts` how devices interrupt the CPU |
-| `Services.ps1` | every service, task or app, what each profile would do with it, and why |
-| `FaceitCheck.ps1` | FACEIT requirements ([FACEIT_COMPATIBILITY.md](FACEIT_COMPATIBILITY.md)) |
-| `HealthCheck.ps1` | FACEIT requirements, essential services, network, sound, drivers, updates, recent errors |
-| `NetworkTest.ps1` | latency, jitter, loss, latency under load, MTU, route |
-| `Gpu.ps1 -Bottleneck` | what limits the frame rate while you play |
-| `Benchmark.ps1`, `Snapshot.ps1` | measurements and saved states, compared ([BENCHMARKING.md](BENCHMARKING.md)) |
+| Script | In the app | Shows |
+|---|---|---|
+| `Audit.ps1` | `windows audit` | processes, memory, hardware, power plan, sound, interrupts, start-up time, driver advice for AMD and Intel |
+| `Services.ps1` | `windows services` | every service, task or app, what each profile would do with it, and why |
+| `FaceitCheck.ps1` | `windows faceit` | FACEIT requirements ([FACEIT_COMPATIBILITY.md](FACEIT_COMPATIBILITY.md)) |
+| `HealthCheck.ps1` | `windows healthcheck` | FACEIT requirements, essential services, network, sound, drivers, updates, recent errors |
+| | `windows snapshot` | saves services, tasks, startup, adapters, power settings, apps and features, and compares two such states |
 
 ## Never changed
 
@@ -67,6 +63,19 @@ Defender and Windows Update stay on. Set are only the active hours, no sharing o
 
 ## Looked at and left out
 
-Each document has a list with reasons: tweaks without a documented effect, settings that cannot be restored correctly, and
-advice that makes things worse. See [CPU_POWER.md](CPU_POWER.md#the-cpu-step), [NETWORK.md](NETWORK.md#myths),
-[GPU.md](GPU.md#investigated-not-implemented), [DEBLOAT.md](DEBLOAT.md#looked-at-and-left-out) and [CS2.md](CS2.md#left-out-on-purpose).
+Tweaks without a documented effect, settings that cannot be restored correctly, and advice that makes things worse:
+[processor](CPU_POWER.md#the-cpu-step), [power](CPU_POWER.md#power-settings-that-were-rejected), [network](NETWORK.md#myths),
+[debloat](DEBLOAT.md#looked-at-and-left-out). For the graphics card and the game:
+
+| Idea | Why not |
+|---|---|
+| Driver settings of AMD and Intel | no documented registry interface. Guides that write `Class\{4d36e968...}` values (`PerfLevelSrc`, `EnableUlps`, `DisableDynamicPstate`...) use undocumented switches. For NVIDIA see `cs2opt gpu nvidia-profile` |
+| Maximum GPU power for everything | heat, noise and power for no proven gain; hurts laptops |
+| Turning multiplane overlay off | a workaround for old driver bugs. Direct presentation of windowed games depends on it |
+| Turning GPU scheduling off | Microsoft expects [no noticeable difference](https://devblogs.microsoft.com/directx/hardware-accelerated-gpu-scheduling/), and frame generation needs it |
+| `TdrLevel`, `TdrDelay` | debugging values. They hide a crash instead of preventing it |
+| Emptying shader caches as routine | causes the stutter it promises to cure |
+| MSI mode for the graphics card | the driver decides it at installation; we found no proof that forcing it helps |
+| Priority, affinity or a wrapper around `cs2.exe` | the engine never touches the process of the game |
+
+The step `CS2` assigns the fast GPU to `cs2.exe`. If you have named a GPU for the game in Windows yourself, that stays.

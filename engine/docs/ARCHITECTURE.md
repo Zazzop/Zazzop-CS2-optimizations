@@ -5,7 +5,7 @@ Windows PowerShell 5.1, no build step, no dependencies: everyone can read what r
 ## Flow of a run
 
 ```
-Install.ps1 / menu / scripts\Apply.ps1
+cs2opt windows profile apply (through src\Core\Bridge.ps1) or scripts\Apply.ps1
   -> Invoke-CsRun -Profile <name>            src\Core\Engine.ps1
        FACEIT checks (before)
        restore point, log
@@ -28,11 +28,10 @@ Install.ps1 / menu / scripts\Apply.ps1
 | `src\Detection` | hardware and Steam detection |
 | `src\Validation` | the FACEIT guard |
 | `src\Backup`, `src\Restore` | backup files and undoing them |
-| `src\Audit` | read-only report |
-| `src\UI` | menu |
+| `src\Audit` | read-only report, and the state of the PC for `cs2opt windows snapshot` |
 | `modules\<Module>` | one area: `<Module>.psd1` (data) and `.ps1` files (steps, detection, reports) |
 | `profiles\<Name>\profile.psd1` | tier, steps, default options, what it costs, confirmation word |
-| `scripts` | the commands a user runs |
+| `scripts` | the engine without the app |
 | `tests` | `Unit`, `Compatibility` (FACEIT), `Restore`, `Static`, `Integration` (changes Windows, CI only) |
 
 ## Contracts
@@ -51,12 +50,15 @@ changes, never writes. `$O` holds `Tier` and the switches (`Test-CsOption $O 'Ha
 **Change.** `New-CsChange '<Type>' <entry> '<text>' <new value>`. The entry is what goes into the backup: enough to put the
 old value back.
 
-**Change type.** `Register-CsChangeType '<Type>' -Apply {} -Restore {} -Validate {} -Text {}`. `Validate` decides whether an
+**Change type.** `Register-CsChangeType '<Type>' -Apply {} -Restore {} -Validate {} -Text {}`, plus an optional `-View {}` for lists with columns. `Validate` decides whether an
 entry of a backup file may be applied; it has to be as narrow as possible, because backups are input.
 
 **Values with PC-dependent paths** (per adapter, per user) are registered with `Register-CsRestorable { param($Entry) ... }`.
 
-**CS2 config files** are user files, not system settings. `scripts\Cs2.ps1` handles them outside the engine, with its own backup.
+**Old backups.** A change type stays even when no step makes that change any more: `NicDns` is only there for backups of versions that
+could set DNS servers. `tests\fixtures\backup-v1.0.0.json` holds everything version 1.0.0 could change, and a test restores it.
+
+**CS2 config files** are user files, not system settings. The engine does not touch them; `cs2opt cs2 config` does, with its own backup.
 
 **Guard.** Rules are data in `modules\FACEIT\FACEIT.psd1`. The guard fails closed.
 
