@@ -40,10 +40,10 @@ type HWInfo struct {
 const chipsetScript = `$b=Get-CimInstance Win32_BaseBoard|Select-Object -First 1;$bi=Get-CimInstance Win32_BIOS|Select-Object -First 1;` +
 	`$p=Get-CimInstance Win32_Processor|Select-Object -First 1;$e=Get-CimInstance Win32_SystemEnclosure|Select-Object -First 1;` +
 	`$d=Get-CimInstance Win32_PnPSignedDriver -Filter "Manufacturer LIKE '%AMD%' OR Manufacturer LIKE '%Advanced Micro%' OR Manufacturer LIKE '%Intel%'"|` +
-	`Select-Object DeviceName,DriverVersion,@{n='DriverDate';e={if($_.DriverDate){$_.DriverDate.ToString('yyyy-MM-dd')}}},Manufacturer,InfName;` +
+	`Select-Object DeviceName,DriverVersion,@{n='DriverDate';e={if($_.DriverDate){$_.DriverDate.ToUniversalTime().ToString('yyyy-MM-dd')}}},Manufacturer,InfName;` +
 	`$m=Get-CimInstance Win32_PnPEntity -Filter "ConfigManagerErrorCode=28"|ForEach-Object{$_.Name+' ['+$_.PNPDeviceID+']'};` +
 	`[pscustomobject]@{BoardMfg=$b.Manufacturer;BoardProduct=$b.Product;BIOS=$bi.SMBIOSBIOSVersion;` +
-	`BIOSDate=$(if($bi.ReleaseDate){$bi.ReleaseDate.ToString('yyyy-MM-dd')});CPU=$p.Name;CPUVendor=$p.Manufacturer;` +
+	`BIOSDate=$(if($bi.ReleaseDate){$bi.ReleaseDate.ToUniversalTime().ToString('yyyy-MM-dd')});CPU=$p.Name;CPUVendor=$p.Manufacturer;` +
 	`Chassis=@($e.ChassisTypes);Drivers=@($d);Missing=@($m)}`
 
 // ChipsetReport is the `windows chipset` result.
