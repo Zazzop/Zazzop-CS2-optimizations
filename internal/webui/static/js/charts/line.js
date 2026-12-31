@@ -33,6 +33,16 @@ const path = (pts, x, y) => {
   return d;
 };
 
+/** The area below a line, one piece between two gaps. */
+function area(pts, x, y, base) {
+  const pieces = [[]];
+  for (const p of pts) {
+    if (p[1] === null || p[1] === undefined) pieces.push([]);
+    else pieces[pieces.length - 1].push(p);
+  }
+  return pieces.filter(l => l.length > 1).map(l => `${path(l, x, y)}L${x(l[l.length - 1][0]).toFixed(1)} ${base}L${x(l[0][0]).toFixed(1)} ${base}Z`).join('');
+}
+
 /**
  * series: [{name, points: [[x, y|null]], color: 1..3}]
  * refs: [{y, label}] dashed lines; events: [{x, label}] short upright marks; xText(x), tipText(index) optional.
@@ -61,7 +71,7 @@ export function lineChart({ series, refs = [], events = [], label, unit = '', he
       for (const d of series) {
         const pts = thin(d.points, Math.floor(w - left - right));
         if (series.length === 1 && !fine && pts.length > 1) {
-          svg.append(s('path', { class: `area f${d.color}`, d: `${path(pts, x, y)}L${x(pts[pts.length - 1][0])} ${bottom}L${x(pts[0][0])} ${bottom}Z` }));
+          svg.append(s('path', { class: `area f${d.color}`, d: area(pts, x, y, bottom) }));
         }
         svg.append(s('path', { class: `line c${d.color}${fine ? ' thin' : ''}`, d: path(pts, x, y) }));
         if (dots || pts.length === 1) pts.forEach(p => p[1] !== null && svg.append(s('circle', { class: `dot f${d.color}`, cx: x(p[0]), cy: y(p[1]), r: 4.5 })));
@@ -115,8 +125,6 @@ export function spark(values, { max, min = 0 } = {}) {
   const x = scale(0, values.length - 1, 0, 100);
   const y = scale(min, max ?? Math.max(...known, min + 1) * 1.1, 29, 1);
   const pts = values.map((v, i) => [i, typeof v === 'number' ? v : null]);
-  const d = path(pts, x, y);
-  const first = pts.findIndex(p => p[1] !== null);
-  svg.append(s('path', { class: 'fill', d: `${d}L100 30L${x(first)} 30Z` }), s('path', { d }));
+  svg.append(s('path', { class: 'fill', d: area(pts, x, y, 30) }), s('path', { d: path(pts, x, y) }));
   return svg;
 }

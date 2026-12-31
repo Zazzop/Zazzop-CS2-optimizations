@@ -74,11 +74,17 @@ export function kv(pairs) {
 
 /** cols: [{label, get(row), num}] ; get returns a node or a scalar. */
 export function table(cols, rows, { caption, tall, rowClass } = {}) {
-  const cell = v => (v instanceof Node || Array.isArray(v) ? v : scalar(v));
+  const cell = (r, c) => {
+    const v = c.get(r);
+    if (v instanceof Node || Array.isArray(v)) return h('td', { class: c.num ? 'num' : null }, v);
+    const text = scalar(v);
+    // Only paths, addresses and ids may break inside a word.
+    return h('td', { class: c.num ? 'num' : /\S{26}/.test(text) ? 'long' : null }, text);
+  };
   return h('div', { class: 'scroll-x' + (tall ? ' scroll-y' : ''), tabindex: tall ? 0 : null },
     h('table', null, caption && h('caption', { class: 'sr' }, caption),
       h('thead', null, h('tr', null, cols.map(c => h('th', { class: c.num ? 'num' : null, scope: 'col' }, c.label)))),
-      h('tbody', null, rows.map(r => h('tr', { class: rowClass?.(r) || null }, cols.map(c => h('td', { class: c.num ? 'num' : null }, cell(c.get(r)))))))));
+      h('tbody', null, rows.map(r => h('tr', { class: rowClass?.(r) || null }, cols.map(c => cell(r, c)))))));
 }
 
 export function bullets(list) {

@@ -75,7 +75,8 @@
 .scroll-x { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; }
 th { text-align: left; font-weight: 500; color: var(--text-2); font-size: 0.875rem; padding: 0.4rem 1rem 0.4rem 0; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
-td { padding: 0.45rem 1rem 0.45rem 0; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; min-width: 4.5rem; }
+td { padding: 0.45rem 1rem 0.45rem 0; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: break-word; min-width: 4.5rem; }
+td.long, td .path-text, td .sub { overflow-wrap: anywhere; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 th:last-child, td:last-child { padding-right: 0.25rem; }
 tr.sel td { background: var(--accent-soft); }
