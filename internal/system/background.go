@@ -264,7 +264,7 @@ func storeTasks(reg core.Registry) []storeTask {
 }
 
 func runBackground(c *cli.Ctx, args []string) error {
-	fs := c.Flags("windows background", "")
+	fs := c.Flags("windows background", backgroundUsage)
 	disable := fs.String("disable", "", "switch these off: keys or names from the list, with a semicolon in between")
 	if err := cli.Parse(fs, args, false); err != nil {
 		return err

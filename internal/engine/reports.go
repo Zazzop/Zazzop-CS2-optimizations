@@ -263,7 +263,7 @@ type explainAnswer struct {
 }
 
 func runExplain(c *cli.Ctx, args []string) error {
-	fs := c.Flags("windows explain", "")
+	fs := c.Flags("windows explain", explainUsage)
 	show := fs.String("show", "", "only one part: services, tasks, apps or features")
 	all := fs.Bool("all", false, "also what no profile changes")
 	if err := cli.Parse(fs, args, false); err != nil {

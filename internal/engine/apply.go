@@ -100,7 +100,7 @@ type runAnswer struct {
 }
 
 func runProfileApply(c *cli.Ctx, args []string) error {
-	fs := c.Flags("windows profile apply", "")
+	fs := c.Flags("windows profile apply", profileApplyUsage)
 	id := fs.String("profile", "", "profile: "+profileIDs())
 	steps := fs.String("steps", "", "only these steps of the profile, with commas in between (see: cs2opt windows profile list)")
 	ignore := fs.String("ignore", "", "for test machines: go on although these checks refuse the PC (Edition,Windows,Architecture,Disk,Update,Games)")
