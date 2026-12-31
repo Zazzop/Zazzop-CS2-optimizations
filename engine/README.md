@@ -1,10 +1,10 @@
 # Zazzop CS2 Optimizations
 
-![Zazzop CS2: Windows 11 optimizations for competitive play](assets/banner.svg)
+![Zazzop CS2: Windows 11 optimizations for competitive play](../assets/banner.svg)
 
 [![CI](https://github.com/Zazzop/Zazzop-CS2-optimizations/actions/workflows/ci.yml/badge.svg)](https://github.com/Zazzop/Zazzop-CS2-optimizations/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Zazzop/Zazzop-CS2-optimizations)](https://github.com/Zazzop/Zazzop-CS2-optimizations/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](../LICENSE)
 ![Windows 11 x64](https://img.shields.io/badge/Windows%2011-x64-0078D4)
 ![PowerShell 5.1](https://img.shields.io/badge/PowerShell-5.1-5391FE)
 
@@ -222,4 +222,4 @@ Tests, analyzer and rules for new settings (each one needs a source): [CONTRIBUT
 
 ## License
 
-[MIT](LICENSE). Built on [CS-FPS-OS](https://github.com/Zazzop/CS-FPS-OS) v1.2.0 (MIT), which stays a project of its own.
+[MIT](../LICENSE). Built on [CS-FPS-OS](https://github.com/Zazzop/CS-FPS-OS) v1.2.0 (MIT), which stays a project of its own.
