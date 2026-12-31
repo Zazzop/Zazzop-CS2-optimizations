@@ -35,6 +35,7 @@ func Commands() []*cli.Command {
 		{Path: "gpu nvidia-profile", Summary: "Evidence-ranked NVIDIA App (or Control Panel) settings for CS2 (read-only guidance)", Run: runNVProfile},
 		{Path: "gpu nvidia-profile read", Summary: "What NVIDIA's driver is set to for CS2 right now, next to the recommendation", Run: runNVProfileRead},
 		{Path: "gpu nvidia-profile apply", Summary: "Change settings in the driver's CS2 profile (--id power, vsync, ...)", Mutates: true, Run: runNVProfileApply},
+		{Path: "gpu bottleneck", Summary: "While CS2 runs: does the GPU, the CPU or a frame limit decide the frame rate", Run: runBottleneck},
 		undervoltCommand(),
 	}
 	return append(cmds, telemetryCommands()...)
