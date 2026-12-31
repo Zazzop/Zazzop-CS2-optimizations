@@ -5,37 +5,52 @@ package nvapi
 import (
 	"errors"
 	"testing"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
-// Read-only: go test -tags integration ./internal/gpu/nvapi/
+// NvAPI_DRS_EnumSettings, only needed to compare the structure with a real
+// driver: an array of settings shows a wrong size at once.
+const fnDRSEnumSettings = 0xae3039da
+
+// Read-only: go test -tags integration -v ./internal/gpu/nvapi/
 func TestIntegrationRead(t *testing.T) {
 	d, err := OpenDRS()
-	if errors.Is(err, ErrNoDriver) {
+	if errors.Is(err, ErrNoDriver) || errors.Is(err, StatusNoDevice) {
 		t.Skip(err)
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	base, err := d.Base()
+	p, err := d.ForApp("cs2.exe")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("base %+v", base)
-	for _, app := range []string{"cs2.exe", `C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe`} {
-		p, err := d.ForApp(app)
-		t.Logf("%s -> %+v %v", app, p, err)
-		if err != nil {
+	t.Logf("%+v", p)
+	n := uint32(p.Settings)
+	all := make([]drsSetting, n+1)
+	for i := range all {
+		all[i].Version = version(unsafe.Sizeof(drsSetting{}), 1)
+	}
+	if err := call(fnDRSEnumSettings, d.h, p.h, 0, uintptr(unsafe.Pointer(&n)), uintptr(unsafe.Pointer(&all[0]))); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range all[:n] {
+		t.Logf("%08X type %d location %d predefined now %d valid %d value %X (NVIDIA: %X) %s", s.ID, s.Type, s.Location, s.IsCurrentPredefined, s.IsPredefinedValid,
+			s.Current.DWord, s.Predefined.DWord, windows.UTF16ToString(s.Name[:]))
+		if s.Type != 0 {
 			continue
 		}
-		for _, id := range []uint32{0x1057EB71, 0x007BA09E, 0x00A879CF, 0x00CE2691, 0x10835002, 0x20C1221E, 0x00AC8497, 0x00198FFF, 0x10A879CF, 0x12345678} {
-			s, err := d.Get(p, id)
-			b, berr := d.Get(base, id)
-			t.Logf("  %08x app %+v %v | base %+v %v", id, s, err, b, berr)
+		if g, err := d.Get(p, s.ID); err != nil || g.Value != s.Current.DWord || g.From != Location(s.Location) || g.UserSet != (s.IsCurrentPredefined == 0) {
+			t.Errorf("Get disagrees with the list: %+v %v", g, err)
 		}
 	}
-	for _, n := range []string{`\\.\DISPLAY1`, `\\.\DISPLAY4`, `\\.\DISPLAY9`} {
-		s, err := DisplayScaling(n)
-		t.Logf("scaling %s: %d %v", n, s, err)
+	if _, err := d.Get(p, 0x12345678); !errors.Is(err, StatusSettingNotFound) {
+		t.Errorf("unknown setting: %v", err)
+	}
+	if _, err := d.ByName("no such profile"); !errors.Is(err, StatusProfileNotFound) {
+		t.Errorf("unknown profile: %v", err)
 	}
 }

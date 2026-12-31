@@ -1,8 +1,9 @@
 // Package gpu covers GPU analysis and the few documented, reversible GPU
 // controls: nvidia-smi telemetry, driver version check, shader caches,
-// clock-cap/power-limit efficiency profiles, HAGS, Game Mode and Windows
-// graphics preferences. It never uses undocumented NVAPI, never writes GPU
-// registers and never touches the game.
+// clock-cap/power-limit efficiency profiles, HAGS, Game Mode, Windows graphics
+// preferences, and NVIDIA's driver settings for CS2 through the public NVAPI.
+// It never uses undocumented NVAPI, never writes GPU registers and never
+// touches the game.
 package gpu
 
 import (
@@ -32,6 +33,8 @@ func Commands() []*cli.Command {
 		{Path: "gpu gamemode", Summary: "Windows Game Mode state; --enable/--disable", Mutates: true, Run: runGameMode},
 		{Path: "gpu hwaccel", Summary: "HAGS, Game Mode, windowed-games optimization, cs2.exe GPU preference, per-process GPU use", Mutates: true, Run: runHWAccel},
 		{Path: "gpu nvidia-profile", Summary: "Evidence-ranked NVIDIA App (or Control Panel) settings for CS2 (read-only guidance)", Run: runNVProfile},
+		{Path: "gpu nvidia-profile read", Summary: "What NVIDIA's driver is set to for CS2 right now, next to the recommendation", Run: runNVProfileRead},
+		{Path: "gpu nvidia-profile apply", Summary: "Change settings in the driver's CS2 profile (--id power, vsync, ...)", Mutates: true, Run: runNVProfileApply},
 		undervoltCommand(),
 	}
 	return append(cmds, telemetryCommands()...)

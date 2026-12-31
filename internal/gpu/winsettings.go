@@ -419,6 +419,7 @@ var NVIDIAProfileGuide = []ProfileSetting{
 	{"Vertical sync", "Off; with G-SYNC: V-Sync on + Reflex or Low Latency Mode Ultra (caps itself below the refresh rate)", "A", "smooth without tearing, slightly more latency than uncapped with Reflex (NVIDIA latency guide)"},
 	{"Power management mode (CS2 profile only)", "optional 'Prefer maximum performance', never global", "C/B", "no CS2 measurement found; more heat and power, on laptops above all"},
 	{"Shader Cache Size", "driver default; larger only if the cache keeps filling up", "C", "a larger cache only helps when shaders are thrown out and compiled again; no CS2 data"},
+	{"Max Frame Rate", "off; use fps_max in CS2 for a limit", "C", "no CS2 comparison of this limiter with fps_max found"},
 	{"Texture filtering - Quality", "default, or as you like it", "C", "no measured CS2 effect"},
 	{"Threaded optimization", "Auto (default)", "C/E", "mixed anecdotes, no rigorous CS2 data"},
 	{"G-SYNC / VRR", "hardware-dependent; competitive players often run uncapped with tearing", "B", "NVIDIA latency guide"},
@@ -428,7 +429,7 @@ var NVIDIAProfileGuide = []ProfileSetting{
 }
 
 func runNVProfile(c *cli.Ctx, args []string) error {
-	if err := cli.Parse(c.Flags("gpu nvidia-profile", "Read-only guidance. cs2opt does not write NVIDIA driver profiles (DRS); set these in the NVIDIA App › Graphics › Program Settings › Counter-Strike 2 (older installs: NVIDIA Control Panel › Manage 3D settings)."), args, false); err != nil {
+	if err := cli.Parse(c.Flags("gpu nvidia-profile", "Read-only guidance. What the driver uses now: gpu nvidia-profile read. By hand: NVIDIA App › Graphics › Program Settings › Counter-Strike 2 (older installs: NVIDIA Control Panel › Manage 3D settings)."), args, false); err != nil {
 		return err
 	}
 	res := struct {
