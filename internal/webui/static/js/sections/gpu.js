@@ -15,7 +15,8 @@ const overview = () => h('div', { class: 'stack' },
   reader({
     title: t('gpu.cards'), path: 'gpu analyze',
     render: d => [
-      h('div', { class: 'halves' }, d.gpus.map((g, i) => {
+      !d.gpus?.length && h('p', { class: 'dim' }, t('no.entries')),
+      h('div', { class: 'halves' }, (d.gpus || []).map((g, i) => {
         const l = (d.live || []).find(x => x.name && g.name.includes(x.name)) || (g.vendor === 'NVIDIA' ? d.live?.[i] : null);
         return h('div', { class: 'stack-in' }, h('h3', null, g.name), kv([
           [t('sys.driver'), g.vendorVersion || g.driverVersion], [t('sys.vram'), g.vramBytes && bytes(g.vramBytes)], [t('gpu.kind'), g.integrated ? t('gpu.integrated') : t('gpu.dedicated')],
@@ -121,7 +122,7 @@ function driverSettings(d) {
       ],
     });
   };
-  return [d.profile && kv([[t('nv.profile'), d.profile]]), items(d.settings.map(row)), bullets(d.notes)];
+  return [d.profile && kv([[t('nv.profile'), d.profile]]), items((d.settings || []).map(row)), bullets(d.notes)];
 }
 
 const nvidia = () => h('div', { class: 'stack' },
@@ -139,7 +140,7 @@ const nvidia = () => h('div', { class: 'stack' },
 const drivers = () => h('div', { class: 'stack' },
   reader({
     title: t('drv.title'), lead: t('drv.lead'), path: 'gpu driver',
-    render: d => items(d.gpus.map(g => item({
+    render: d => !d.gpus?.length ? h('p', { class: 'dim' }, t('no.entries')) : items(d.gpus.map(g => item({
       name: g.gpu, sub: t('drv.installed', { v: g.installed }), state: status({ current: 'ok', outdated: 'warn', newer: 'ok' }[g.status] || 'info', t('drv.' + ({ current: 'current', outdated: 'outdated', newer: 'newer' }[g.status] || 'unknown'))),
       action: g.page && link(g.page, t('drv.page')), open: g.status === 'outdated',
       more: () => [kv([[t('drv.latest'), g.latest?.version], [t('date'), g.latest?.releaseDate], [t('plan.note'), g.advice || g.error]])],

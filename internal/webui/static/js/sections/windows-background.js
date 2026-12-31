@@ -16,13 +16,13 @@ const startup = () => reader({
         path: 'system startup', args: [`--${e.enabled ? 'disable' : 'enable'}=${e.name}`, `--source=${e.source}`], title: `${e.name}: ${e.enabled ? t('bg.startup.off') : t('bg.startup.on')}`, what: t('bg.startup.what') }, 'small'),
       more: () => [kv([[t('file'), h('code', null, e.target || e.command)], [t('bg.signature'), e.signature], [t('bg.source'), e.source], [t('bg.disabled.at'), e.disabledAt && dateTime(e.disabledAt)]])],
     });
-    return d.entries.length ? items([...d.entries].sort((a, b) => b.enabled - a.enabled).map(row)) : h('p', { class: 'dim' }, t('no.entries'));
+    return d.entries?.length ? items([...d.entries].sort((a, b) => b.enabled - a.enabled).map(row)) : h('p', { class: 'dim' }, t('no.entries'));
   },
 });
 
 const services = () => reader({
   title: t('bg.services'), lead: t('bg.services.lead'), path: 'system services', args: ['--recommended'],
-  render: d => items(d.services.map(s => {
+  render: d => items((d.services || []).map(s => {
     const c = s.curated || {};
     const same = s.start === c.proposed || s.start === 'disabled';
     return item({
@@ -36,7 +36,7 @@ const services = () => reader({
 
 const tasks = () => reader({
   title: t('bg.tasks'), lead: t('bg.tasks.lead'), path: 'system tasks', args: ['--recommended'],
-  render: d => items(d.tasks.map(x => {
+  render: d => items((d.tasks || []).map(x => {
     const name = x.Path.split('\\').pop();
     const free = String(x.curated || '').startsWith('safe');
     return item({

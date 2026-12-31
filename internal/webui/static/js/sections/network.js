@@ -129,7 +129,7 @@ function liveBloat() {
 /** Report of a longer watch: what happened, when, and where. */
 function monitorView(d) {
   if (!Array.isArray(d?.targets)) return viewDoc(d);
-  const drawn = d.targets.filter(x => x.timeline?.length > 1).slice(0, 3);
+  const drawn = (d.targets || []).filter(x => x.timeline?.length > 1).slice(0, 3);
   const t0 = new Date(d.started).getTime();
   return [
     notice(d.status === 'ok' ? 'ok' : d.status === 'fail' ? 'critical' : 'info', d.summary), filtered(d),
@@ -231,12 +231,12 @@ function blocker() {
     title: t('block.title'), lead: t('block.lead'), path: 'network blocker list',
     render: d => {
       const chosen = new Set();
-      const blocked = d.pops.filter(p => p.blocked);
+      const blocked = (d.pops || []).filter(p => p.blocked);
       const args = () => [`--pop=${[...chosen].join(',')}`];
       const go = button(t('block.go'), { disabled: true, onclick: () => change({ path: 'network blocker block', args: args(), title: t('block.title'), what: t('block.what'), evidence: 'E', measure: false }) });
       const search = input({ type: 'search', placeholder: t('search'), 'aria-label': t('search') });
       const list = h('div', { class: 'form scroll-y', tabindex: 0 });
-      const draw = () => replace(list, d.pops.filter(p => p.relays > 0 && !p.blocked && `${p.code} ${p.desc}`.toLowerCase().includes(search.value.toLowerCase())).map(p => checkbox(p.desc, { hint: `${p.code}, ${t('block.relays', { n: p.relays })}`, checked: chosen.has(p.code), onchange: on => {
+      const draw = () => replace(list, (d.pops || []).filter(p => p.relays > 0 && !p.blocked && `${p.code} ${p.desc}`.toLowerCase().includes(search.value.toLowerCase())).map(p => checkbox(p.desc, { hint: `${p.code}, ${t('block.relays', { n: p.relays })}`, checked: chosen.has(p.code), onchange: on => {
         if (on) chosen.add(p.code);
         else chosen.delete(p.code);
         go.disabled = !chosen.size;

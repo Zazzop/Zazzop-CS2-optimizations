@@ -32,7 +32,7 @@ function files() {
   return reader({
     title: t('clean.title'), lead: t('clean.lead'), path: 'windows cleanup',
     render: d => {
-      const boxes = d.categories.map(c => ({ id: c.id, box: checkbox(h('span', null, c.title, h('span', { class: 'dim' }, ` – ${bytes(c.bytes)}, ${t('plan.files', { n: num(c.files) })}`)), { checked: c.files > 0, disabled: !c.files, hint: c.error || c.note }) }));
+      const boxes = (d.categories || []).map(c => ({ id: c.id, box: checkbox(h('span', null, c.title, h('span', { class: 'dim' }, ` – ${bytes(c.bytes)}, ${t('plan.files', { n: num(c.files) })}`)), { checked: c.files > 0, disabled: !c.files, hint: c.error || c.note }) }));
       const go = () => {
         const list = boxes.filter(b => b.box.box.checked).map(b => b.id);
         if (list.length) change({ path: 'windows cleanup', args: [`--categories=${list.join(',')}`], title: t('clean.title'), what: t('clean.what') });

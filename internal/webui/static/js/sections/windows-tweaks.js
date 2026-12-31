@@ -44,7 +44,7 @@ export function tweaks() {
       render: d => {
         const list = h('div');
         const draw = () => {
-          const rows = d.tweaks.filter(x => (levels[x.profile] ?? 2) <= levels[level] && (filter === 'all' || stateText(x.state)[0] !== 'ok'));
+          const rows = (d.tweaks || []).filter(x => (levels[x.profile] ?? 2) <= levels[level] && (filter === 'all' || stateText(x.state)[0] !== 'ok'));
           list.replaceChildren(rows.length ? items(rows.map(line)) : notice('ok', t('tweak.none')));
         };
         draw();
