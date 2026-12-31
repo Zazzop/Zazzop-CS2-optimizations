@@ -1,26 +1,21 @@
 package cs2
 
 import (
-	"bufio"
-	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/cli"
-	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/journal"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/vdf"
 )
 
@@ -232,131 +227,4 @@ func gsiToken(c *cli.Ctx) (string, error) {
 	}
 	tok := hex.EncodeToString(buf)
 	return tok, os.WriteFile(p, []byte(tok), 0o600)
-}
-
-func gsiCommands() []*cli.Command {
-	return []*cli.Command{
-		{
-			Path:    "cs2 gsi install",
-			Summary: "Write the official Game State Integration config (read-only telemetry)",
-			Mutates: true,
-			Run: func(c *cli.Ctx, args []string) error {
-				fs := c.Flags("cs2 gsi install", "Creates game\\csgo\\cfg\\"+gsiFileName+". CS2 must be restarted to pick it up.")
-				port := fs.Int("port", 3000, "local port CS2 will POST to")
-				if err := cli.Parse(fs, args, false); err != nil {
-					return err
-				}
-				if *port < 1024 || *port > 65535 {
-					return fmt.Errorf("%w: port must be 1024-65535", cli.ErrUsage)
-				}
-				in, err := detect(c)
-				if err != nil {
-					return err
-				}
-				tok, err := gsiToken(c)
-				if err != nil {
-					return err
-				}
-				path := filepath.Join(in.GameCfgDir, gsiFileName)
-				data := GSIConfig(*port, tok)
-				from := "(absent)"
-				if b, err := os.ReadFile(path); err == nil {
-					if string(b) == data {
-						from = "identical"
-					} else {
-						from = "different"
-					}
-				}
-				plan := cli.Plan{Title: "Game State Integration"}
-				if from != "identical" {
-					plan.Changes = []cli.Change{{Target: path, From: from, To: fmt.Sprintf("GSI → 127.0.0.1:%d", *port), Note: "read-only, VAC-safe official API"}}
-				}
-				ss, err := c.Gate(plan)
-				if err != nil || ss == nil {
-					return err
-				}
-				if err := journal.WriteFile(c, ss, path, []byte(data)); err != nil {
-					return err
-				}
-				c.UI.OK("GSI config written. Restart CS2, then run: cs2opt cs2 gsi monitor --port %d", *port)
-				return nil
-			},
-		},
-		{
-			Path:    "cs2 gsi monitor",
-			Summary: "Listen for GSI snapshots and log match/round/bomb/player events",
-			Run:     runGSIMonitor,
-		},
-	}
-}
-
-func runGSIMonitor(c *cli.Ctx, args []string) error {
-	fs := c.Flags("cs2 gsi monitor", "Listens on 127.0.0.1 only. Ctrl+C to stop. Events are logged to Data\\gsi\\events-DATE.jsonl.")
-	port := fs.Int("port", 3000, "port configured with 'cs2 gsi install'")
-	dur := fs.Duration("duration", 0, "stop after this long (0 = until Ctrl+C)")
-	raw := fs.Bool("raw", false, "also store every raw JSON snapshot")
-	if err := cli.Parse(fs, args, false); err != nil {
-		return err
-	}
-	tok, err := gsiToken(c)
-	if err != nil {
-		return err
-	}
-	dir, err := c.Paths.Sub("gsi")
-	if err != nil {
-		return err
-	}
-	logPath := filepath.Join(dir, "events-"+time.Now().Format("2006-01-02")+".jsonl")
-	lf, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
-	}
-	defer lf.Close()
-	bw := bufio.NewWriter(lf)
-	defer bw.Flush()
-	var mu sync.Mutex
-	count := 0
-	tr := &GSITracker{}
-	h := GSIHandler(tok, tr, func(rawb []byte, _ GSIPayload, ev []GSIEvent) {
-		mu.Lock()
-		defer mu.Unlock()
-		count++
-		for _, e := range ev {
-			b, _ := json.Marshal(e)
-			bw.Write(append(b, '\n'))
-			if c.Opts.JSON {
-				c.UI.Out.Write(append(b, '\n'))
-			} else {
-				c.UI.Printf("%s  %-7s %s\n", c.UI.Dim(e.Time.Format("15:04:05")), c.UI.Cyan(e.Type), e.Detail)
-			}
-		}
-		if *raw {
-			bw.Write(append([]byte(strings.ReplaceAll(string(rawb), "\n", "")), '\n'))
-		}
-		bw.Flush()
-	})
-	ln, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(*port))
-	if err != nil {
-		return fmt.Errorf("cannot listen on 127.0.0.1:%d: %w (another monitor running?)", *port, err)
-	}
-	srv := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second}
-	ctx := c.Context
-	if *dur > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, *dur)
-		defer cancel()
-	}
-	go func() { <-ctx.Done(); _ = srv.Close() }()
-	c.UI.Info("listening on 127.0.0.1:%d — start CS2 (with the GSI config installed). Log: %s", *port, logPath)
-	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if count == 0 {
-		c.UI.Warn("no snapshots received. Check that CS2 was restarted after 'cs2 gsi install' and the port matches.")
-	} else {
-		c.UI.OK("received %d snapshot(s)", count)
-	}
-	return nil
 }

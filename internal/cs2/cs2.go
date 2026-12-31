@@ -30,6 +30,8 @@ func Commands() []*cli.Command {
 	cmds = append(cmds, gsiCommands()...)
 	cmds = append(cmds, launchCommands()...)
 	cmds = append(cmds, videoCommands()...)
+	cmds = append(cmds, resolutionCommands()...)
+	cmds = append(cmds, performanceCommands()...)
 	cmds = append(cmds, autoexecCommands()...)
 	cmds = append(cmds, configLibraryCommands()...)
 	cmds = append(cmds, proCommands()...)
