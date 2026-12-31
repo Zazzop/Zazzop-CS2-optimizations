@@ -255,11 +255,11 @@ func TestKeepRunsDuringAChange(t *testing.T) {
 func TestElevatedRoundTrip(t *testing.T) {
 	n := 0
 	s, _, _ := testServer(t, &n)
-	child := cli.NewTestCtx(t.TempDir(), "", false)
-	child.Elevated = true
 	old := startElevated
 	defer func() { startElevated = old }()
 	startElevated = func(args []string) (windows.Handle, error) {
+		child := cli.NewTestCtx(t.TempDir(), "", false) // a process of its own, as in real life
+		child.Elevated = true
 		go s.app.Execute(child.Ctx, args)
 		return 0, nil
 	}
