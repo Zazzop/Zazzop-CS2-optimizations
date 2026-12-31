@@ -44,6 +44,7 @@ func Commands() []*cli.Command {
 // AnalyzeResult is the result of gpu analyze.
 type AnalyzeResult struct {
 	GPUs     []hw.GPU         `json:"gpus"`
+	Details  []Details        `json:"details"`
 	Live     []Sample         `json:"live,omitempty"`
 	Windows  WinGPUState      `json:"windows"`
 	Findings []advice.Finding `json:"findings"`
@@ -68,7 +69,14 @@ func collect(c *cli.Ctx) (AnalyzeResult, *hw.Info, error) {
 		}
 	}
 	res.Windows = ReadWinGPUState(c.Reg, cs2ExeFunc(c), in.Hybrid)
-	res.Findings = Analyze(in, res.Live, res.Windows)
+	res.Details = collectDetails(c, in)
+	res.Findings = append(Analyze(in, res.Live, res.Windows), detailFindings(in, res.Details)...)
+	for i := range res.Findings {
+		// The registry only has the wish. The graphics kernel knows what is in use.
+		if f := &res.Findings[i]; f.ID == "gpu.hags" {
+			f.Current += hagsInUse(res.Details)
+		}
+	}
 	return res, in, nil
 }
 
@@ -96,6 +104,20 @@ func runAnalyze(c *cli.Ctx, args []string) error {
 			rows = append(rows, []string{g.Name, g.Vendor, kind, ver, g.DriverDate})
 		}
 		u.Table([]string{"NAME", "VENDOR", "TYPE", "DRIVER", "DATE"}, rows)
+		for _, d := range res.Details {
+			kv := [][2]string{{"Shows a monitor", yesNo(d.DrivesDisplay)}}
+			if d.PCIe != nil && d.PCIe.Width > 0 {
+				kv = append(kv, [2]string{"PCIe link (now / card)", fmt.Sprintf("x%d gen %d / x%d gen %d", d.PCIe.Width, d.PCIe.Generation, d.PCIe.MaxWidth, d.PCIe.MaxGeneration)})
+			}
+			if d.ResizableBAR != nil {
+				kv = append(kv, [2]string{"Resizable BAR", yesNo(*d.ResizableBAR)})
+			}
+			if d.HAGS != nil {
+				kv = append(kv, [2]string{"GPU scheduling (HAGS)", fmt.Sprintf("supported %s, on %s", yesNo(d.HAGS.Supported), yesNo(d.HAGS.Enabled))})
+			}
+			u.Header(d.GPU)
+			u.KV(kv)
+		}
 		for _, s := range res.Live {
 			u.Header(fmt.Sprintf("Live state — GPU %d %s", s.Index, s.Name))
 			u.KV([][2]string{
@@ -114,6 +136,13 @@ func runAnalyze(c *cli.Ctx, args []string) error {
 		u.Header("Findings")
 		advice.Render(c, res.Findings, true)
 	})
+}
+
+func yesNo(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
 }
 
 func orNone(s string) string {

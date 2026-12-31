@@ -87,3 +87,11 @@ func TestIntegrationKMT(t *testing.T) {
 		a.Close()
 	}
 }
+
+// Read-only: compare with nvidia-smi (PCIe link, BAR1) and the display settings.
+func TestIntegrationPCI(t *testing.T) {
+	for _, id := range displayDevices() {
+		t.Logf("%s %+v", id, ReadPCI(id))
+	}
+	t.Logf("desktop: %+v", DesktopAdapters())
+}
