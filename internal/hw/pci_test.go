@@ -3,6 +3,8 @@ package hw
 import (
 	"encoding/binary"
 	"testing"
+
+	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/core"
 )
 
 func TestSlotDevice(t *testing.T) {
@@ -56,5 +58,17 @@ func TestDeviceIDs(t *testing.T) {
 	a := DesktopAdapter{ID: `PCI\VEN_10DE&DEV_1FB9&SUBSYS_1&REV_A1`}
 	if !a.Is(all[1]) || !a.Is(`PCI\VEN_10DE&DEV_1FB9&SUBSYS_1`) || a.Is(all[0]) || a.Is("") || (DesktopAdapter{}).Is(all[1]) {
 		t.Error("adapter matching")
+	}
+}
+
+func TestAMDDriverVersion(t *testing.T) {
+	reg := core.NewFakeRegistry()
+	key := classDisplay + `\0000`
+	for n, v := range map[string]string{"MatchingDeviceId": `PCI\VEN_1002&DEV_747E`, "DriverVersion": "32.0.1.1", "RadeonSoftwareVersion": "24.6.1"} {
+		_ = reg.Set("HKLM", key, n, core.RegValue{Exists: true, Type: "SZ", Str: v})
+	}
+	g := gpusFromDevices(reg, []DisplayDevice{{Name: "AMD Radeon RX 7800 XT", VendorID: 0x1002, DeviceID: 0x747E}})
+	if len(g) != 1 || g[0].VendorVersion != "24.6.1" || g[0].DriverVersion != "32.0.1.1" {
+		t.Errorf("%+v", g)
 	}
 }

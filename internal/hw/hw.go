@@ -804,6 +804,7 @@ const classDisplay = classRoot + `{4d36e968-e325-11ce-bfc1-08002be10318}`
 
 type classEntry struct {
 	key, matching, version, date string
+	adrenalin                    string // version of AMD's driver package
 	vram                         uint64
 }
 
@@ -824,6 +825,9 @@ func readDisplayClass(reg core.Registry) []classEntry {
 		}
 		if v, err := reg.Get("HKLM", key, "DriverDate"); err == nil && v.Exists {
 			e.date = v.Str
+		}
+		if v, err := reg.Get("HKLM", key, "RadeonSoftwareVersion"); err == nil && v.Exists {
+			e.adrenalin = strings.TrimSpace(v.Str)
 		}
 		e.vram = regBytes(reg, key, "HardwareInformation.qwMemorySize")
 		if e.vram == 0 {
@@ -869,6 +873,9 @@ func gpusFromDevices(reg core.Registry, devs []DisplayDevice) []GPU {
 			}
 		}
 		x := buildGPU(g)
+		if x.Vendor == VendorAMD && best >= 0 {
+			x.VendorVersion = class[best].adrenalin
+		}
 		x.LUID = d.LUID
 		out = append(out, x)
 	}
