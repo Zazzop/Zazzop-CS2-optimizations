@@ -100,7 +100,7 @@ func diagnose(c *cli.Ctx) DoctorReport {
 	if c.Elevated {
 		add("administrator rights", stOK, "elevated: changes can be applied", "")
 	} else {
-		add("administrator rights", stNote, "not elevated: analysis works, applying changes does not", "open the terminal with 'Run as administrator'")
+		add("administrator rights", stNote, "normal user: enough to analyse", "to apply changes in a terminal, open it with 'Run as administrator'. The app window asks Windows by itself")
 	}
 
 	if err := probeWrite(c.Paths.Data); err != nil {

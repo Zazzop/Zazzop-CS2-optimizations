@@ -62,13 +62,16 @@ All answers are JSON. `POST` needs the header `X-CS2OPT: 1`. The session cookie 
 
 | Request | Answer |
 |---|---|
-| `GET /api/state` | build, elevated, folders |
-| `GET /api/commands` | every command: path, group, summary, mutates, aliasOf |
+| `GET /api/state` | build, elevated, folders, saved preferences |
+| `GET /api/commands` | every command: path, group, summary, mutates, aliasOf, noAdmin (changes only the app's own data) |
 | `GET /api/commands?path=gpu hags` | one command with its flags |
 | `POST /api/run` `{argv, apply, preview, admin}` | 202 and the job. 409: no preview yet, or another change is running |
 | `GET /api/jobs`, `GET /api/jobs/{id}` | jobs; one job with `result` (the command's JSON) and `log` |
+| `POST /api/run` `{argv, confirm}` | answers "yes" to the `question` of the finished job `confirm`, for commands that change no setting (a download, a test that uses data) |
 | `POST /api/jobs/{id}/cancel` | stops it like Ctrl+C |
-| `GET /api/events` | server-sent events: `job` `{id, state, event}`, `live` (see `internal/live`) |
+| `GET /api/events` | server-sent events: `job` `{id, state, event}`, `live` (see `internal/live`). `?stream=jobs` or `?stream=live` asks for one of them; the hidden window closes `live`, so nothing is sampled during a match |
+| `POST /api/prefs` | saves the language of the window |
+| `POST /api/open` | opens one of the app's own folders in Explorer |
 
 `event.kind` is `info`, `ok`, `warn`, `fail`, `step`, `progress` (`done`, `total`) or `data` (live samples of a running
 measurement: `c.UI.Live(v)`).

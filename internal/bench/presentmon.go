@@ -242,8 +242,9 @@ func runToolsFetch(c *cli.Ctx, args []string) error {
 	}
 	if p := filepath.Join(toolsDir(c), PresentMonFile); fileExists(p) {
 		if sum, _ := fileSHA256(p); sum == PresentMonSHA256 {
-			c.UI.OK("PresentMon %s already present and verified: %s", PresentMonVersion, p)
-			return nil
+			return c.Emit(fetched{PresentMonVersion, p, false}, func() {
+				c.UI.OK("PresentMon %s already present and verified: %s", PresentMonVersion, p)
+			})
 		}
 	}
 	c.UI.Info("source: %s (%d bytes)", PresentMonURL, PresentMonSize)
@@ -257,8 +258,16 @@ func runToolsFetch(c *cli.Ctx, args []string) error {
 	if err != nil {
 		return err
 	}
-	c.UI.OK("PresentMon %s saved and verified: %s", PresentMonVersion, p)
-	return nil
+	return c.Emit(fetched{PresentMonVersion, p, true}, func() {
+		c.UI.OK("PresentMon %s saved and verified: %s", PresentMonVersion, p)
+	})
+}
+
+// fetched is the result of tools fetch presentmon.
+type fetched struct {
+	Version    string `json:"version"`
+	Path       string `json:"path"`
+	Downloaded bool   `json:"downloaded"`
 }
 
 func orDash(s string) string {

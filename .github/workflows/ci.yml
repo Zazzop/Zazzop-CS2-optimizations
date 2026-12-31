@@ -88,6 +88,11 @@ jobs:
         run: ./tools/Build.ps1 -SkipTests
       - name: Open every section, fail on script errors
         run: node tools/ui-check/check.mjs --exe bin/cs2opt.exe --out ui-check
+      - name: Preview, confirm, apply and undo in the window, against a fake
+        shell: bash
+        run: |
+          go test -c -o bin/webui.test.exe ./internal/webui
+          node tools/ui-check/flow.mjs --exe bin/webui.test.exe --out ui-check
       - uses: actions/upload-artifact@v7
         if: always()
         with:

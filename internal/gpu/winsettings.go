@@ -273,7 +273,7 @@ func runGameMode(c *cli.Ctx, args []string) error {
 		want = 1
 	}
 	cur, _ := c.Reg.Get("HKCU", gameBarKey, gameModeValue)
-	plan := cli.Plan{Title: "Windows Game Mode", Warning: "Applies to the user whose HKCU this elevated process sees (run elevation from your own account)."}
+	plan := cli.Plan{Title: "Windows Game Mode", Warning: "This is a setting of your Windows account, not of the whole PC."}
 	if !cur.Equal(core.Dword(want)) {
 		plan.Changes = []cli.Change{{Target: `HKCU\` + gameBarKey + `\` + gameModeValue, From: cur.String(), To: core.Dword(want).String()}}
 	}
@@ -363,7 +363,7 @@ func runHWAccel(c *cli.Ctx, args []string) error {
 		}
 		return c.Emit(res, func() { renderHWAccel(c, res) })
 	}
-	plan := cli.Plan{Title: "Graphics settings", Warning: "HKCU changes apply to the account whose registry this elevated process sees. Restart CS2 afterwards."}
+	plan := cli.Plan{Title: "Graphics settings", Warning: "These are settings of your Windows account, not of the whole PC. Restart CS2 afterwards."}
 	type write struct {
 		name string
 		val  core.RegValue
