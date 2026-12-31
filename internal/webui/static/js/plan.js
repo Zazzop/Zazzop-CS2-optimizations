@@ -36,6 +36,8 @@ export function readPlan(doc) {
     } else p.groups.push({ title: doc.title, changes, warnings: [] });
     p.items = list(doc.engine?.items).filter(i => !/^(planned|done)$/i.test(i.status));
     p.costs = list(doc.costs);
+    list(doc.engine?.pcWarnings).forEach(c => p.warnings.push([c.check, c.detail].filter(Boolean).join(': ')));
+    if (doc.engine?.blocked > 0) p.warnings.push(t('plan.blocked', { n: doc.engine.blocked }));
     list(doc.engine?.refused).forEach(c => p.warnings.push([c.check, c.detail].filter(Boolean).join(': ')));
     list(doc.engine?.faceitWorse).forEach(c => p.warnings.push(['FACEIT', c.check, c.detail].filter(Boolean).join(': ')));
   } else if (Array.isArray(doc.candidates)) {

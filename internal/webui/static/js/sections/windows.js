@@ -1,6 +1,6 @@
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
-import { has } from '../api.js';
+import { has, state } from '../api.js';
 import { bytes, num } from '../format.js';
 import { kv, status, evidence, bullets, segment, table, button, field, input, select, choices, checkbox, notice, fold, block } from '../ui.js';
 import { reader, runner } from '../runs.js';
@@ -32,19 +32,26 @@ function engineProfiles() {
       let picked = d.recommended?.id || list[0]?.id;
       const chosen = new Set();
       const steps = h('div', { class: 'stack-in' });
+      const canRemove = (d.options || []).some(o => o.name === 'remove-apps');
+      const appCosts = h('div', { class: 'stack-in' });
+      const removal = canRemove && checkbox(t('win.apps.too'), { hint: t('win.apps.too.hint'), onchange: () => drawCosts() });
+      const drawCosts = () => {
+        const costs = list.find(x => x.id === picked)?.appCosts || [];
+        appCosts.replaceChildren(...(removal && removal.box.checked && costs.length ? [notice('warning', h('b', null, t('undo.permanent')), bullets(costs))] : []));
+      };
       const drawSteps = () => {
         const p = list.find(x => x.id === picked);
-        const all = (p?.steps || []).map(s => (typeof s === 'string' ? { id: s, title: s } : { id: s.id || s.name || s.step, title: s.title || s.text || s.summary || s.id || s.name }));
+        const all = (p?.steps || []).filter(s => !(canRemove && s === 'Apps')).map(s => (typeof s === 'string' ? { id: s, title: s } : { id: s.id || s.name || s.step, title: s.title || s.text || s.summary || s.id || s.name }));
         chosen.clear();
         all.forEach(s => chosen.add(s.id));
         steps.replaceChildren(...(all.length ? [fold(t('win.profiles.steps', { n: all.length }), all.map(s => checkbox(s.title, { checked: true, onchange: on => (on ? chosen.add(s.id) : chosen.delete(s.id)) })))] : []));
         steps.all = all.length;
       };
       drawSteps();
-      const options = (d.options || []).map(engineOption);
+      const options = (d.options || []).filter(o => o.name !== 'remove-apps').map(engineOption);
       const go = () => change({
         path: 'windows profile apply', title: t('win.profiles.apply', { name: list.find(p => p.id === picked)?.title || picked }), what: t('win.profiles.what'),
-        args: [`--profile=${picked}`, chosen.size < steps.all && `--steps=${[...chosen].join(',')}`, ...options.map(o => o.arg())].filter(Boolean),
+        args: [`--profile=${picked}`, removal && removal.box.checked && '--remove-apps', chosen.size < steps.all && `--steps=${[...chosen, removal && removal.box.checked && 'Apps'].filter(Boolean).join(',')}`, ...options.map(o => o.arg())].filter(Boolean),
       });
       return [
         d.recommended?.reason && notice('info', t('win.profiles.recommended', { name: list.find(p => p.id === d.recommended.id)?.title || d.recommended.id }), d.recommended.reason),
@@ -54,7 +61,9 @@ function engineProfiles() {
         })), picked, id => {
           picked = id;
           drawSteps();
+          drawCosts();
         }),
+        removal && h('div', { class: 'stack-in' }, removal, appCosts),
         steps,
         options.length > 0 && fold(t('win.profiles.options'), options.map(o => o.el)),
         has('windows profile apply') && h('div', { class: 'row' }, button(t('preview'), { kind: 'primary', onclick: go })),
@@ -168,7 +177,30 @@ function update() {
   });
 }
 
-const memory = () => reader({ title: t('win.memory'), lead: t('win.memory.lead'), path: 'windows memory', render: viewDoc });
+function memoryView(d) {
+  if (!d?.ram) return viewDoc(d);
+  const f = (label, value, sub) => h('div', { class: 'figure' }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), sub && h('div', { class: 'faint small' }, sub));
+  const c = d.commit || {};
+  return [
+    h('div', { class: 'figures' }, f(t('mem.used'), bytes(d.ram.usedBytes), t('mem.of', { n: bytes(d.ram.totalBytes) })), f(t('mem.standby'), bytes(d.ram.standbyBytes), t('mem.standby.sub')), f(t('mem.commit'), `${num(c.percent)}%`, t('mem.of', { n: bytes(c.limitBytes) })),
+      d.compression?.active && f(t('mem.compressed'), bytes(d.compression.bytes))),
+    kv([[t('mem.pagefile'), d.pageFile && [d.pageFile.mode, ...(d.pageFile.files || [])].join(', ')], [t('mem.pagefile.use'), d.pageFile && `${num(d.pageFile.usagePercent)}%`], [t('mem.faults'), typeof d.hardFaultsPerSec === 'number' && [num(d.hardFaultsPerSec), h('div', { class: 'faint small' }, t('mem.faults.sub'))]]]),
+    d.top?.length > 0 && table([{ label: t('name'), get: p => p.name }, { label: t('bg.processes'), num: true, get: p => num(p.count) }, { label: t('mem.ram'), num: true, get: p => bytes(p.workingSetBytes) }, { label: t('mem.private'), num: true, get: p => bytes(p.privateBytes) }], d.top, { tall: true }),
+    d.findings?.length > 0 && findingList(d.findings), d.notes?.length > 0 && bullets(d.notes),
+  ];
+}
+
+const memory = () => h('div', { class: 'stack' }, reader({ title: t('win.memory'), lead: t('win.memory.lead'), path: 'windows memory', render: memoryView }), has('windows gamesession') && gameSession());
+
+/** Closes programs for the time of a game. It starts CS2, so it must not run
+ *  with administrator rights. The command asks before it closes anything. */
+const gameSession = () => reader({
+  title: t('session.title'), lead: t('session.lead'), path: 'windows gamesession',
+  render: d => [
+    d.apps?.length > 0 ? table([{ label: t('name'), get: a => a.name }, { label: t('bg.processes'), num: true, get: a => num(a.processes) }, { label: t('mem.ram'), num: true, get: a => bytes(a.memoryBytes) }], d.apps) : h('p', { class: 'dim' }, t('session.none')),
+    state.elevated ? notice('info', t('session.elevated')) : d.apps?.length > 0 && runner({ path: 'windows gamesession', id: 'start', label: t('session.go'), quiet: true, keep: false, args: () => ['--start'], note: t('session.note'), render: r => [notice('ok', t('session.done'), r.played), r.apps?.length > 0 && table([{ label: t('name'), get: a => a.name }, { label: t('state'), get: a => a.status }], r.apps)] }),
+  ],
+});
 
 const actionWord = a => ({ leave: t('act.leave'), keep: t('act.keep'), disable: t('act.disable'), manual: t('act.manual'), remove: t('act.remove') })[String(a).toLowerCase()] || a;
 

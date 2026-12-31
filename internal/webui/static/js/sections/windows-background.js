@@ -1,6 +1,7 @@
 // What runs in the background: startup apps, services, tasks, USB, processes.
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
+import { has } from '../api.js';
 import { bytes, num, dateTime } from '../format.js';
 import { item, items, status, evidence, kv, segment, table, notice, bullets } from '../ui.js';
 import { reader } from '../runs.js';
@@ -72,10 +73,22 @@ const processes = () => reader({
   ],
 });
 
-const views = { startup, services, tasks, usb, processes };
+/** Programs of other companies that run all the time, with what they use. */
+const software = () => reader({
+  title: t('bg.software'), lead: t('bg.software.lead'), path: 'windows background',
+  render: d => (d.items?.length ? items([...d.items].sort((a, b) => Boolean(a.keep) - Boolean(b.keep) || b.memoryBytes - a.memoryBytes).map(x => item({
+    name: x.title || x.name, sub: x.keep, state: h('span', { class: 'num' }, bytes(x.memoryBytes)), tag: x.keep ? h('span', { class: 'tag' }, t('bg.keep')) : null,
+    action: !x.keep && changeButton(t('disable'), { path: 'windows background', args: [`--disable=${x.key}`], title: `${x.title || x.name}: ${t('disable')}`, what: t('bg.software.what') }, 'small'),
+    more: () => [kv([[t('sys.type'), x.type], ['CPU %', num(x.cpuPercent, 1)], [t('bg.processes'), num(x.processes)], [t('file'), h('code', null, x.program)], ['ID', h('code', null, x.key)]])],
+  }))) : h('p', { class: 'dim' }, t('no.entries'))),
+});
+
+const all = { software, startup, services, tasks, usb, processes };
 
 export function background(ctx) {
-  const now = views[ctx.args[0]] ? ctx.args[0] : 'startup';
+  const views = { ...all };
+  if (!has('windows background')) delete views.software;
+  const now = views[ctx.args[0]] ? ctx.args[0] : Object.keys(views)[0];
   return h('div', { class: 'stack' },
     h('div', null, segment(Object.keys(views).map(k => [k, t(`bg.${k}`)]), now, v => (location.hash = `#/windows/background/${v}`), t('tab.windows.background'))),
     views[now]());
