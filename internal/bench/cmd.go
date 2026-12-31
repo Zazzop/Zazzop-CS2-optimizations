@@ -39,6 +39,8 @@ func Commands() []*cli.Command {
 		{Path: "benchmark stop", Summary: "Stop the manual capture and analyse it", Run: runStop},
 		{Path: "benchmark list", Summary: "List saved benchmark sessions", Run: runList},
 		{Path: "benchmark show", Summary: "Show one session's statistics: benchmark show <id>", Run: runShow},
+		{Path: "benchmark history", Summary: "All sessions in time order with the changes and updates in between (for a trend chart)", Run: runHistory},
+		{Path: "benchmark frames", Summary: "Frame time series and histogram of one session for a chart: benchmark frames <id>", Run: runFrames},
 		{Path: "benchmark compare", Summary: "Compare two sets of runs by label or id, with a 95% range: benchmark compare <before> <after>", Run: runCompare},
 		{Path: "benchmark export", Summary: "Export a session: benchmark export <id> --to DIR (raw CSV + summary + telemetry)", Run: runExport},
 		{Path: "benchmark import", Summary: "Analyse a PresentMon CSV, a CapFrameX record or the [VProf] result of the CS2 benchmark map: benchmark import <file>", Run: runImport},
@@ -410,7 +412,7 @@ func runShow(c *cli.Ctx, args []string) error {
 
 func runCompare(c *cli.Ctx, args []string) error {
 	fs := c.Flags("benchmark compare", "Usage: cs2opt benchmark compare <before> <after>\n"+
-		"Each side is a label (all runs with it), the id of a 'benchmark run --runs N' group, or one run id.\n"+
+		"Each side is a label (all runs with it), the id of a 'benchmark run --runs N' group, one run id, or latest.\n"+
 		"A verdict needs at least 3 runs per side: the range comes from how much whole runs differ, not from the frames inside one run.")
 	if err := cli.Parse(fs, args, true); err != nil {
 		return err

@@ -73,7 +73,8 @@ func (c Comparison) CSV() ([]string, [][]string) {
 }
 
 // resolveRuns turns what the user typed into runs: one run id, the group id
-// that 'benchmark run --runs N' printed, or a label (every run with it).
+// that 'benchmark run --runs N' printed, a label (every run with it), or
+// "latest".
 func resolveRuns(c *cli.Ctx, ref string) ([]*Summary, error) {
 	if idRe.MatchString(ref) {
 		if s, err := LoadSummary(c, ref); err == nil {
@@ -83,6 +84,12 @@ func resolveRuns(c *cli.Ctx, ref string) ([]*Summary, error) {
 	all, err := ListSummaries(c)
 	if err != nil {
 		return nil, err
+	}
+	if strings.EqualFold(ref, latestRef) {
+		if runs := latestRuns(all); len(runs) > 0 {
+			return runs, nil
+		}
+		return nil, errors.New("no benchmark yet: run 'cs2opt benchmark run --label baseline --runs 5'")
 	}
 	var byGroup, byLabel []*Summary
 	labels := map[string]bool{}
