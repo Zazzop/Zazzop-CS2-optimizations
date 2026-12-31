@@ -53,6 +53,8 @@ type Comparison struct {
 	Verdict string   `json:"verdict"`
 	Summary string   `json:"summary"`
 	Notes   []string `json:"notes,omitempty"`
+	// Changes is what was different on the PC: the last run of A against the first of B.
+	Changes []PCChange `json:"pcChanges"`
 }
 
 func (c Comparison) CSV() ([]string, [][]string) {
@@ -71,7 +73,8 @@ func (c Comparison) CSV() ([]string, [][]string) {
 }
 
 // resolveRuns turns what the user typed into runs: one run id, the group id
-// that 'benchmark run --runs N' printed, or a label (every run with it).
+// that 'benchmark run --runs N' printed, a label (every run with it), or
+// "latest".
 func resolveRuns(c *cli.Ctx, ref string) ([]*Summary, error) {
 	if idRe.MatchString(ref) {
 		if s, err := LoadSummary(c, ref); err == nil {
@@ -81,6 +84,12 @@ func resolveRuns(c *cli.Ctx, ref string) ([]*Summary, error) {
 	all, err := ListSummaries(c)
 	if err != nil {
 		return nil, err
+	}
+	if strings.EqualFold(ref, latestRef) {
+		if runs := latestRuns(all); len(runs) > 0 {
+			return runs, nil
+		}
+		return nil, errors.New("no benchmark yet: run 'cs2opt benchmark run --label baseline --runs 5'")
 	}
 	var byGroup, byLabel []*Summary
 	labels := map[string]bool{}
@@ -129,6 +138,7 @@ var comparedMetrics = []comparedMetric{
 	{"low1_avg_fps", true, false, func(x Metrics) float64 { return x.Low1AvgFPS }},
 	{"frametime_std_ms", false, false, func(x Metrics) float64 { return x.FrameTimeStd }},
 	{"spikes_per_min", false, false, func(x Metrics) float64 { return x.SpikesPerMin }},
+	{"consistency_pct", true, false, func(x Metrics) float64 { return x.Consistency }},
 }
 
 func metricValues(ss []*Summary, get func(Metrics) float64) []float64 {
@@ -159,7 +169,14 @@ func Compare(nameA string, a []*Summary, nameB string, b []*Summary) Comparison 
 		cmp.RunsB = append(cmp.RunsB, s.ID)
 	}
 	enough := len(a) >= minRuns && len(b) >= minRuns
-	for _, x := range comparedMetrics {
+	twoNumbers := anyRun(a, b, func(s *Summary) bool { return !s.hasFrames() })
+	for i, x := range comparedMetrics {
+		if twoNumbers && i > 1 { // CS2's own result has the average and P1 only
+			break
+		}
+		if x.name == "consistency_pct" && anyRun(a, b, func(s *Summary) bool { return !(s.Metrics.Consistency > 0) }) {
+			continue // a session of an older version
+		}
 		judged := x.judged
 		if x.name == "input_latency_ms" {
 			fa, ta := inputSamples(a)
@@ -284,7 +301,7 @@ func comparisonNotes(cmp Comparison, a, b []*Summary) []string {
 		n = append(n, "The present mode is not the same in all runs (fullscreen, borderless or an overlay): see 'cs2opt benchmark show'.")
 	}
 	if differs(func(s *Summary) string { return s.Columns["ft"] }) {
-		n = append(n, "The captures use different frame time columns (another PresentMon version or mode).")
+		n = append(n, "The results were measured in different ways ("+strings.Join(columnNames(a, b), "; ")+"): do not mix them, take both sides with the same tool.")
 	}
 	shortest, longest := math.Inf(1), 0.0
 	for _, s := range append(slices.Clone(a), b...) {
@@ -318,4 +335,16 @@ func bootNotes(cmp Comparison, a, b []*Summary) []string {
 		return nil
 	}
 	return []string{fmt.Sprintf("One side was measured in a single boot, and a different boot alone can look like this. To be sure: undo the change, restart, run %q again, apply it, restart, run %q again (same labels).", cmp.A, cmp.B)}
+}
+
+func columnNames(a, b []*Summary) []string {
+	seen := map[string]bool{}
+	for _, s := range append(slices.Clone(a), b...) {
+		if v := s.Columns["ft"]; v != "" {
+			seen[v] = true
+		}
+	}
+	l := keys(seen)
+	slices.Sort(l)
+	return l
 }

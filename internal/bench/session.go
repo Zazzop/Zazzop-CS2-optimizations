@@ -22,7 +22,7 @@ type Summary struct {
 	Note       string            `json:"note,omitempty"`
 	Group      string            `json:"group,omitempty"` // runs of one 'benchmark run --runs N'
 	Run        int               `json:"run,omitempty"`
-	Source     string            `json:"source"` // presentmon-timed | presentmon-manual | import
+	Source     string            `json:"source"` // presentmon-timed | presentmon-manual | import | capframex | cs2-console
 	Process    string            `json:"process"`
 	Started    time.Time         `json:"started"`
 	Requested  int               `json:"requestedSeconds,omitempty"`
@@ -31,6 +31,9 @@ type Summary struct {
 	Encoding   string            `json:"csvEncoding,omitempty"`
 	SwapChain  string            `json:"swapChain,omitempty"`
 	OtherApps  []string          `json:"otherApps,omitempty"`
+	Dropped    *int              `json:"droppedFrames,omitempty"`   // never reached the screen; absent = not known
+	Generated  int               `json:"generatedFrames,omitempty"` // made by frame generation, left out of the metrics
+	Content    string            `json:"content,omitempty"`         // hash of an imported run, to notice a second import
 	Metrics    Metrics           `json:"metrics"`
 	Telemetry  *TelemetrySummary `json:"telemetry,omitempty"`
 	Env        *Env              `json:"env,omitempty"` // absent in imports and in files of version 1.0.0
@@ -152,13 +155,20 @@ func analyzeFile(path, process string, o Options) (*Summary, error) {
 	if err != nil {
 		return nil, err
 	}
+	return summarize(cp, o), nil
+}
+
+func summarize(cp *Capture, o Options) *Summary {
 	s := &Summary{Process: cp.Application, Columns: cp.Columns, Encoding: cp.Encoding, SwapChain: cp.SwapChain, OtherApps: cp.OtherApps,
-		Metrics: Compute(cp.Frames, o)}
+		Dropped: cp.Dropped, Generated: cp.Generated, Metrics: Compute(cp.Frames, o)}
+	if cp.Generated > 0 {
+		s.Notes = append(s.Notes, fmt.Sprintf("%d frames made by frame generation were left out: this capture is a poor basis for a comparison", cp.Generated))
+	}
 	if s.Metrics.Frames < minFramesP01 {
 		s.Notes = append(s.Notes, fmt.Sprintf("only %d frames: P0.1 needs at least %d frames to mean anything", s.Metrics.Frames, minFramesP01))
 	}
 	if _, ok := cp.Columns["gpu"]; !ok {
 		s.Notes = append(s.Notes, "no GPU-busy column: CPU/GPU-bound share unavailable")
 	}
-	return s, nil
+	return s
 }

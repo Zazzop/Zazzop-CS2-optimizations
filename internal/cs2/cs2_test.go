@@ -303,6 +303,14 @@ func TestSetAutoexecConvarsPreservesUserLines(t *testing.T) {
 	}
 }
 
+func TestSetAutoexecConvarsKeepsLineEnds(t *testing.T) {
+	in := "a 1\r\nfps_max 300\r\n\r\nb 2\r\n\r\n"
+	out, _ := setAutoexecConvars(in, map[string]string{"fps_max": "0", "fps_max_ui": "120"})
+	if want := "a 1\r\nfps_max 0\r\n\r\nb 2\r\n\r\n" + autoexecMarker + "\r\nfps_max_ui 120\r\n"; out != want {
+		t.Fatalf("got  %q\nwant %q", out, want)
+	}
+}
+
 func TestValidateProfileRejectsInjection(t *testing.T) {
 	bad := []Profile{
 		{ID: "x", Video: map[string]string{"setting.mat_vsync": "0\n\"evil\" \"1\""}},

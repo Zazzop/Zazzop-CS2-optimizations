@@ -39,9 +39,15 @@ func Commands() []*cli.Command {
 		{Path: "benchmark stop", Summary: "Stop the manual capture and analyse it", Run: runStop},
 		{Path: "benchmark list", Summary: "List saved benchmark sessions", Run: runList},
 		{Path: "benchmark show", Summary: "Show one session's statistics: benchmark show <id>", Run: runShow},
+		{Path: "benchmark history", Summary: "All sessions in time order with the changes and updates in between (for a trend chart)", Run: runHistory},
+		{Path: "benchmark frames", Summary: "Frame time series and histogram of one session for a chart: benchmark frames <id>", Run: runFrames},
 		{Path: "benchmark compare", Summary: "Compare two sets of runs by label or id, with a 95% range: benchmark compare <before> <after>", Run: runCompare},
+		{Path: "benchmark report", Summary: "One HTML file with charts to keep or share: benchmark report <id> [--against <id>] --to FILE.html", Run: runReport},
+		{Path: "benchmark background", Summary: "Load of the PC at rest: processes, services, RAM, interrupts (is a debloated PC really quieter?)", Run: runBackground},
+		{Path: "benchmark background list", Summary: "List the stored background measurements", Run: runBackgroundList},
+		{Path: "benchmark background compare", Summary: "Compare two sets of background measurements: benchmark background compare <before> <after>", Run: runBackgroundCompare},
 		{Path: "benchmark export", Summary: "Export a session: benchmark export <id> --to DIR (raw CSV + summary + telemetry)", Run: runExport},
-		{Path: "benchmark import", Summary: "Analyse an existing PresentMon CSV: benchmark import <file.csv>", Run: runImport},
+		{Path: "benchmark import", Summary: "Analyse a PresentMon CSV, a CapFrameX record or the [VProf] result of the CS2 benchmark map: benchmark import <file>", Run: runImport},
 		{Path: "tools status", Summary: "PresentMon location, pinned hash check and capture rights", Run: runToolsStatus},
 		{Path: "tools fetch presentmon", Summary: "Download the pinned PresentMon " + PresentMonVersion + " (SHA-256 verified) into Data\\tools", Run: runToolsFetch},
 	}
@@ -59,15 +65,17 @@ var presentMonRunner = func(c *cli.Ctx, exe string, args []string) error {
 }
 
 func requireCapture(c *cli.Ctx, process string, needRunning bool) (string, string, error) {
+	// The game first: nobody should click through an administrator prompt to
+	// be told that CS2 is not open.
+	if needRunning && len(core.FindProcess(processLister, process)) == 0 {
+		return "", "", notRunning(c, process)
+	}
 	exe, src, err := Locate(c)
 	if err != nil {
 		return "", "", err
 	}
 	if ok, why := accessText(c); !ok {
 		return "", "", fmt.Errorf("%w: PresentMon %s", cli.ErrNeedAdmin, why)
-	}
-	if needRunning && len(core.FindProcess(processLister, process)) == 0 {
-		return "", "", fmt.Errorf("%s is not running — start CS2 (load a map) first, or use --process NAME for another game", process)
 	}
 	return exe, src, nil
 }
@@ -100,7 +108,8 @@ func runBenchmark(c *cli.Ctx, args []string) error {
 	if *runs > 1 {
 		group = newID(*label, time.Now())
 	}
-	env := readEnv(c, time.Now())
+	game := readGame(c)
+	env, state := envWith(c, game, time.Now()), readPCState(c, game, time.Now())
 	if env.UptimeMin < 5 {
 		c.UI.Warn("Windows started %d minute(s) ago: wait until about 5 minutes after sign-in, or background work lowers the result", env.UptimeMin)
 	}
@@ -120,6 +129,7 @@ func runBenchmark(c *cli.Ctx, args []string) error {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
+		savePCState(c, id, state)
 		csvPath := filepath.Join(dir, "presentmon.csv")
 		started := time.Now()
 		sp := c.UI.Spin(fmt.Sprintf("run %d/%d: recording %s for %ds after %ds delay — keep playing", r, *runs, *process, *dur, *delay))
@@ -132,7 +142,9 @@ func runBenchmark(c *cli.Ctx, args []string) error {
 		if !*noTel {
 			smp = startSampler(c, time.Second)
 		}
+		stopWatch := watchCapture(c, csvPath, r, *runs, *dur, *delay)
 		perr := presentMonRunner(c, exe, CaptureArgs(*process, csvPath, *dur, *delay))
+		stopWatch()
 		var pts []TelemetryPoint
 		if smp != nil {
 			pts = smp.Stop()
@@ -145,7 +157,7 @@ func runBenchmark(c *cli.Ctx, args []string) error {
 		if err != nil {
 			return fmt.Errorf("run %d: %w", r, err)
 		}
-		s.ID, s.Label, s.Note, s.Group, s.Source, s.Started, s.Requested, s.Env = id, *label, *note, group, "presentmon-timed", started, *dur, env
+		s.ID, s.Label, s.Note, s.Group, s.Source, s.Started, s.Requested, s.Env = id, *label, *note, group, sourceTimed, started, *dur, env
 		if *runs > 1 {
 			s.Run = r
 		}
@@ -215,6 +227,7 @@ func nextRun(c *cli.Ctx, r, runs, delay, gap int) bool {
 		gap = 20
 	}
 	c.UI.Info("run %d/%d starts in %d s: go back to the start of your route", r, runs, gap)
+	c.UI.Live(LiveSample{Phase: "pause", Run: r, Runs: runs, Seconds: gap})
 	sleep(c, time.Duration(gap)*time.Second)
 	return c.Err() == nil
 }
@@ -269,6 +282,7 @@ func runStart(c *cli.Ctx, args []string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
+	savePCState(c, id, readPCState(c, readGame(c), time.Now()))
 	a := ActiveSession{ID: id, Process: *process, Label: *label, Note: *note, Started: time.Now(), CSV: filepath.Join(dir, "presentmon.csv"), Exe: exe}
 	pid, err := startBackground(c, exe, CaptureArgs(*process, a.CSV, 0, 0))
 	if err != nil {
@@ -339,7 +353,7 @@ func runStop(c *cli.Ctx, args []string) error {
 	if err != nil {
 		return err
 	}
-	s.ID, s.Label, s.Note, s.Source, s.Started, s.PresentMon, s.Env = a.ID, a.Label, a.Note, "presentmon-manual", a.Started, a.Exe, readEnv(c, time.Now())
+	s.ID, s.Label, s.Note, s.Source, s.Started, s.PresentMon, s.Env = a.ID, a.Label, a.Note, sourceManual, a.Started, a.Exe, readEnv(c, time.Now())
 	s.Notes = append(s.Notes, "manual session: no telemetry sampled")
 	if err := saveSummary(c, s); err != nil {
 		return err
@@ -366,7 +380,7 @@ func runList(c *cli.Ctx, args []string) error {
 	if err != nil {
 		return err
 	}
-	return c.Emit(SummaryList(ss), func() {
+	return c.Emit(append(SummaryList{}, ss...), func() {
 		if len(ss) == 0 {
 			c.UI.Info("no benchmarks yet — run 'cs2opt benchmark run'")
 			return
@@ -402,7 +416,7 @@ func runShow(c *cli.Ctx, args []string) error {
 
 func runCompare(c *cli.Ctx, args []string) error {
 	fs := c.Flags("benchmark compare", "Usage: cs2opt benchmark compare <before> <after>\n"+
-		"Each side is a label (all runs with it), the id of a 'benchmark run --runs N' group, or one run id.\n"+
+		"Each side is a label (all runs with it), the id of a 'benchmark run --runs N' group, one run id, or latest.\n"+
 		"A verdict needs at least 3 runs per side: the range comes from how much whole runs differ, not from the frames inside one run.")
 	if err := cli.Parse(fs, args, true); err != nil {
 		return err
@@ -425,8 +439,18 @@ func runCompare(c *cli.Ctx, args []string) error {
 			}
 		}
 	}
-	cmp := Compare(fs.Arg(0), a, fs.Arg(1), b)
+	cmp := compareWithState(c, fs.Arg(0), a, fs.Arg(1), b)
 	return c.Emit(cmp, func() { renderComparison(c, cmp) })
+}
+
+// compareWithState is Compare plus what changed on the PC in between.
+func compareWithState(c *cli.Ctx, nameA string, a []*Summary, nameB string, b []*Summary) Comparison {
+	cmp := Compare(nameA, a, nameB, b)
+	note := ""
+	if cmp.Changes, note = pcChanges(c, a, b); note != "" {
+		cmp.Notes = append(cmp.Notes, note)
+	}
+	return cmp
 }
 
 func renderComparison(c *cli.Ctx, cmp Comparison) {
@@ -458,13 +482,24 @@ func renderComparison(c *cli.Ctx, cmp Comparison) {
 	for _, n := range cmp.Notes {
 		u.Info("%s", n)
 	}
+	if n := len(cmp.Changes); n > 0 {
+		u.Header(fmt.Sprintf("Changed on the PC between the runs (%d)", n))
+		rows = nil
+		for _, x := range cmp.Changes[:min(n, 30)] {
+			rows = append(rows, []string{x.Kind, x.Name, x.Before, x.After})
+		}
+		u.Table([]string{"KIND", "NAME", "BEFORE", "AFTER"}, rows)
+		if n > 30 {
+			u.Info("%d more: add --json for all of them", n-30)
+		}
+	}
 	if slices.ContainsFunc(cmp.Deltas, func(d Delta) bool { return d.Verdict == verdictInfo }) {
 		u.Info("rows marked info rest on a few frames per run and swing a lot: they are shown, not judged")
 	}
 }
 
 func runExport(c *cli.Ctx, args []string) error {
-	fs := c.Flags("benchmark export", "Copies presentmon.csv (PresentMon's own format, readable by CapFrameX-style tools), summary.json and telemetry.csv.")
+	fs := c.Flags("benchmark export", "Copies presentmon.csv (PresentMon's own format, readable by CapFrameX-style tools), summary.json, telemetry.csv and pcstate.json (services, startup programs and settings before the run).")
 	to := fs.String("to", "", "destination directory")
 	if err := cli.Parse(fs, args, true); err != nil {
 		return err
@@ -483,7 +518,7 @@ func runExport(c *cli.Ctx, args []string) error {
 		return err
 	}
 	var copied []string
-	for _, n := range []string{"presentmon.csv", "summary.json", "telemetry.csv"} {
+	for _, n := range []string{"presentmon.csv", "summary.json", "telemetry.csv", stateFile} {
 		src := filepath.Join(dir, n)
 		if !fileExists(src) {
 			continue
@@ -515,41 +550,6 @@ func copyFile(src, dst string) error {
 	return out.Close()
 }
 
-func runImport(c *cli.Ctx, args []string) error {
-	fs := c.Flags("benchmark import", "Analyses a PresentMon CSV (default, --v1_metrics or --v2_metrics columns; UTF-8/UTF-16) and stores it as a session.")
-	label := fs.String("label", "", "label")
-	process := fs.String("process", "", "application to analyse (default: the one with most frames)")
-	spike := fs.Float64("spike-ms", 8, "absolute spike threshold")
-	if err := cli.Parse(fs, args, true); err != nil {
-		return err
-	}
-	if fs.NArg() != 1 {
-		return fmt.Errorf("%w: benchmark import <file.csv>", cli.ErrUsage)
-	}
-	src := fs.Arg(0)
-	s, err := analyzeFile(src, *process, Options{SpikeMs: *spike})
-	if err != nil {
-		return err
-	}
-	st, _ := os.Stat(src)
-	s.ID = freshID(c, *label, time.Now())
-	s.Label, s.Source = *label, "import"
-	if st != nil {
-		s.Started = st.ModTime()
-	}
-	dir, _ := sessionDir(c, s.ID)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	if err := copyFile(src, filepath.Join(dir, "presentmon.csv")); err != nil {
-		return err
-	}
-	if err := saveSummary(c, s); err != nil {
-		return err
-	}
-	return c.Emit(s, func() { renderSummary(c, s) })
-}
-
 func renderSummary(c *cli.Ctx, s *Summary) {
 	u := c.UI
 	m := s.Metrics
@@ -558,6 +558,14 @@ func renderSummary(c *cli.Ctx, s *Summary) {
 		title += " (" + s.Label + ")"
 	}
 	u.Header(title)
+	if !s.hasFrames() {
+		// CS2 itself prints only these numbers.
+		u.KV([][2]string{{"Average FPS", f1(m.AvgFPS)}, {"P1 FPS", f1(m.P1FPS) + "  (as CS2 prints it)"}, {"Frames", countText(m.Frames)}})
+		for _, n := range s.Notes {
+			u.Info("%s", n)
+		}
+		return
+	}
 	kv := [][2]string{
 		{"Process / frames", fmt.Sprintf("%s / %d frames over %.1f s", s.Process, m.Frames, m.DurationS)},
 		{"Average FPS", f1(m.AvgFPS) + "  (frames / time)"},
@@ -566,7 +574,11 @@ func renderSummary(c *cli.Ctx, s *Summary) {
 		{"Min / median / max FPS", f1(m.MinFPS) + " / " + f1(m.MedianFPS) + " / " + f1(m.MaxFPS)},
 		{"Frame time avg ± sd", fmt.Sprintf("%.2f ± %.2f ms (var %.2f, p99 %.2f ms)", m.FrameTimeAvg, m.FrameTimeStd, m.FrameTimeVar, m.FrameTimeP99)},
 		{"Spikes", fmt.Sprintf("%d (%.1f/min; %s)", m.Spikes, m.SpikesPerMin, m.SpikeRule)},
+		{"Consistency", consistencyText(m)},
 		{"Bottleneck", boundText(m)},
+	}
+	if s.Dropped != nil && *s.Dropped > 0 {
+		kv = append(kv, [2]string{"Never displayed", fmt.Sprintf("%d of %d frames", *s.Dropped, m.Frames)})
 	}
 	var modes []string
 	for _, p := range m.PresentModes {
@@ -585,7 +597,7 @@ func renderSummary(c *cli.Ctx, s *Summary) {
 		kv = append(kv,
 			[2]string{"CPU util / eff. clock", na(t.CPUUtilAvg, "%") + " / " + na(t.CPUEffMHzAvg, " MHz") + " (derived: Frequency × %Performance)"},
 			[2]string{"GPU util / clock / max temp", na(t.GPUUtilAvg, "%") + " / " + na(t.GPUClockAvg, " MHz") + " / " + na(t.GPUTempMax, " °C")},
-			[2]string{"Free RAM (min)", na(t.MemAvailMin, " MB")},
+			[2]string{"RAM used avg / max", na(t.MemUsedAvg, " MB") + " / " + na(t.MemUsedMax, " MB") + " (whole PC; least free: " + na(t.MemAvailMin, " MB") + ")"},
 			[2]string{"CPU temperature", t.CPUTemp})
 	}
 	u.KV(kv)
@@ -613,6 +625,20 @@ func boundText(m Metrics) string {
 		return m.Bottleneck
 	}
 	return fmt.Sprintf("%s (GPU-bound %.0f%%, CPU-bound %.0f%%, mixed %.0f%% of frames; GPU busy ≥90%% / <75%% of frame time)", m.Bottleneck, m.GPUBoundPct, m.CPUBoundPct, m.MixedPct)
+}
+
+func consistencyText(m Metrics) string {
+	if m.ConsistencyRule == "" || math.IsNaN(m.Consistency) {
+		return "n/a"
+	}
+	return fmt.Sprintf("%.1f%%  (%s)", m.Consistency, m.ConsistencyRule)
+}
+
+func countText(n int) string {
+	if n == 0 {
+		return "n/a"
+	}
+	return strconv.Itoa(n)
 }
 
 func f1(v float64) string {

@@ -3,12 +3,12 @@ package bench
 import (
 	"fmt"
 	"math"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/cli"
+	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/core"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/cs2"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/hw"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/steam"
@@ -29,14 +29,23 @@ type Env struct {
 	RefreshHz  string    `json:"refreshHz,omitempty"`
 	HAGS       string    `json:"hags,omitempty"` // on, off, "" = Windows default
 	PowerPlan  string    `json:"powerPlan,omitempty"`
+	App        string    `json:"app,omitempty"` // version of this tool
+	Launch     *string   `json:"launchOptions,omitempty"`
+	FPSMax     string    `json:"fpsMax,omitempty"`
+	Reflex     string    `json:"reflex,omitempty"` // off, on, on + boost
 }
 
 // sinceBoot is swapped in tests.
 var sinceBoot = durationSinceBoot
 
-func readEnv(c *cli.Ctx, now time.Time) *Env {
+// readGame is swapped in tests.
+var readGame = cs2.ReadGameFacts
+
+func readEnv(c *cli.Ctx, now time.Time) *Env { return envWith(c, readGame(c), now) }
+
+func envWith(c *cli.Ctx, game cs2.GameFacts, now time.Time) *Env {
 	up := sinceBoot()
-	e := &Env{Boot: now.Add(-up).Round(time.Second), UptimeMin: int(up.Minutes())}
+	e := &Env{App: core.Version, FPSMax: game.FPSMax, Reflex: map[string]string{"0": "off", "1": "on", "2": "on + boost"}[game.Reflex], Boot: now.Add(-up).Round(time.Second), UptimeMin: int(up.Minutes())}
 	get := func(path, name string) string {
 		v, err := c.Reg.Get("HKLM", path, name)
 		switch {
@@ -59,21 +68,20 @@ func readEnv(c *cli.Ctx, now time.Time) *Env {
 			e.Driver = g.DriverVersion
 		}
 	}
-	in, _ := steam.Detect(c.Reg, c.Cfg.SteamPath)
-	if in == nil {
-		return e
-	}
-	e.CS2Build = in.BuildID
-	if u, err := in.PrimaryUser(""); err == nil {
-		if v, err := cs2.LoadVideo(filepath.Join(u.CfgDir, "cs2_video.txt")); err == nil {
-			if w, h := v.Get("setting.defaultres"), v.Get("setting.defaultresheight"); w != "" && h != "" {
-				e.Resolution = w + "x" + h
-			}
-			e.RefreshHz = v.Get("setting.refreshrate_numerator")
+	if game.Video != nil {
+		e.Launch = &game.LaunchOptions
+		if w, h := game.Video["setting.defaultres"], game.Video["setting.defaultresheight"]; w != "" && h != "" {
+			e.Resolution = w + "x" + h
 		}
+		e.RefreshHz = game.Video["setting.refreshrate_numerator"]
+	}
+	if in, _ := steam.Detect(c.Reg, c.Cfg.SteamPath); in != nil {
+		e.CS2Build = in.BuildID
 	}
 	return e
 }
+
+const unknownFact = "\x00"
 
 // envDifferences names every recorded fact that is not the same on both sides.
 func envDifferences(a, b []*Summary) []string {
@@ -89,6 +97,14 @@ func envDifferences(a, b []*Summary) []string {
 		{"refresh rate", func(e *Env) string { return e.RefreshHz }},
 		{"HAGS", func(e *Env) string { return e.HAGS }},
 		{"power plan", func(e *Env) string { return e.PowerPlan }},
+		{"fps_max", func(e *Env) string { return e.FPSMax }},
+		{"Reflex", func(e *Env) string { return e.Reflex }},
+		{"launch options", func(e *Env) string {
+			if e.Launch == nil {
+				return unknownFact
+			}
+			return strings.TrimSpace(*e.Launch)
+		}},
 	}
 	values := func(ss []*Summary, get func(*Env) string) string {
 		seen := map[string]bool{}
@@ -97,6 +113,9 @@ func envDifferences(a, b []*Summary) []string {
 				return "" // unknown on this side: nothing to compare
 			}
 			v := get(s.Env)
+			if v == unknownFact {
+				return ""
+			}
 			if v == "" {
 				v = "not set"
 			}
