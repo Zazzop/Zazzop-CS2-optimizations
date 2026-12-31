@@ -18,6 +18,7 @@ type IfStat struct {
 	Name        string `json:"name,omitempty"` // alias, may be localized: label only
 	Oper        int    `json:"operStatus"`     // 1 = up
 	Media       int    `json:"mediaState"`     // 1 = connected
+	MTU         int    `json:"mtu"`
 	RxBps       uint64 `json:"rxBps"`
 	TxBps       uint64 `json:"txBps"`
 	InOctets    uint64 `json:"inBytes"`

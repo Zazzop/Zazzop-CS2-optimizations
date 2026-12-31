@@ -32,7 +32,7 @@ func (winCounters) Interface(ifIndex uint32) (IfStat, error) {
 
 func ifStat(row *windows.MibIfRow2) IfStat {
 	return IfStat{
-		IfIndex: row.InterfaceIndex, Name: windows.UTF16ToString(row.Alias[:]), Oper: int(row.OperStatus), Media: int(row.MediaConnectState),
+		IfIndex: row.InterfaceIndex, Name: windows.UTF16ToString(row.Alias[:]), Oper: int(row.OperStatus), Media: int(row.MediaConnectState), MTU: int(row.Mtu),
 		RxBps: linkSpeed(row.ReceiveLinkSpeed), TxBps: linkSpeed(row.TransmitLinkSpeed),
 		InOctets: row.InOctets, OutOctets: row.OutOctets, InUcast: row.InUcastPkts, OutUcast: row.OutUcastPkts,
 		InDiscards: row.InDiscards, InErrors: row.InErrors, OutDiscards: row.OutDiscards, OutErrors: row.OutErrors,

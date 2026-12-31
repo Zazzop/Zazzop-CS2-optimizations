@@ -268,13 +268,13 @@ func buildTCPReport(reg core.Registry, st *tcpState) TCPReport {
 	finding := func(id, title, cur, want, detail, effect string, class advice.Class, sev advice.Severity, src []string) {
 		r.Different++
 		r.Findings = append(r.Findings, advice.Finding{ID: id, Module: module, Title: title, Severity: sev, Class: class, Current: cur, Expected: want,
-			Detail: detail, Effect: effect, Risk: "low", RiskNote: "open downloads may restart; the connection is tested before and after",
+			Detail: detail, Effect: effect, Risk: "low", RiskNote: "CS2 is not affected; the connection is tested before and after, open downloads may restart",
 			Confidence: "high", Reversal: "cs2opt rollback puts the old values back", Fix: fix, Sources: src})
 	}
 	if st != nil {
 		for _, s := range tcpSettings {
 			v := st.get(s.Key)
-			row := TCPRow{Key: s.Key, Name: s.Name, Value: v, Default: s.Default, Class: string(s.Class), Note: "the default brings " + s.Effect}
+			row := TCPRow{Key: s.Key, Name: s.Name, Value: v, Default: s.Default, Class: string(s.Class), Note: "at the default: " + s.Effect}
 			_, known := s.allows(v)
 			switch {
 			case strings.EqualFold(v, s.Default):
