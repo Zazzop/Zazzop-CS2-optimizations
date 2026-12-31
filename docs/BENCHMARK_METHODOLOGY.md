@@ -31,6 +31,7 @@ Let `ft[i]` be the frame time in ms and N the frame count, computed on the `cs2.
 | 0.1% low average | Same at 0.999 | |
 | Min FPS | `1000 / max(ft)` | Single worst frame; very noisy |
 | Frame time avg / stddev / variance | Standard sample statistics on `ft` | Consistency |
+| Consistency | Share of frames within 25% of the median of the 30 frames before them | Own definition: 100% = perfectly even. Follows slow changes of the scene, reacts to stutter |
 | Spikes | Frames with `ft > max(2 × median, 8 ms)` | Stutter count and spikes per minute |
 | CPU/GPU bound | Per frame: `MsGPUBusy / ft ≥ 0.90` GPU-bound, `< 0.75` CPU/engine-bound, otherwise mixed. ≥ 70% GPU-bound frames ⇒ "GPU-bound" | From PresentMon's GPU busy time. With HAGS on, PresentMon reads that time too high, so the split is a rough guide |
 | Frame cap detected | ≥ 80% of frames within ±3% of the median **and** median GPU busy < 75% of frame time | Cap from `fps_max` (CS2 default **400**), V-Sync, Reflex/G-SYNC auto-cap or an external limiter |
@@ -103,6 +104,15 @@ Why not a fixed "3% rule": in a simulation with a run-to-run spread of 2% and **
 ## 6. Manual sessions
 
 `cs2opt benchmark start --label X` starts a background capture. Play normally, for example a deathmatch. `cs2opt benchmark stop` ends it and analyses the file. Use this for match-like load, which a fixed route cannot reproduce; expect more variance.
+
+### Other sources
+
+- `benchmark import` reads PresentMon CSV, CapFrameX JSON and the result line of the CS2 benchmark map (`--text "[VProf] FPS: Avg=..., P1=..."`).
+  The map gives only average and P1, so charts and frame times are missing for such a run.
+- `benchmark background` records the PC at rest: processes, services, RAM, processor and interrupt time. It shows what a Windows
+  profile changed. It says nothing about FPS.
+- `benchmark history` puts the runs and the changes made between them in order. `benchmark report` writes one HTML file without your
+  user name, computer name or server addresses.
 
 ## 7. Anti-cheat
 

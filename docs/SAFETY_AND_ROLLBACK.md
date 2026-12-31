@@ -31,6 +31,20 @@ pending  →  (change applied)  →  applied
 - **Order.** Sessions are undone newest first, by their exact creation time.
 - **Allowlist on restore.** Each change kind has a validator. Registry entries must sit under a key prefix a module has registered. File entries must be CS2/Steam config files (`localconfig.vdf`, `cs2_*.txt/.vcfg`, `autoexec.cfg`, `gamestate_integration_*.cfg`). Firewall rules must carry the `CS2OPT-Block-` prefix, and so on. A tampered journal therefore cannot be used to write arbitrary keys or files.
 
+## The Windows engine
+
+`windows profile apply` runs the PowerShell engine inside `cs2opt.exe`. It keeps its own backups in `C:\ProgramData\Zazzop-CS2`, also
+only for administrators. `cs2opt rollback` lists them together with the journal, and undoes such a run as a whole. Its scripts are
+unpacked to an administrator-only folder, checked against the hashes inside `cs2opt.exe` and locked while they run.
+
+Built-in apps are removed only with `--remove-apps`. They come back only through Microsoft Store. The Performance profile also removes
+Recall, if it is installed, and Windows then deletes its snapshots. The plan marks both with "CANNOT BE UNDONE".
+
+## Changes to the screen
+
+A wrong mode can leave you without a picture. So `display scaling set` and `display mode set` go back after 15 seconds unless you
+confirm. Only then is the setting saved.
+
 ## Commands
 
 ```

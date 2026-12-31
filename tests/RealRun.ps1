@@ -88,6 +88,54 @@ Assert ((Get-ScheduledTask @one).State -eq 'Disabled') "the task $($task.TaskNam
 Run rollback --last --apply --yes
 Assert ((Get-ScheduledTask @one).State -ne 'Disabled') 'rollback enabled the task again'
 
+# ------------------------------------------------- CS2 configs, resolution, GSI
+$cfg = "$steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\cfg"
+New-Item -ItemType Directory -Force $cfg | Out-Null
+[IO.File]::WriteAllText("$cfg\autoexec.cfg", "// my own lines`nbind `"f`" `"+lookatweapon`"`n")
+function Folder { (Get-ChildItem $cfg -File | Sort-Object Name | ForEach-Object { $_.Name + (Get-FileHash $_.FullName).Hash }) -join ' ' }
+$folder0 = Folder; $game0 = Game
+$id = @((Run cs2 config list --json | Out-String | ConvertFrom-Json).items | Where-Object { $_.kind -eq 'config' -and $_.verified })[0].id
+Run cs2 config apply $id --apply --yes
+Assert ((Get-Content "$cfg\autoexec.cfg" -Raw).StartsWith("// my own lines`nbind `"f`" `"+lookatweapon`"`n")) 'the own lines of autoexec.cfg are untouched'
+Assert (Test-Path "$cfg\cs2opt_config.cfg") "the config $id was written"
+Run cs2 resolution set --width 1024 --height 768 --apply --yes
+Assert ((Get-Content $video -Raw) -match '"setting.defaultres"\s+"1024"') 'the resolution was written'
+Run cs2 gsi install --apply --yes
+Assert ((Folder) -ne $folder0) 'the GSI config is installed'
+Run rollback --all --apply --yes
+Assert ((Folder) -eq $folder0) 'rollback restored the cfg folder byte for byte'
+Assert ((Game) -eq $game0) 'rollback restored the resolution'
+
+# ----------------------------------------------------------------------- TCP
+$tcp = 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters'
+Set-ItemProperty $tcp SackOpts 0 -Type DWord
+Run network tcp reset --apply --yes
+Assert ($null -eq (Get-ItemProperty $tcp).SackOpts) 'network tcp reset removed a tweak value'
+Run rollback --last --apply --yes
+Assert ((Get-ItemProperty $tcp).SackOpts -eq 0) 'rollback put it back'
+Remove-ItemProperty $tcp SackOpts
+
+# ---------------------------------- a Windows profile, through the built-in engine
+# The engine's own test applies everything. Here: the way through the app.
+function Services { (Get-ChildItem HKLM:\SYSTEM\CurrentControlSet\Services | ForEach-Object { "$($_.PSChildName)=$($_.GetValue('Start'))" } | Where-Object { $_ -notmatch '_[0-9a-f]{4,}=' }) -join "`n" }
+function Tasks { (Get-ScheduledTask | ForEach-Object { "$($_.TaskPath)$($_.TaskName)=$($_.State -eq 'Disabled')" } | Sort-Object) -join "`n" }
+function Same($name, $before, $after) {
+    $diff = @(Compare-Object ($before -split "`n") ($after -split "`n"))
+    if ($diff) { $diff | Format-Table | Out-String | Write-Host }
+    Assert (-not $diff) $name
+}
+$apps0 = @(Get-AppxPackage -AllUsers).Count
+$services0 = Services; $tasks0 = Tasks
+$run = Run windows profile apply --profile safe --steps 'Services,Privacy,Shell,Tasks,GPU' --ignore 'Edition,Update' --apply --yes --json | Out-String | ConvertFrom-Json
+Assert ($run.applied -and $run.engine.failed -eq 0) "the profile changed $($run.engine.changed) things without a failure"
+Assert ($run.irreversible -eq 0 -and @(Get-AppxPackage -AllUsers).Count -eq $apps0) 'no app was removed'
+Assert ((Services) -ne $services0) 'services were changed'
+$list = @(Run rollback list --json | Out-String | ConvertFrom-Json)
+Assert ($list[0].source -eq 'engine' -and $list[0].id -eq $run.rollbackSession) 'the run is the newest entry of the common rollback list'
+Run rollback --last --apply --yes
+Same 'rollback restored every service' $services0 (Services)
+Same 'rollback restored every scheduled task' $tasks0 (Tasks)
+
 # ----------------------------------------------------------------- read-only
 $scan = Run scan --quick --json | Out-String | ConvertFrom-Json
 Assert ($scan.timings.Count -ge 8) 'scan recorded how long each check took'
