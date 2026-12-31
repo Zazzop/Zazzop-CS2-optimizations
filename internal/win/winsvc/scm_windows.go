@@ -95,7 +95,7 @@ type rawSvc struct {
 
 func enum(h windows.Handle, typ uint32) ([]rawSvc, error) {
 	var needed, count, resume uint32
-	buf := make([]byte, 64*1024)
+	buf := aligned(64 * 1024)
 	var out []rawSvc
 	for {
 		err := windows.EnumServicesStatusEx(h, windows.SC_ENUM_PROCESS_INFO, typ, windows.SERVICE_STATE_ALL,
@@ -117,18 +117,25 @@ func enum(h windows.Handle, typ uint32) ([]rawSvc, error) {
 			return out, nil
 		}
 		if needed > uint32(len(buf)) {
-			buf = make([]byte, needed)
+			buf = aligned(needed)
 		}
 	}
 }
 
+// aligned returns a buffer Windows can write structures with pointers into. A
+// plain []byte may start at any address when the compiler puts it on the stack.
+func aligned(n uint32) []byte {
+	b := make([]uint64, n/8+1)
+	return unsafe.Slice((*byte)(unsafe.Pointer(&b[0])), len(b)*8)
+}
+
 func queryConfig(sh windows.Handle, s *Service) {
 	var needed uint32
-	buf := make([]byte, 8192)
+	buf := aligned(8192)
 	for i := 0; i < 2; i++ {
 		err := windows.QueryServiceConfig(sh, (*windows.QUERY_SERVICE_CONFIG)(unsafe.Pointer(&buf[0])), uint32(len(buf)), &needed)
 		if errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) {
-			buf = make([]byte, needed)
+			buf = aligned(needed)
 			continue
 		}
 		if err != nil {
@@ -146,7 +153,7 @@ func queryConfig(sh windows.Handle, s *Service) {
 			}
 		}
 		s.Start = startName(qc.StartType, delayed)
-		tb := make([]byte, 4096)
+		tb := aligned(4096)
 		if windows.QueryServiceConfig2(sh, serviceConfigTriggerInfo, &tb[0], uint32(len(tb)), &needed) == nil {
 			s.Trigger = *(*uint32)(unsafe.Pointer(&tb[0])) > 0
 		}
