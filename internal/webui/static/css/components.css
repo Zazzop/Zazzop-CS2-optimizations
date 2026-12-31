@@ -68,7 +68,7 @@
 .kv { display: grid; grid-template-columns: minmax(8rem, 13rem) minmax(0, 1fr); gap: 0.32rem 1.25rem; }
 .kv dt { color: var(--text-2); }
 .kv dd { overflow-wrap: anywhere; min-width: 0; }
-.kv .sev, td .sev { white-space: normal; align-items: baseline; }
+.kv .sev, td .sev { white-space: normal; overflow-wrap: break-word; align-items: baseline; }
 .kv .sev .icon, td .sev .icon { align-self: flex-start; margin-top: 0.18rem; }
 .more .kv { grid-template-columns: 9rem minmax(0, 1fr); font-size: 0.9375rem; }
 
@@ -79,7 +79,8 @@ td { padding: 0.45rem 1rem 0.45rem 0; border-bottom: 1px solid var(--line); vert
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 th:last-child, td:last-child { padding-right: 0.25rem; }
 tr.sel td { background: var(--accent-soft); }
-.scroll-y { max-height: 26rem; overflow-y: auto; }
+.scroll-y { max-height: max(26rem, 60vh); overflow-y: auto; }
+dialog .scroll-y { max-height: 26rem; }
 .scroll-y thead th { position: sticky; top: 0; background: var(--bg); }
 dialog .scroll-y thead th { background: var(--panel); }
 

@@ -4,6 +4,7 @@
 .chart .grid { stroke: rgba(255, 255, 255, 0.07); stroke-width: 1; }
 .chart .axis { stroke: rgba(255, 255, 255, 0.2); stroke-width: 1; }
 .chart text { fill: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.chart text.over { fill: var(--text); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
 .chart text.title { font-variant-numeric: normal; }
 .chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .chart .line.thin { stroke-width: 1.2; }

@@ -55,10 +55,6 @@ export function lineChart({ series, refs = [], events = [], label, unit = '', he
       }
       const marks = xTicks || ticks(xs[0] ?? 0, xs[xs.length - 1] ?? 1, Math.max(2, Math.floor(w / 130)));
       marks.forEach((v, i) => svg.append(s('text', { x: x(v), y: height - 6, 'text-anchor': i === marks.length - 1 && x(v) > w - 40 ? 'end' : 'middle' }, xText ? xText(v) : smart(v))));
-      for (const r of refs) {
-        svg.append(s('line', { class: 'ref', x1: left, x2: w - right, y1: y(r.y), y2: y(r.y) }),
-          s('text', { x: w - right, y: y(r.y) - 6, 'text-anchor': 'end' }, r.label));
-      }
       for (const e of events) {
         svg.append(s('line', { class: 'event', x1: x(e.x), x2: x(e.x), y1: 10, y2: bottom }), s('text', { x: x(e.x) + 4, y: 20 }, e.label));
       }
@@ -69,6 +65,10 @@ export function lineChart({ series, refs = [], events = [], label, unit = '', he
         }
         svg.append(s('path', { class: `line c${d.color}${fine ? ' thin' : ''}`, d: path(pts, x, y) }));
         if (dots || pts.length === 1) pts.forEach(p => p[1] !== null && svg.append(s('circle', { class: `dot f${d.color}`, cx: x(p[0]), cy: y(p[1]), r: 4.5 })));
+      }
+      for (const r of refs) {
+        svg.append(s('line', { class: 'ref', x1: left, x2: w - right, y1: y(r.y), y2: y(r.y) }),
+          s('text', { x: w - right, y: y(r.y) - 6, 'text-anchor': 'end', class: 'over' }, r.label));
       }
       if (!xs.length) return;
       const cross = s('line', { class: 'cross', y1: 10, y2: bottom, visibility: 'hidden' });
