@@ -67,6 +67,8 @@ Version 2 is not released yet; until then [build it yourself](docs/INSTALLATION.
 ![FPS Benchmark](docs/images/benchmark.png)
 ![Config Manager](docs/images/configs.png)
 
+The pictures come from the automatic test machine. It has no graphics card and no CS2, so some values are missing.
+
 </details>
 
 Everything also works in a terminal: `cs2opt --help`, or see [USAGE.md](docs/USAGE.md).
