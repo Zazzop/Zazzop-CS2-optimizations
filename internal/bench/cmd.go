@@ -59,15 +59,17 @@ var presentMonRunner = func(c *cli.Ctx, exe string, args []string) error {
 }
 
 func requireCapture(c *cli.Ctx, process string, needRunning bool) (string, string, error) {
+	// The game first: nobody should click through an administrator prompt to
+	// be told that CS2 is not open.
+	if needRunning && len(core.FindProcess(processLister, process)) == 0 {
+		return "", "", notRunning(c, process)
+	}
 	exe, src, err := Locate(c)
 	if err != nil {
 		return "", "", err
 	}
 	if ok, why := accessText(c); !ok {
 		return "", "", fmt.Errorf("%w: PresentMon %s", cli.ErrNeedAdmin, why)
-	}
-	if needRunning && len(core.FindProcess(processLister, process)) == 0 {
-		return "", "", fmt.Errorf("%s is not running — start CS2 (load a map) first, or use --process NAME for another game", process)
 	}
 	return exe, src, nil
 }
@@ -132,7 +134,9 @@ func runBenchmark(c *cli.Ctx, args []string) error {
 		if !*noTel {
 			smp = startSampler(c, time.Second)
 		}
+		stopWatch := watchCapture(c, csvPath, r, *runs, *dur, *delay)
 		perr := presentMonRunner(c, exe, CaptureArgs(*process, csvPath, *dur, *delay))
+		stopWatch()
 		var pts []TelemetryPoint
 		if smp != nil {
 			pts = smp.Stop()
@@ -215,6 +219,7 @@ func nextRun(c *cli.Ctx, r, runs, delay, gap int) bool {
 		gap = 20
 	}
 	c.UI.Info("run %d/%d starts in %d s: go back to the start of your route", r, runs, gap)
+	c.UI.Live(LiveSample{Phase: "pause", Run: r, Runs: runs, Seconds: gap})
 	sleep(c, time.Duration(gap)*time.Second)
 	return c.Err() == nil
 }
