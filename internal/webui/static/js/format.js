@@ -42,12 +42,12 @@ export function date(v) {
 
 export function dateTime(v) {
   const d = toDate(v);
-  return d ? d.toLocaleString(language(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–';
+  return d ? d.toLocaleString(language(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '–';
 }
 
 export function clock(v) {
   const d = toDate(v);
-  return d ? d.toLocaleTimeString(language(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '–';
+  return d ? d.toLocaleTimeString(language(), { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }) : '–';
 }
 
 export function seconds(v) {

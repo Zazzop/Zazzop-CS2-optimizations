@@ -5,13 +5,19 @@ import { has, command } from './api.js';
 import { item, items, severity, evidence, risk, kv, sources, goButton } from './ui.js';
 import { changeButton } from './flow.js';
 
+/** "--mode stretched" -> "--mode=stretched": the server reads whole flags. */
+const joined = args => args.reduce((l, a) => {
+  const last = l[l.length - 1] || '';
+  return !a.startsWith('-') && last.startsWith('--') && !last.includes('=') ? [...l.slice(0, -1), `${last}=${a}`] : [...l, a];
+}, []);
+
 /** "cs2opt gpu hags --enable" -> {path, args}, or null when it is not a command. */
 export function parseCommand(text) {
   const w = String(text || '').trim().split(/\s+/);
   if (w[0] !== 'cs2opt') return null;
   for (let n = w.length; n > 1; n--) {
     const path = w.slice(1, n).join(' ');
-    if (has(path)) return { path: command(path).aliasOf || path, args: w.slice(n) };
+    if (has(path)) return { path: command(path).aliasOf || path, args: joined(w.slice(n)) };
   }
   return null;
 }

@@ -14,7 +14,13 @@ export function words(key) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+const isSize = v => isObj(v) && 'width' in v && 'height' in v;
+const size = v => `${v.width} × ${v.height}${v.refreshHz ? `, ${scalar(v.refreshHz)} Hz` : ''}`;
+/** Lists of sentences read badly in one line. */
+const isProse = v => Array.isArray(v) && v.some(x => typeof x === 'string' && x.length > 40);
+
 function flat(v) {
+  if (isProse(v)) return bullets(v);
   if (Array.isArray(v)) return v.length ? v.map(scalar).join(', ') : '–';
   if (typeof v === 'string' && /^https:\/\/\S+$/.test(v)) return link(v);
   return scalar(v);
@@ -26,7 +32,7 @@ function rowsTable(rows) {
   return table(cols.slice(0, 12).map(k => ({
     label: words(k),
     num: rows.every(r => r[k] === undefined || r[k] === null || typeof r[k] === 'number'),
-    get: r => (isObj(r[k]) ? short(r[k]) : flat(r[k])),
+    get: r => (isSize(r[k]) ? h('span', { class: 'nowrap' }, size(r[k])) : isObj(r[k]) ? short(r[k]) : flat(r[k])),
   })), rows, { tall: rows.length > 14 });
 }
 
@@ -40,7 +46,7 @@ export function viewDoc(doc, depth = 0) {
     if (doc.every(isObj)) return rowsTable(doc);
     return bullets(doc.map(x => (isObj(x) ? short(x) : flat(x))));
   }
-  const entries = Object.entries(doc);
+  const entries = Object.entries(doc).filter(([, v]) => v !== undefined).map(([k, v]) => [k, isSize(v) ? size(v) : v]);
   const simple = entries.filter(([, v]) => isFlat(v));
   const deep = entries.filter(([, v]) => !isFlat(v));
   return h('div', { class: 'body' },

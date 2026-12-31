@@ -92,8 +92,9 @@ function repairResult(doc) {
 }
 
 const repair = () => h('div', { class: 'stack' },
-  block(t('repair.check'), { lead: t('repair.check.lead') }, ['dism-check', 'dism-scan', 'sfc-verify'].map(f => h('div', { class: 'stack-in' }, h('h3', null, t(`repair.${f}`)), h('p', { class: 'dim' }, t(`repair.${f}.text`)),
-    runner({ path: 'windows repair', label: t(`repair.${f}.go`), args: () => ['--' + f], admin: true, render: repairResult })))),
+  block(t('repair.check'), { lead: t('repair.check.lead') }, items(['dism-check', 'dism-scan', 'sfc-verify'].map(f => h('li', { class: 'item task' },
+    h('div', null, h('span', { class: 'name' }, t(`repair.${f}`)), h('span', { class: 'sub' }, t(`repair.${f}.text`))),
+    runner({ path: 'windows repair', id: f, label: t('win.check.go'), args: () => ['--' + f], admin: true, quiet: true, render: repairResult }))))),
   block(t('repair.fix'), { lead: t('repair.fix.lead') }, items(['dism-restore', 'sfc'].map(f => item({
     name: t(`repair.${f}`), sub: t(`repair.${f}.text`), action: changeButton(t('preview'), { path: 'windows repair', args: ['--' + f], title: t(`repair.${f}`), what: t(`repair.${f}.text`) }, 'small') })))));
 

@@ -55,7 +55,7 @@ function library() {
         const list = all.filter(x => kind === 'all' || x.kind === kind);
         replace(box, list.length ? items(list.map(x => {
           const line = item({
-            name: x.title || x.id, sub: x.player ? [x.player.team, x.player.resolution].filter(Boolean).join(', ') : firstSentence(x.description), tag: tagText(kinds.includes(x.kind) ? t('kind.' + x.kind) : x.kind), state: used.has(x.id) ? status('on', t('conf.used')) : x.own ? tagText(t('own')) : null,
+            name: x.title || x.id, sub: x.player ? [[x.player.resolution, x.player.scaling].filter(Boolean).join(' '), x.player.dpi && `${x.player.dpi} DPI × ${x.player.sensitivity}`].filter(Boolean).join(', ') : firstSentence(x.description), tag: tagText(kinds.includes(x.kind) ? t('kind.' + x.kind) : x.kind), state: used.has(x.id) ? status('on', t('conf.used')) : x.own ? tagText(t('own')) : null,
             action: has('cs2 config remove') && (x.own || used.has(x.id)) && changeButton(t('remove'), { path: 'cs2 config remove', args: [x.id], title: `${t('remove')}: ${x.title || x.id}`, what: '', measure: false }, 'small'),
             more: () => [h('p', { class: 'dim' }, x.description),
               has('cs2 config show') && showConfig(x.id), player(x.player),

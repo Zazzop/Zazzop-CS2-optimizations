@@ -7,6 +7,7 @@ import { reader } from '../runs.js';
 import { change, changeButton } from '../flow.js';
 import { viewDoc } from '../view.js';
 import { findingList } from '../findings.js';
+import { bottleneck } from '../bench.js';
 
 /* ---- overview ---- */
 
@@ -154,7 +155,19 @@ function resolution() {
         h('div', { class: 'row' }, button(t('preview'), { kind: 'primary', onclick: go })))));
 }
 
-const performance = () => reader({ title: t('cs2.perf'), lead: t('cs2.perf.lead'), path: 'cs2 performance', render: d => (d?.findings ? [findingList(d.findings), viewDoc({ ...d, findings: undefined })] : viewDoc(d)) });
+function performanceView(d) {
+  if (!Array.isArray(d?.findings)) return viewDoc(d);
+  const b = d.benchmark;
+  const r = d.resolution;
+  const v = x => (x && typeof x === 'object' ? [x.text || x.value, x.from && `(${x.from})`, x.launchOption].filter(Boolean).join(' ') : x);
+  return [
+    b && h('div', { class: 'figures' }, [[t('metric.avg_fps'), b.avgFps], [t('metric.p1_fps'), b.p1Fps], [t('metric.p01'), b.p01Fps]].map(([k, n]) => h('div', { class: 'figure' }, h('div', { class: 'label' }, k), h('div', { class: 'value' }, num(n), h('small', null, 'FPS'))))),
+    kv([[t('bench.limit'), bottleneck(d.limit)], [t('resolution'), r && `${r.width} × ${r.height}, ${r.mode}`], ['NVIDIA Reflex', v(d.reflex)], ['fps_max', v(d.fpsMax)], [t('cs2.launch.own.label'), d.launchOptions && h('code', null, d.launchOptions)]]),
+    findingList(d.findings), d.notes?.length > 0 && bullets(d.notes),
+  ];
+}
+
+const performance = () => reader({ title: t('cs2.perf'), lead: t('cs2.perf.lead'), path: 'cs2 performance', render: performanceView });
 
 export function autoexec() {
   const cap = input({ type: 'number', min: 0, max: 1000, placeholder: t('unchanged') });

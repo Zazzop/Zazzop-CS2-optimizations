@@ -2,8 +2,8 @@ import { h, s } from '../dom.js';
 import { frame, scale, ticks, interactive } from './base.js';
 import { num, signed, smart } from '../format.js';
 
-/** bins: [{from, to, n}] with equal width. */
-export function histogram({ bins, label, unit, height = 200, refs = [], countText }) {
+/** bins: [{from, to, n}] with equal width; text(bin) names one. */
+export function histogram({ bins, label, height = 200, refs = [], countText, text }) {
   const top = Math.max(1, ...bins.map(b => b.n)) * 1.08;
   const el = frame({
     height, label,
@@ -40,7 +40,7 @@ export function histogram({ bins, label, unit, height = 200, refs = [], countTex
           marks.forEach((m, k) => m.classList.toggle('hot', k === i));
           if (i === null) return el.hideTip();
           const b = bins[i];
-          el.tip(x(b.to), Math.max(0, y(b.n) - 20), h('b', null, countText(b.n)), h('div', { class: 'dim' }, `${smart(b.from)}–${smart(b.to)} ${unit}`));
+          el.tip(x(b.to), Math.max(0, y(b.n) - 20), h('b', null, countText(b.n)), h('div', { class: 'dim' }, text(b)));
         },
       });
     },

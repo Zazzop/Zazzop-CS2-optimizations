@@ -5,13 +5,13 @@ import { h } from './dom.js';
 import { t } from './i18n.js';
 import { bytes, scalar } from './format.js';
 import { table, status, evidence, bullets, notice, fold } from './ui.js';
-import { viewDoc } from './view.js';
+import { viewDoc, words } from './view.js';
 
 const list = v => (Array.isArray(v) ? v : []);
 
 /** -> {groups: [{title, why, class, status, error, changes, warning}], warnings, notes, items, total, known} */
 export function readPlan(doc) {
-  const p = { groups: [], warnings: [], notes: [], items: [], total: 0, known: true };
+  const p = { groups: [], warnings: [], notes: [], items: [], costs: [], total: 0, lost: 0, known: true };
   if (!doc || typeof doc !== 'object') return { ...p, known: false };
   if (Array.isArray(doc.steps) && !Array.isArray(doc.changes)) {
     for (const s of doc.steps) {
@@ -25,8 +25,19 @@ export function readPlan(doc) {
       p.groups.push(g);
     }
   } else if ('changes' in doc) {
-    p.groups.push({ title: doc.title, changes: list(doc.changes), warnings: [] });
-    p.items = list(doc.engine?.items);
+    const changes = list(doc.changes);
+    if (changes.some(c => c.step)) { // a Windows profile: many changes in named parts
+      const parts = new Map();
+      changes.filter(c => !c.irreversible).forEach(c => parts.set(c.step, [...(parts.get(c.step) || []), c]));
+      const gone = changes.filter(c => c.irreversible);
+      if (gone.length) p.groups.push({ title: t('plan.irreversible', { n: gone.length }), part: true, open: true, changes: gone, warnings: [] });
+      parts.forEach((cs, step) => p.groups.push({ title: `${words(step)} (${cs.length})`, part: true, changes: cs, warnings: [] }));
+      p.lost = gone.length;
+    } else p.groups.push({ title: doc.title, changes, warnings: [] });
+    p.items = list(doc.engine?.items).filter(i => !/^(planned|done)$/i.test(i.status));
+    p.costs = list(doc.costs);
+    list(doc.engine?.refused).forEach(c => p.warnings.push([c.check, c.detail].filter(Boolean).join(': ')));
+    list(doc.engine?.faceitWorse).forEach(c => p.warnings.push(['FACEIT', c.check, c.detail].filter(Boolean).join(': ')));
   } else if (Array.isArray(doc.candidates)) {
     p.groups.push({ warnings: [], changes: doc.candidates.map(c => ({ target: c.name || c.Name, from: t('plan.installed'), to: t('plan.remove'), note: [c.note, c.reinstall].filter(Boolean).join('; ') })) });
   } else if (Array.isArray(doc.categories)) {
@@ -63,12 +74,19 @@ export function engineItems(entries) {
   ], entries, { tall: entries.length > 9 });
 }
 
+function part(g) {
+  const el = fold(h('b', null, g.title), changesTable(g.changes));
+  el.open = Boolean(g.open);
+  return el;
+}
+
 /** The plan as the user sees it, before or after the change. */
 export function planView(p, doc, { after = false } = {}) {
   const many = p.groups.length > 1;
   return h('div', { class: 'stack-in' },
     p.warnings.map(w => notice('warning', w)),
-    p.groups.map(g => h('div', { class: 'stack-in' },
+    p.costs.length > 0 && !after && h('div', { class: 'stack-in' }, h('h3', null, t('costs')), bullets(p.costs)),
+    p.groups.map(g => g.part ? part(g) : h('div', { class: 'stack-in' },
       many && h('div', { class: 'row' }, h('h3', null, g.title), evidence(g.class), (after || g.status !== 'ok') && status(g.status, t('step.' + (g.status || 'ok')))),
       g.note && h('p', { class: 'dim' }, g.note),
       g.error && h('p', { class: 'dim' }, g.error),

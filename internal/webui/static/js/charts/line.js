@@ -35,9 +35,9 @@ const path = (pts, x, y) => {
 
 /**
  * series: [{name, points: [[x, y|null]], color: 1..3}]
- * refs: [{y, label}] dashed lines; xText(x), tipText(index) optional.
+ * refs: [{y, label}] dashed lines; events: [{x, label}] short upright marks; xText(x), tipText(index) optional.
  */
-export function lineChart({ series, refs = [], label, unit = '', height = 230, xText, xTicks, yMin = 0, yMax, dots = false, fine = false }) {
+export function lineChart({ series, refs = [], events = [], label, unit = '', height = 230, xText, xTicks, yMin = 0, yMax, dots = false, fine = false }) {
   const all = series.flatMap(d => d.points).filter(p => p[1] !== null && p[1] !== undefined);
   const xs = [...new Set(series.flatMap(d => d.points.map(p => p[0])))].sort((a, b) => a - b);
   const top = yMax ?? Math.max(1e-9, ...[...all.map(p => p[1]), ...refs.map(r => r.y)].reduce((m, v) => [Math.max(m[0], v)], [-Infinity])) * 1.08;
@@ -58,6 +58,9 @@ export function lineChart({ series, refs = [], label, unit = '', height = 230, x
       for (const r of refs) {
         svg.append(s('line', { class: 'ref', x1: left, x2: w - right, y1: y(r.y), y2: y(r.y) }),
           s('text', { x: w - right, y: y(r.y) - 6, 'text-anchor': 'end' }, r.label));
+      }
+      for (const e of events) {
+        svg.append(s('line', { class: 'event', x1: x(e.x), x2: x(e.x), y1: 10, y2: bottom }), s('text', { x: x(e.x) + 4, y: 20 }, e.label));
       }
       for (const d of series) {
         const pts = thin(d.points, Math.floor(w - left - right));

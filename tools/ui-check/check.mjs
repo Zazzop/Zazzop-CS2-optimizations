@@ -3,8 +3,10 @@
 // texts and pages that are too wide. It opens folded parts and switches the
 // language; it never starts a change.
 //
-//   node tools/ui-check/check.mjs path\to\cs2opt.exe [--shots folder]
-//        [--size 1360x900] [--lang en,tr] [--only network] [--wait 45]
+//   node tools/ui-check/check.mjs --exe bin/cs2opt.exe [--out ui-check]
+//        [--size 1360x900] [--lang en,tr] [--only network] [--wait 45] [--home folder]
+//
+// --out is the folder for the screenshots.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,13 +18,17 @@ const option = (name, fallback) => {
   const i = argv.indexOf('--' + name);
   return i < 0 ? fallback : argv.splice(i, 2)[1];
 };
-const shots = option('shots', '');
+const exe = path.resolve(option('exe', 'bin/cs2opt.exe'));
+const shots = option('out', '');
 const [width, height] = option('size', '1360x900').split('x').map(Number);
 const languages = option('lang', 'en,tr').split(',');
 const only = option('only', '');
 const wait = Number(option('wait', '45')) * 1000;
 const home = option('home', '');
-const exe = path.resolve(argv[0] || 'cs2opt.exe');
+if (argv.length) {
+  console.error('unknown option: ' + argv.join(' '));
+  process.exit(2);
+}
 
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'cs2opt-ui-check-'));
 if (shots) fs.mkdirSync(shots, { recursive: true });

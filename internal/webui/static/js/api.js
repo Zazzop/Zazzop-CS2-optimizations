@@ -39,8 +39,14 @@ export async function connect() {
   const es = new EventSource('api/events?stream=jobs');
   es.addEventListener('job', e => onUpdate(JSON.parse(e.data)));
   // After a gap the state of every open job is read again.
-  es.onopen = () => jobs.forEach(j => j.running && j.refresh());
   es.onerror = () => notify('offline');
+  await new Promise(resolve => {
+    es.onopen = () => {
+      jobs.forEach(j => j.running && j.refresh());
+      resolve();
+    };
+    setTimeout(resolve, 3000);
+  });
 }
 
 /** Whether this build has a command. Screens hide what is missing. */
@@ -81,11 +87,15 @@ export class Job {
     this.log = [];
     this.progress = null;
     this.running = true;
+    this.heard = Date.now();
     this.watchers = new Set();
     this.done = new Promise(resolve => (this.resolve = resolve));
     jobs.set(this.id, this);
     (early.get(this.id) || []).forEach(u => this.update(u));
     early.delete(this.id);
+    // The event stream can miss the end of a job, for example while Windows
+    // sleeps. A page must not wait for ever because of that.
+    this.poll = setInterval(() => Date.now() - this.heard > 2500 && this.refresh(), 2500);
     notify('job', this);
   }
 
@@ -96,6 +106,7 @@ export class Job {
   }
 
   update(u) {
+    this.heard = Date.now();
     if (u.event) {
       const e = u.event;
       if (e.kind === 'progress') this.progress = e;
@@ -109,6 +120,7 @@ export class Job {
     const doc = await call('GET', 'api/jobs/' + this.id).catch(e => (e.code === 'offline' ? null : { state: 'failed', error: e.message, log: this.log }));
     if (!doc || doc.state === 'running' || !this.running) return;
     this.running = false;
+    clearInterval(this.poll);
     this.state = doc.state;
     this.result = doc.result;
     this.error = doc.error;

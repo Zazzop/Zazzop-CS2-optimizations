@@ -176,8 +176,18 @@ const adapter = () => h('div', { class: 'stack' },
       table([{ label: t('setting'), get: p => p.displayName || p.keyword }, { label: t('value'), get: p => p.displayValue || p.value }, { label: t('evidence'), get: p => evidence(p.class) }, { label: t('plan.note'), get: p => p.note }], d.properties || [], { tall: true }),
     ],
   }),
-  has('network tcp') && reader({ title: t('tcp.title'), lead: t('tcp.lead'), path: 'network tcp', render: d => [viewDoc(d), has('network tcp reset') && h('div', { class: 'row' }, changeButton(t('tcp.reset'), { path: 'network tcp reset', args: [], title: t('tcp.reset'), what: t('tcp.reset.what'), evidence: 'C' }))] }),
-  has('network mtu') && block(t('mtu.title'), { lead: t('mtu.lead') }, runner({ path: 'network mtu', label: t('mtu.go'), render: viewDoc })));
+  has('network tcp') && reader({ title: t('tcp.title'), lead: t('tcp.lead'), path: 'network tcp', render: d => [tcpView(d), has('network tcp reset') && h('div', { class: 'row' }, changeButton(t('tcp.reset'), { path: 'network tcp reset', args: [], title: t('tcp.reset'), what: t('tcp.reset.what'), evidence: 'C' }))] }),
+  has('network mtu') && block(t('mtu.title'), { lead: t('mtu.lead') }, runner({ path: 'network mtu', label: t('mtu.go'), render: mtuView })));
+
+const tcpView = d => (!Array.isArray(d?.settings) ? viewDoc(d) : [
+  table([{ label: t('setting'), get: s => s.name }, { label: t('state.now'), get: s => s.value }, { label: t('tcp.default'), get: s => s.default }, { label: t('state'), get: s => (s.status === 'default' ? status('ok', t('tcp.is.default')) : status(s.status)) }, { label: t('plan.note'), get: s => h('span', { class: 'dim' }, s.note) }], d.settings),
+  viewDoc({ ...d, settings: undefined }),
+]);
+
+const mtuView = d => (!Array.isArray(d?.paths) ? viewDoc(d) : [
+  notice(d.status === 'ok' ? 'ok' : d.status === 'fail' ? 'critical' : 'info', d.summary),
+  table([{ label: t('net.target'), get: p => p.label }, { label: t('mtu.bytes'), num: true, get: p => (isNum(p.bytes) ? num(p.bytes) : '–') }, { label: t('mtu.enough'), get: p => (typeof p.enoughForCS2 === 'boolean' ? status(p.enoughForCS2 ? 'ok' : 'fail', t(p.enoughForCS2 ? 'yes' : 'no')) : t('unknown')) }, { label: t('plan.note'), get: p => h('span', { class: 'dim' }, p.note) }], d.paths),
+]);
 
 /* ---- DNS ---- */
 
@@ -238,7 +248,7 @@ function usage() {
       d.summary && notice(d.heavy?.length ? 'warning' : 'info', d.summary),
       [...(d.heavy || []), ...(d.possible || [])].map(x => notice('info', `${x.name}: ${x.what}`, x.advice)),
       kv([[t('usage.total'), t('usage.total.text', { rx: rate(d.rxMbps), tx: rate(d.txMbps) })]]),
-      table([{ label: t('name'), get: p => p.name }, { label: t('usage.rx'), num: true, get: p => rate(p.rxMbps) }, { label: t('usage.tx'), num: true, get: p => rate(p.txMbps) }, { label: t('usage.connections'), num: true, get: p => num(p.connections) }], d.processes, { tall: true }),
+      table([{ label: t('name'), get: p => [p.name, p.services?.length > 0 && h('span', { class: 'dim' }, ` (${p.services.join(', ')})`)] }, ...(d.perProcess ? [{ label: t('usage.rx'), num: true, get: p => rate(p.rxMbps) }, { label: t('usage.tx'), num: true, get: p => rate(p.txMbps) }] : []), { label: t('usage.connections'), num: true, get: p => num(p.connections) }], d.processes, { tall: true }),
       !d.perProcess && h('p', { class: 'faint small' }, d.measured),
     ]),
   });

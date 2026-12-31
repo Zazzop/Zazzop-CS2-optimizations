@@ -1,7 +1,7 @@
 // The one way to change something: preview, read, confirm, apply, result.
 import { h, icon, replace, newId } from './dom.js';
 import { t } from './i18n.js';
-import { start, failure, forget, state, command } from './api.js';
+import { start, failure, forget, has, state, command } from './api.js';
 import { button, checkbox, notice, kv, logLines, evidence, risk, fold, table, status } from './ui.js';
 import { errorView, jobView, waiting } from './runs.js';
 import { readPlan, planView } from './plan.js';
@@ -29,9 +29,8 @@ export const undo = session => change({ path: 'rollback', args: [session], title
  */
 export function change(o) {
   const { path, args = [], title, what } = o;
-  const danger = lost(path, args);
-  const caution = danger || strong(path, args);
-  const measure = o.measure ?? !danger;
+  const fixedDanger = lost(path, args);
+  const measure = o.measure ?? !fixedDanger;
   const info = command(path);
   const id = newId('dlg');
   const content = h('div', { class: 'content' });
@@ -76,12 +75,14 @@ export function change(o) {
 
   function plan(seen) {
     const p = readPlan(seen.result);
+    const danger = p.lost ? t('danger.parts', { n: p.lost }) : fixedDanger;
+    const caution = danger || strong(path, args);
     const nothing = p.known && p.total === 0;
     const command = ['cs2opt', path, ...args].join(' ');
     const facts = kv([
       o.evidence && [t('evidence'), evidence(o.evidence, { long: true })],
       (o.risk || o.riskNote) && [t('risk'), risk(o.risk, o.riskNote)],
-      [t('undo'), danger ? t('undo.no') : o.undoNote || (info?.noAdmin ? t('undo.own') : t('undo.yes'))],
+      [t('undo'), p.lost ? t('undo.partly', { n: p.lost }) : danger ? t('undo.no') : o.undoNote || (info?.noAdmin ? t('undo.own') : t('undo.yes'))],
     ]);
     if (nothing) {
       replace(content, notice('ok', t('flow.nothing')), planView({ ...p, groups: p.groups.length > 1 ? p.groups : [] }, seen.result), seen.log.length > 0 && fold(t('details'), logLines(seen.log)));
@@ -118,8 +119,11 @@ export function change(o) {
       stop.disabled = true;
       job.cancel();
     } });
-    replace(content, jobView(job), h('p', { class: 'dim small' }, t('flow.running')));
+    const ask = h('div', { 'aria-live': 'assertive' });
+    replace(content, ask, jobView(job), h('p', { class: 'dim small' }, t('flow.running')));
     footer(stop, closeButton(t('flow.background')));
+    job.on(e => e.kind === 'data' && e.data?.waitingForConfirm && askToKeep(ask, e.data));
+    job.done.then(() => replace(ask));
     await job.done;
     open.delete(job.id);
     result(seen);
@@ -155,6 +159,26 @@ export function change(o) {
   dlg.showModal();
   preview();
   return dlg;
+}
+
+/** A new picture must be confirmed, or the old one comes back by itself. */
+function askToKeep(el, d) {
+  if (!el.firstChild) {
+    const left = h('b', { class: 'num' });
+    const words = String(d.keepCommand || '').split(' ');
+    const n = words.findIndex(w => w.startsWith('-'));
+    const path = (n < 0 ? words : words.slice(0, n)).join(' ');
+    const keep = button(t('keep.go'), { kind: 'primary', disabled: !has(path), onclick: async () => {
+      keep.disabled = true;
+      const job = await start(path, n < 0 ? [] : words.slice(n)).catch(e => ({ error: e.message }));
+      await job.done;
+      if (job.error) replace(el, notice('warning', job.error));
+    } });
+    replace(el, notice('warning', d.what, h('p', null, t('keep.left'), ' ', left), h('div', { class: 'row' }, keep)));
+    el.left = left;
+    keep.focus();
+  }
+  el.left.textContent = t('unit.seconds', { n: d.secondsLeft });
 }
 
 function resultView(job) {

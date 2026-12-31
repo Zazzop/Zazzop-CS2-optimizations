@@ -103,14 +103,15 @@ const finished = new Map(); // path -> last finished job, so a result survives l
 
 /** A measurement: start button, progress, cancel, result. args() builds the
  *  arguments or throws an Error with a message for the user. */
-export function runner({ path, label, args = () => [], admin = false, render, onData, keep = true, note }) {
+export function runner({ path, id = '', label, args = () => [], admin = false, render, onData, keep = true, note, quiet = false }) {
   const el = h('div', { class: 'body' });
   if (!has(path)) return replace(el, missing()), el;
-  const key = path + label;
+  const key = path + id + label;
   const wantAdmin = () => (typeof admin === 'function' ? admin() : admin);
 
   function idle(...content) {
-    const go = button(label, { icon: admin === true ? 'shield' : 'play', kind: content.length ? '' : 'primary', onclick: () => launch() });
+    const soft = typeof quiet === 'function' ? quiet() : quiet;
+    const go = button(label, { icon: admin === true ? 'shield' : 'play', kind: content.length || soft ? '' : 'primary', onclick: () => launch() });
     replace(el, content, h('div', { class: 'row' }, go, note && h('span', { class: 'faint small' }, note)));
   }
   async function launch(opts = {}) {
@@ -149,9 +150,11 @@ export function runner({ path, label, args = () => [], admin = false, render, on
       idle(errorView(failure(job), { admin: () => launch({ argv, admin: true }), answer: j => launch({ argv: argv || job.argv.slice(path.split(' ').length), confirm: j.id }) }));
     }
   }
-  const open = running().find(j => j.path === path && !j.apply);
+  const open = running().find(j => j.path === path && !j.apply && (!id || j.argv.includes('--' + id)));
   if (open) follow(open);
   else if (keep && finished.has(key)) show(finished.get(key));
   else idle();
+  /** Draws the start button again, when what it depends on has changed. */
+  el.renew = () => el.childElementCount === 1 && idle();
   return el;
 }

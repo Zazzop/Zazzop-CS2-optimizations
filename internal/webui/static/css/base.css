@@ -27,6 +27,7 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 html {
   /* Grows slowly with the window, so a 4K screen is readable at 100 %. */
@@ -79,7 +80,6 @@ main:focus-visible { outline: none; }
 .small { font-size: 0.875rem; }
 .nowrap { white-space: nowrap; }
 .num { font-variant-numeric: tabular-nums; }
-.hidden { display: none; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {

@@ -47,9 +47,10 @@
 
 /* Item: one setting. Closed: name, state, action. Open: everything else. */
 .items { border-top: 1px solid var(--line); }
-.block > .body > .items:first-child { border-top: 0; margin-top: -0.9rem; }
+.block > .body > .items:first-child { border-top: 0; }
+.block > header + .body > .items:first-child { margin-top: -0.9rem; }
 .item { border-bottom: 1px solid var(--line); }
-.item > .line { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.3rem 1rem; align-items: center; padding: 0.6rem 0; }
+.item > .line { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(5.4rem, auto); gap: 0.3rem 1rem; align-items: center; padding: 0.6rem 0; }
 .item .what { display: flex; gap: 0.6rem; align-items: flex-start; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; min-width: 0; }
 .item .what > .icon:first-child { margin-top: 0.18rem; color: var(--text-3); transition: transform 0.15s; }
 .item.open .what > .icon:first-child { transform: rotate(90deg); }
@@ -57,14 +58,18 @@
 .item .name { display: block; font-weight: 500; }
 .item .sub { display: block; color: var(--text-2); font-size: 0.875rem; overflow-wrap: anywhere; }
 .item .state { text-align: right; font-size: 0.9375rem; color: var(--text-2); display: flex; gap: 0.6rem; align-items: center; justify-content: flex-end; }
+.item .act { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; }
 .item > .more { padding: 0.1rem 0 1rem 1.75rem; display: grid; gap: 0.8rem; max-width: 80ch; }
 .item > .more p { color: var(--text-2); white-space: pre-line; overflow-wrap: anywhere; }
+.item.task { padding: 0.7rem 0; display: grid; gap: 0.6rem; }
 .check-line { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 0.7rem; }
 .check-line > input { margin-top: 0.95rem; }
 
 .kv { display: grid; grid-template-columns: minmax(8rem, 13rem) minmax(0, 1fr); gap: 0.32rem 1.25rem; }
 .kv dt { color: var(--text-2); }
-.kv dd { overflow-wrap: anywhere; }
+.kv dd { overflow-wrap: anywhere; min-width: 0; }
+.kv .sev, td .sev { white-space: normal; align-items: baseline; }
+.kv .sev .icon, td .sev .icon { align-self: flex-start; margin-top: 0.18rem; }
 .more .kv { grid-template-columns: 9rem minmax(0, 1fr); font-size: 0.9375rem; }
 
 .scroll-x { overflow-x: auto; }
@@ -110,6 +115,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 1r
 .choice input { margin-top: 0.25rem; }
 .choice b { font-weight: 600; margin-right: 0.5rem; }
 .choice p { color: var(--text-2); }
+.choice:not(:has(input:checked)) .if-chosen { display: none; }
 .bullets { display: grid; gap: 0.2rem; color: var(--text-2); }
 .bullets li { padding-left: 0.95rem; position: relative; overflow-wrap: anywhere; }
 .bullets li::before { content: ""; position: absolute; left: 0.1rem; top: 0.68em; width: 0.35rem; height: 1px; background: var(--text-3); }
@@ -165,7 +171,7 @@ dialog > footer .row { flex-wrap: nowrap; }
 .path .past .dot { border-color: transparent; background: var(--accent-soft); color: var(--accent); }
 
 .meters { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-block: 1px solid var(--line); }
-.meter { padding: 0.8rem 0.9rem 0.7rem; border-left: 1px solid var(--line); display: grid; grid-template-rows: auto auto 1.9rem auto; gap: 0.1rem; min-width: 0; }
+.meter { padding: 0.8rem 0.9rem 0.7rem; border-left: 1px solid var(--line); display: grid; grid-template-rows: auto auto 1.9rem auto; align-content: start; gap: 0.1rem; min-width: 0; }
 .meter:first-child { border-left: 0; padding-left: 0; }
 .meter .label { color: var(--text-2); font-size: 0.875rem; }
 .meter .value { font-size: 1.625rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; white-space: nowrap; }
@@ -196,6 +202,7 @@ dialog > footer .row { flex-wrap: nowrap; }
   .split { grid-template-columns: 14rem minmax(0, 1fr); gap: 1.4rem; }
 }
 
+.crosshair-box { display: flex; align-items: flex-end; gap: 1rem; }
 .crosshair { width: 11rem; height: 11rem; border: 1px solid var(--line-strong); border-radius: var(--radius); background: #26292b; display: block; }
 .stack-in > * + * { margin-top: 0.7rem; }
 .path-text { font-family: var(--mono); font-size: 0.8438rem; }

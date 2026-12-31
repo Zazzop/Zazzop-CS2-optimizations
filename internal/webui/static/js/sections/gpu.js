@@ -7,6 +7,7 @@ import { reader, runner } from '../runs.js';
 import { change, changeButton } from '../flow.js';
 import { findingList } from '../findings.js';
 import { viewDoc } from '../view.js';
+import { bottleneck } from '../bench.js';
 
 /* ---- overview ---- */
 
@@ -19,20 +20,32 @@ const overview = () => h('div', { class: 'stack' },
         return h('div', { class: 'stack-in' }, h('h3', null, g.name), kv([
           [t('sys.driver'), g.vendorVersion || g.driverVersion], [t('sys.vram'), g.vramBytes && bytes(g.vramBytes)], [t('gpu.kind'), g.integrated ? t('gpu.integrated') : t('gpu.dedicated')],
           ...(l ? [[t('live.gpuTemp'), isNum(l.tempC) && `${num(l.tempC)} °C`], [t('gpu.clock'), isNum(l.clockMhz) && `${num(l.clockMhz)} / ${num(l.maxClockMhz)} MHz`],
-            [t('gpu.power'), isNum(l.powerW) && `${num(l.powerW, 1)} / ${num(l.enforcedLimitW)} W`], [t('gpu.limits'), Object.entries(l.reasons || {}).filter(e => e[1]).map(e => e[0].replace(/_/g, ' ')).join(', ') || t('none')]] : []),
+            [t('gpu.power'), isNum(l.powerW) && `${num(l.powerW, 1)} / ${num(l.enforcedLimitW)} W`], [t('gpu.limits'), Object.entries(l.reasons || {}).filter(e => e[1]).map(e => (e[0] === 'gpu_idle' ? t('gpu.idle') : e[0].replace(/_/g, ' '))).join(', ') || t('none')]] : []),
         ]));
       })),
       bullets(d.notes), h('h3', null, t('findings')), findingList(d.findings),
     ],
   }),
-  has('gpu bottleneck') && reader({ title: t('gpu.bottleneck'), lead: t('gpu.bottleneck.lead'), path: 'gpu bottleneck', render: d => (d?.findings ? [findingList(d.findings), viewDoc({ ...d, findings: undefined })] : viewDoc(d)) }));
+  has('gpu bottleneck') && block(t('gpu.bottleneck'), { lead: t('gpu.bottleneck.lead') }, runner({
+    path: 'gpu bottleneck', label: t('gpu.bottleneck.go'), quiet: true,
+    onData: (d, area) => area.replaceChildren(loads(d)),
+    render: d => [
+      notice(d.running ? 'ok' : 'info', h('b', null, bottleneck(d.verdict)), d.reason, d.advice), d.running && loads(d),
+      kv([[t('bench.capped.by'), d.limits?.length > 0 && bullets(d.limits)]]), d.hints?.length > 0 && bullets(d.hints), h('p', { class: 'faint small' }, d.method),
+    ],
+  })));
+
+const loads = d => h('div', { class: 'figures' }, [[t('live.gpu'), d.gpuPct], [t('gpu.thread'), d.busiestThread], [t('gpu.core'), d.busiestCore], [t('gpu.allcores'), d.allCores]].map(([k, v]) =>
+  h('div', { class: 'figure' }, h('div', { class: 'label' }, k), h('div', { class: 'value num' }, isNum(v) ? [num(v), h('small', null, '%')] : '–'))));
 
 /* ---- Windows graphics settings ---- */
 
-const word = v => {
+const stateWords = { on: 'on', off: 'off', 'os-default': 'gpu.default', 'os-default (on)': 'gpu.default.on', 'os-default (off)': 'gpu.default.off', 'not-set': 'gpu.notset', high: 'gpu.pref.is.high', power: 'gpu.pref.is.power' };
+
+function word(v) {
   const s = String(v || '');
-  return /^on|\(on\)|high/.test(s) ? status('ok', s) : status('info', s || '–');
-};
+  return status(/^on|\(on\)|high/.test(s) ? 'ok' : 'info', stateWords[s] ? t(stateWords[s]) : s || '–');
+}
 
 function toggle({ name, path, flag, cls, state }) {
   const info = { title: t(name), what: t(name + '.what'), evidence: cls, riskNote: t(name + '.risk') };
@@ -91,8 +104,28 @@ function power() {
 
 /* ---- NVIDIA ---- */
 
+/** What the driver uses for CS2, with a value to choose for each setting. */
+function driverSettings(d) {
+  if (!Array.isArray(d?.settings)) return viewDoc(d);
+  if (d.available === false) return notice('info', d.reason);
+  const can = has('gpu nvidia-profile apply');
+  const row = s => {
+    const pick = select([...(s.choices || []).map(c => [c, c]), ['default', t('nv.default')]], s.proposed || s.choices?.[0] || 'default');
+    const args = value => ({ path: 'gpu nvidia-profile apply', args: [`--id=${s.id}`, ...(value ? [`--value=${value}`] : [])], title: s.title, what: s.why, evidence: s.class });
+    return item({
+      name: s.title, sub: s.why, state: h('b', null, s.value), tag: evidence(s.class),
+      action: can && s.proposed && s.proposed !== s.value && changeButton(t('preview'), args(''), 'small'),
+      more: () => [
+        kv([[t('state.now'), s.value], [t('nv.from'), s.from], [t('nv.value'), s.recommendation], [t('evidence'), evidence(s.class, { long: true })], [t('plan.note'), s.note], [t('undo'), t('undo.yes')]]),
+        can && s.choices?.length > 0 && h('div', { class: 'row' }, h('label', { class: 'row' }, t('nv.choose'), pick), button(t('preview'), { kind: 'small', onclick: () => change(args(pick.value)) })),
+      ],
+    });
+  };
+  return [d.profile && kv([[t('nv.profile'), d.profile]]), items(d.settings.map(row)), bullets(d.notes)];
+}
+
 const nvidia = () => h('div', { class: 'stack' },
-  has('gpu nvidia-profile read') && reader({ title: t('nv.read'), lead: t('nv.read.lead'), path: 'gpu nvidia-profile read', render: viewDoc }),
+  has('gpu nvidia-profile read') && reader({ title: t('nv.read'), lead: t('nv.read.lead'), path: 'gpu nvidia-profile read', render: driverSettings }),
   reader({
     title: t('nv.title'), lead: t('nv.lead'), path: 'gpu nvidia-profile',
     render: d => [

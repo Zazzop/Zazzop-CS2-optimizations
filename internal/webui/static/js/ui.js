@@ -42,10 +42,11 @@ export function severity(sev) {
 /** State words of commands (ok, note, fail, on, off ...) as icon and text. */
 export function status(word, text) {
   const w = String(word || '').toLowerCase();
+  const known = { ok: 'st.ok', pass: 'st.ok', fail: 'st.fail', failed: 'st.fail', error: 'st.fail', warn: 'st.warn', warning: 'st.warn', skip: 'st.skip', skipped: 'st.skip', note: 'st.note', planned: 'st.planned', done: 'st.done', blocked: 'st.blocked' }[w];
   const s = /^(ok|pass|passed|yes|good|on|ready|done|applied|healthy|supported|running|present|current|kept|restored|unchanged)$/.test(w) ? 'ok'
     : /^(fail|failed|error|bad|critical|missing|blocked)$/.test(w) ? 'critical'
       : /^(warn|warning|attention|changed|partial|outdated)$/.test(w) ? 'warning' : 'info';
-  return h('span', { class: 'sev ' + s }, icon(sevIcon[s]), text ?? String(word));
+  return h('span', { class: 'sev ' + s }, icon(sevIcon[s]), text ?? (known ? t(known) : String(word)));
 }
 
 /** Evidence class A-E in words. "A/B" and "C/A" name several. */
@@ -102,7 +103,7 @@ export function item({ name, sub, state, tag, action, more, open = false }) {
     ? h('button', { type: 'button', class: 'what', 'aria-expanded': String(open), 'aria-controls': id, onclick: () => set(!el.classList.contains('open')) },
       icon('chevron'), h('span', null, h('span', { class: 'name' }, name), sub && h('span', { class: 'sub' }, sub)))
     : h('div', null, h('span', { class: 'name' }, name), sub && h('span', { class: 'sub' }, sub));
-  const el = h('li', { class: 'item' }, h('div', { class: 'line' }, toggle, h('div', { class: 'state' }, state, tag), h('div', { class: 'row end' }, action)), body);
+  const el = h('li', { class: 'item' }, h('div', { class: 'line' }, toggle, h('div', { class: 'state' }, state, tag), h('div', { class: 'act' }, action)), body);
   function set(on) {
     if (on && !body.childNodes.length) replace(body, more());
     body.hidden = !on;

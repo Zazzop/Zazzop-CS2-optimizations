@@ -1,6 +1,6 @@
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
-import { has, read, state, openPath } from '../api.js';
+import { has, state, openPath } from '../api.js';
 import { num, dateTime, isNum } from '../format.js';
 import { block, kv, table, notice, fold, bullets, button, field, input, goButton, missing, toast } from '../ui.js';
 import { reader, runner } from '../runs.js';
@@ -11,69 +11,29 @@ import { words } from '../view.js';
 
 const figure = (label, value, unit, hero) => h('div', { class: 'figure' + (hero ? ' hero' : '') }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value, unit && h('small', null, unit)));
 
-/** Frame times from the document of `benchmark frames`: a list of numbers or
- *  of points. Returns [[second, ms]]. */
-export function framePoints(doc) {
-  const list = [doc?.frames, doc?.points, doc?.samples, doc?.frameTimesMs, doc?.frameTimeMs, doc?.ms, doc].find(Array.isArray) || [];
-  let clock = 0;
-  const out = [];
-  list.forEach((p, i) => {
-    let ms;
-    let at;
-    if (typeof p === 'number') {
-      ms = p;
-      at = Array.isArray(doc?.t) ? doc.t[i] : Array.isArray(doc?.timesS) ? doc.timesS[i] : undefined;
-    } else if (Array.isArray(p)) [at, ms] = p;
-    else if (p) {
-      ms = p.ms ?? p.frameTimeMs ?? p.max ?? p.maxMs;
-      at = p.t ?? p.s ?? p.timeS ?? p.seconds ?? (isNum(p.timeMs) ? p.timeMs / 1000 : undefined);
-    }
-    if (!isNum(ms)) return;
-    out.push([isNum(at) ? at : clock / 1000, ms]);
-    clock += ms;
-  });
-  return out;
+/** Bars of equal width; the last bin is open ("30 ms and more"). */
+function bins(list) {
+  const step = list.length > 1 ? list[1].fromMs - list[0].fromMs : 1;
+  return (list || []).map(b => ({ from: b.fromMs, to: b.toMs ?? b.fromMs + step, open: b.toMs === null || b.toMs === undefined, n: b.frames }));
 }
 
-/** The document's own histogram, or one counted from all frames. */
-function bins(doc, pts) {
-  const own = doc?.histogram?.bins || doc?.histogram;
-  if (Array.isArray(own) && own.length && typeof own[0] === 'object') {
-    const step = own.length > 1 ? (own[1].fromMs ?? own[1].from ?? own[1].ms) - (own[0].fromMs ?? own[0].from ?? own[0].ms) : 1;
-    return own.map(b => {
-      const from = b.fromMs ?? b.from ?? b.ms;
-      return { from, to: b.toMs ?? b.to ?? from + step, n: b.n ?? b.count ?? b.frames ?? 0 };
-    });
-  }
-  const values = pts.map(p => p[1]).sort((a, b) => a - b);
-  if (values.length < 20) return [];
-  const lo = Math.floor(values[0] * 2) / 2;
-  const hi = values[Math.floor(values.length * 0.995)];
-  const count = 32;
-  const step = Math.max(0.05, (hi - lo) / count);
-  const out = Array.from({ length: count }, (_, i) => ({ from: lo + i * step, to: lo + (i + 1) * step, n: 0 }));
-  values.forEach(v => out[Math.min(count - 1, Math.floor((v - lo) / step))].n++);
-  return out;
-}
+const binText = b => (b.open ? `≥ ${num(b.from, 1)} ms` : `${num(b.from, 1)}–${num(b.to, 1)} ms`);
 
-function frames(id, m) {
-  return reader({
-    title: t('bench.frametime'), lead: t('bench.frametime.lead'), path: 'benchmark frames', args: [id],
-    render: doc => {
-      const pts = framePoints(doc);
-      if (pts.length < 2) return notice('info', t('bench.frames.none'));
-      const top = pts.reduce((a, p) => Math.max(a, p[1]), 0);
-      const list = bins(doc, pts);
-      return [
-        lineChart({ label: t('bench.frametime'), unit: ' ms', fine: true, series: [{ name: t('bench.frametime'), color: 1, points: pts }], yMax: top * 1.05,
-          refs: [{ y: m.frameTimeP99Ms, label: `P99 ${num(m.frameTimeP99Ms, 1)} ms` }], xText: v => t('unit.seconds', { n: num(v) }) }),
-        list.length > 0 && h('h3', null, t('bench.histogram')),
-        list.length > 0 && histogram({ bins: list, label: t('bench.histogram'), unit: 'ms', refs: [{ x: m.frameTimeMedianMs, label: `${t('bench.median')} ${num(m.frameTimeMedianMs, 1)} ms` }], countText: n => t('bench.frames.n', { n: num(n) }) }),
-        list.length > 0 && fold(t('chart.table'), table([{ label: 'ms', get: b => `${num(b.from, 2)}–${num(b.to, 2)}` }, { label: t('bench.frames'), num: true, get: b => num(b.n) }], list, { tall: true })),
-      ];
-    },
-  });
-}
+const frames = id => reader({
+  title: t('bench.frametime'), lead: t('bench.frametime.lead'), path: 'benchmark frames', args: [id],
+  render: d => {
+    if (!(d?.series?.length > 1)) return notice('info', t('bench.frames.none'));
+    const top = d.series.reduce((a, p) => Math.max(a, p[1]), 0);
+    const list = bins(d.histogram);
+    return [
+      lineChart({ label: t('bench.frametime'), unit: ' ms', fine: true, series: [{ name: t('bench.frametime'), color: 1, points: d.series }], yMax: top * 1.05,
+        refs: [{ y: d.p99Ms, label: `P99 ${num(d.p99Ms, 1)} ms` }], xText: v => t('unit.seconds', { n: num(v, v % 1 ? 1 : 0) }) }),
+      list.length > 1 && [h('h3', null, t('bench.histogram')),
+        histogram({ bins: list, label: t('bench.histogram'), text: binText, refs: [{ x: d.medianMs, label: `${t('bench.median')} ${num(d.medianMs, 1)} ms` }], countText: n => t('bench.frames.n', { n: num(n) }) }),
+        fold(t('chart.table'), table([{ label: t('bench.frametime'), get: binText }, { label: t('bench.frames'), num: true, get: b => num(b.n) }], list, { tall: true }))],
+    ];
+  },
+});
 
 /** Writes a file into the export folder and offers to show it. */
 export function exporter({ path, label, args, target }) {
@@ -107,9 +67,6 @@ export function session(ctx) {
       ];
     },
   });
-  const chart = h('div');
-  if (has('benchmark frames')) read('benchmark show', [id]).then(b => !ctx.signal.aborted && chart.replaceChildren(frames(id, b.metrics))).catch(() => {});
-  else chart.replaceChildren(block(t('bench.frametime'), {}, missing(t('bench.frametime'))));
-  return h('div', { class: 'stack' }, head, chart,
+  return h('div', { class: 'stack' }, head, has('benchmark frames') ? frames(id) : block(t('bench.frametime'), {}, missing(t('bench.frametime'))),
     has('benchmark export') && block(t('export'), { lead: t('bench.export.lead') }, exporter({ path: 'benchmark export', label: t('export'), args: [id], target: `${state.exportDir}\\${id}` })));
 }

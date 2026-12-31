@@ -35,15 +35,19 @@ function record() {
   }
 
   const fps = [];
+  const phases = { pause: 'bench.phase.pause', waiting: 'bench.phase.waiting', recording: 'bench.phase.recording', finishing: 'bench.phase.finishing' };
   const onData = (d, area) => {
-    const v = d?.fps ?? d?.FPS;
-    if (!isNum(v)) return;
-    fps.push(v);
+    if (d?.phase !== 'recording') fps.length = 0;
+    if (isNum(d?.fps)) fps.push(d.fps);
     if (fps.length > 120) fps.shift();
-    replace(area, h('div', { class: 'figure' }, h('div', { class: 'label' }, t('live.fps')), h('div', { class: 'value num' }, num(v), h('small', null, 'FPS'))), spark(fps));
+    replace(area, h('div', { class: 'figures' },
+      phases[d?.phase] && h('div', { class: 'figure' }, h('div', { class: 'label' }, d.runs > 1 ? t('bench.phase.run', { n: d.run, all: d.runs }) : t('state')), h('div', { class: 'value' }, t(phases[d.phase]))),
+      isNum(d?.fps) && h('div', { class: 'figure' }, h('div', { class: 'label' }, t('live.fps')), h('div', { class: 'value num' }, num(d.fps), h('small', null, 'FPS'))),
+      d?.frames > 0 && h('div', { class: 'figure' }, h('div', { class: 'label' }, t('bench.frames')), h('div', { class: 'value num' }, num(d.frames)))),
+    fps.length > 1 && spark(fps), d?.note && h('p', { class: 'dim small' }, d.note));
   };
   const timed = runner({
-    path: 'benchmark run', label: t('bench.start'), admin: () => captureNeedsAdmin(tools), onData,
+    path: 'benchmark run', label: t('bench.start'), admin: () => captureNeedsAdmin(tools), onData, quiet: () => !tools?.found,
     args: () => {
       fps.length = 0;
       return [`--runs=${runs.value}`, `--duration=${duration.value}`, `--delay=${delay.value || 0}`, `--gap=${gap.value || 20}`, `--process=${process.value.trim() || 'cs2.exe'}`,
@@ -60,6 +64,7 @@ function record() {
     title: t('bench.tool'), path: 'tools status',
     render: d => {
       tools = d;
+      timed.renew();
       if (d.found) {
         return kv([['PresentMon', status(d.pinnedHashMatch ? 'ok' : 'warn', d.pinnedHashMatch ? t('bench.tool.ok') : t('bench.tool.other'))], [t('file'), h('code', null, d.path)], [t('bench.access'), d.access]]);
       }
@@ -79,10 +84,10 @@ function record() {
     fold(t('more.options'), h('div', { class: 'form' }, field(t('bench.delay'), delay, t('bench.delay.hint')), field(t('bench.gap'), gap, t('bench.gap.hint')), field(t('bench.process'), process)), plain),
     h('p', { class: 'dim small' }, total, ' ', state.elevated ? '' : t('bench.admin')), timed);
 
-  const manual = has('benchmark start') && block(t('bench.manual'), { lead: t('bench.manual.lead') }, h('div', { class: 'halves' },
-    runner({ path: 'benchmark start', label: t('bench.manual.start'), admin: () => captureNeedsAdmin(tools), keep: false, args: () => [label.value.trim() && `--label=${label.value.trim()}`, `--process=${process.value.trim() || 'cs2.exe'}`].filter(Boolean),
+  const manual = has('benchmark start') && block(t('bench.manual'), { lead: t('bench.manual.lead') }, h('div', { class: 'row top' },
+    runner({ path: 'benchmark start', label: t('bench.manual.start'), quiet: true, admin: () => captureNeedsAdmin(tools), keep: false, args: () => [label.value.trim() && `--label=${label.value.trim()}`, `--process=${process.value.trim() || 'cs2.exe'}`].filter(Boolean),
       render: () => notice('ok', t('bench.manual.on')) }),
-    runner({ path: 'benchmark stop', label: t('bench.manual.stop'), admin: () => captureNeedsAdmin(tools), keep: false,
+    runner({ path: 'benchmark stop', label: t('bench.manual.stop'), quiet: true, admin: () => captureNeedsAdmin(tools), keep: false,
       render: r => {
         forget('benchmark', 'optimize');
         return [notice('ok', t('bench.saved', { n: 1 })), sessionTable([r])];

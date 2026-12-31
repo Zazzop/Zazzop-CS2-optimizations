@@ -9,6 +9,7 @@
 .chart .line.thin { stroke-width: 1.2; }
 .chart .area { opacity: 0.1; }
 .chart .ref { stroke: var(--text-2); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.chart .event { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 2 3; }
 .chart .cross { stroke: var(--text-3); stroke-width: 1; }
 .chart .dot { stroke: var(--bg); stroke-width: 2; }
 .chart .c1 { stroke: var(--series-1); } .chart .c2 { stroke: var(--series-2); } .chart .c3 { stroke: var(--series-3); }
