@@ -174,10 +174,8 @@ type pdhItem struct {
 }
 
 type pdhGPU struct {
-	mu      sync.Mutex
-	q, ctr  uintptr
-	primed  bool
-	lastErr error
+	mu     sync.Mutex
+	q, ctr uintptr
 }
 
 // newGPUCounter uses the English counter path (PdhAddEnglishCounterW), so it

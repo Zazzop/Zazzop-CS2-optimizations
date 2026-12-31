@@ -12,7 +12,8 @@
 ![Dashboard](docs/images/dashboard.png)
 
 - **Nothing happens without you.** Every change shows the old and the new value first, then asks.
-- **Everything can be undone.** Old values are saved before a change. The one exception, removing built-in apps, is off by default.
+- **Everything can be undone.** Old values are saved before a change. The few steps that cannot be undone, such as removing apps or
+  deleting temporary files, are marked in the plan.
 - **Measured, not promised.** FPS numbers come from recordings on your PC. The app never shows an estimated gain.
 - **Made for FACEIT and VAC rules.** It does not touch Secure Boot, TPM, Defender, core isolation or the game's memory and files.
   Neither Valve nor FACEIT certifies such tools, so this is a design rule, not a guarantee.

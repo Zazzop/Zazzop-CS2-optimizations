@@ -240,13 +240,6 @@ func hidePersonal() func(string) string {
 	}
 }
 
-func fpsText(v float64) string {
-	if !(v > 0) || math.IsInf(v, 0) {
-		return "n/a"
-	}
-	return strconvF(v, 1)
-}
-
 func typical(s RunSet, get func(Metrics) float64) float64 { return geoMean(metricValues(s.Runs, get)) }
 
 func tiles(after RunSet, before *RunSet, cmp Comparison) []reportTile {

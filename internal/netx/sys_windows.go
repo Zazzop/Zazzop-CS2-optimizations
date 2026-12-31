@@ -18,11 +18,10 @@ import (
 // Wi-Fi connection attributes.
 
 var (
-	iphlpapi            = windows.NewLazySystemDLL("iphlpapi.dll")
-	procIcmpCreateFile  = iphlpapi.NewProc("IcmpCreateFile")
-	procIcmpCloseHandle = iphlpapi.NewProc("IcmpCloseHandle")
-	procIcmpSendEcho2   = iphlpapi.NewProc("IcmpSendEcho2")
-	procGetBestRoute2   = iphlpapi.NewProc("GetBestRoute2")
+	iphlpapi           = windows.NewLazySystemDLL("iphlpapi.dll")
+	procIcmpCreateFile = iphlpapi.NewProc("IcmpCreateFile")
+	procIcmpSendEcho2  = iphlpapi.NewProc("IcmpSendEcho2")
+	procGetBestRoute2  = iphlpapi.NewProc("GetBestRoute2")
 
 	wlanapi                = windows.NewLazySystemDLL("wlanapi.dll")
 	procWlanOpenHandle     = wlanapi.NewProc("WlanOpenHandle")
