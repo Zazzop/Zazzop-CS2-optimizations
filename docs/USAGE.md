@@ -428,7 +428,7 @@ Tweaks, debloat, cleanup, restore point, SFC/DISM, devices, updates.
 | Command | What it does | Changes the PC |
 |---|---|---|
 | `cs2opt windows analyze` | Windows version, pending reboot, disk, System Protection, FACEIT prerequisites (read-only), tweak status |  |
-| `cs2opt windows audit` | Report about this Windows: load, hardware, startup apps, network adapters, settings, FACEIT |  |
+| `cs2opt windows audit` | Report about this Windows: load, hardware, start-up, power plan, sound, interrupts, network adapters, FACEIT |  |
 | `cs2opt windows background` | Software of other companies that starts with Windows: memory, processor time, switch off by name | with `--apply` |
 | `cs2opt windows chipset` | Board, CPU and chipset driver detection with official download links |  |
 | `cs2opt windows cleanup` | Temp/cache size report; deletes with --apply (never follows links) | with `--apply` |
@@ -446,6 +446,9 @@ Tweaks, debloat, cleanup, restore point, SFC/DISM, devices, updates.
 | `cs2opt windows restorepoint create` | Create a restore point (handles the 24 h frequency limit, verifies) | with `--apply` |
 | `cs2opt windows restorepoint list` | List System Restore points and System Protection state (admin) |  |
 | `cs2opt windows services` | Same as `cs2opt system services` | with `--apply` |
+| `cs2opt windows snapshot` | Record the configuration of Windows, to see later what changed |  |
+| `cs2opt windows snapshot compare` | What differs between a snapshot and now, or between two snapshots |  |
+| `cs2opt windows snapshot list` | List the snapshots |  |
 | `cs2opt windows startup` | Same as `cs2opt system startup` | with `--apply` |
 | `cs2opt windows tasks` | Same as `cs2opt system tasks` | with `--apply` |
 | `cs2opt windows tweaks apply` | Apply catalog tweaks by profile/class or id (journaled, reversible) | with `--apply` |

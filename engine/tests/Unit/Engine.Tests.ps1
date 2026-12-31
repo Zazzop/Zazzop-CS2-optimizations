@@ -149,7 +149,10 @@ Describe 'Which steps run' {
     It 'an empty, unknown or foreign step never becomes the whole profile' {
         { Invoke-CsRun -Profile SafeCompetitive -Steps @() -Preview } | Should -Throw '*empty*'
         { Invoke-CsRun -Profile SafeCompetitive -Steps 'Netwrk', 'CPU' -Preview } | Should -Throw "*Unknown step 'Netwrk'*"
-        { Invoke-CsRun -Profile SafeCompetitive -Steps 'Dns', 'CPU' -Preview } | Should -Throw '*has no step Dns*'
+        InModuleScope ZazzopCS2 {
+            Mock Get-CsRunProfile { @{ Name = 'SafeCompetitive'; Tier = 'Safe'; Steps = @('GPU') } }
+            { Invoke-CsRun -Profile SafeCompetitive -Steps 'CPU' -Preview } | Should -Throw '*has no step CPU*'
+        }
     }
     It 'a run without a change makes no restore point, one with a change makes one' {
         InModuleScope ZazzopCS2 {

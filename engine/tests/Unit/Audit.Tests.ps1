@@ -12,7 +12,7 @@ BeforeAll {
 
 Describe 'Audit data' {
     It 'has every section' {
-        foreach ($n in 'Tool', 'ToolVersion', 'SchemaVersion', 'Created', 'Elevated', 'OtherUser', 'System', 'Hardware', 'Gpus', 'Displays', 'Startup', 'Network', 'Settings', 'Faceit', 'Verdict') {
+        foreach ($n in 'Tool', 'ToolVersion', 'SchemaVersion', 'Created', 'Elevated', 'OtherUser', 'System', 'Hardware', 'Gpus', 'GpuAdvice', 'Power', 'Displays', 'Startup', 'Network', 'Settings', 'Faceit', 'Verdict') {
             $data.PSObject.Properties.Name | Should -Contain $n
         }
         $data.System.Processes | Should -BeGreaterThan 0
@@ -136,11 +136,11 @@ Describe 'Exports' {
 
 Describe 'Audit.ps1' {
     BeforeAll { $audit = Join-Path $root 'scripts\Audit.ps1' }
-    It 'tells report files from snapshot names' {
+    It 'asks for a report file' {
         $f = @{ Before = Join-Path $fixtures 'audit-before.json'; After = Join-Path $fixtures 'audit-after.json' }
         Get-Output { & $audit -Compare $f.Before -With $f.After } | Should -Match 'Processes\s+150\s+60\s+-90'
-        { & $audit -Compare 'csfpsos-none-a,csfpsos-none-b' } | Should -Throw '*Benchmark.ps1*'
-        { & $audit -Compare 'before' } | Should -Throw '*Benchmark.ps1*'
+        { & $audit -Compare 'before,after' } | Should -Throw '*Give a report file*'
+        { & $audit -Compare 'before' } | Should -Throw '*cs2opt benchmark*'
         { & $audit -Compare $f.Before, $f.After } | Should -Throw '*-With*'
     }
 }
@@ -181,5 +181,77 @@ Describe 'Read-only' {
     It 'leaves the backup folder as it was' {
         # $backupBefore was taken before BeforeAll collected the real report.
         Test-Path "$env:ProgramData\Zazzop-CS2" | Should -Be $backupBefore
+    }
+}
+
+Describe 'Checks that cs2opt.exe leaves to the engine' {
+    It 'finds background recording unless captures are off altogether' {
+        InModuleScope ZazzopCS2 {
+            Mock Get-CsRegValue { if ($Name -eq 'HistoricalCaptureEnabled') { 1 } }
+            (Get-CsCaptureCheck).Status | Should -Be 'warn'
+            Mock Get-CsRegValue { if ($Name -eq 'HistoricalCaptureEnabled') { 1 } elseif ($Name -eq 'AppCaptureEnabled') { 0 } }
+            (Get-CsCaptureCheck).Status | Should -Be 'ok'
+        }
+    }
+    It 'warns when the headset runs in call quality' {
+        InModuleScope ZazzopCS2 {
+            Mock Get-CsAudioDevice { [pscustomobject]@{ SampleRate = 16000; Bits = 16; Channels = 1; EnhancementsOff = $true } }
+            @(Get-CsAudioCheck | ForEach-Object Status) | Should -Be @('warn', 'ok')
+            Mock Get-CsAudioDevice { }
+            (Get-CsAudioCheck).Status | Should -Be 'skip'
+        }
+    }
+    It 'tells message-signaled and shared line-based interrupts apart' {
+        InModuleScope ZazzopCS2 {
+            Mock Get-CsDevices { 'GPU', 'NIC', 'SMB' | ForEach-Object { [pscustomobject]@{ InstanceId = "PCI\$_"; FriendlyName = "My $_"; Class = @{ GPU = 'Display'; NIC = 'Net'; SMB = 'System' }[$_] } } }
+            Mock Get-CimInstance {
+                foreach ($r in @('GPU', 4294967270), @('GPU', 4294967271), @('NIC', 16), @('SMB', 16)) {
+                    [pscustomobject]@{ Antecedent = [pscustomobject]@{ CimClass = [pscustomobject]@{ CimClassName = 'Win32_IRQResource' }; IRQNumber = [uint32]$r[1] }; Dependent = [pscustomobject]@{ DeviceID = "PCI\$($r[0])" } }
+                }
+            }
+            $d = @(Get-CsInterruptDevices)
+            ($d | Where-Object Name -EQ 'My GPU').Mode | Should -Be 'MSI'
+            ($d | Where-Object Name -EQ 'My GPU').Count | Should -Be 2
+            ($d | Where-Object Name -EQ 'My GPU').SharedWith | Should -Be 0
+            ($d | Where-Object Name -EQ 'My NIC').Mode | Should -Be 'Line'
+            ($d | Where-Object Name -EQ 'My NIC').SharedWith | Should -Be 1
+        }
+    }
+    It 'judges the interrupts of graphics cards and network adapters only' {
+        InModuleScope ZazzopCS2 {
+            Mock Get-CsInterruptDevices {
+                foreach ($d in @('GPU', 'Display', 'MSI', 0), @('NIC', 'Net', 'Line', 1), @('SMB', 'System', 'Line', 1)) { [pscustomobject]@{ InstanceId = $d[0]; Name = $d[0]; Class = $d[1]; Mode = $d[2]; Count = 1; SharedWith = $d[3] } }
+            }
+            Mock Get-CsMsiRequest { 0 }
+            $r = @(Get-CsInterruptChecks)
+            $r.Status | Should -Be @('ok', 'warn')
+            $r[1].Detail | Should -Match 'shared with 1 other.*has MSI turned off'
+            Mock Get-CsInterruptDevices { throw 'no answer' }
+            (Get-CsInterruptChecks).Status | Should -Be 'skip'
+        }
+    }
+    It 'warns about processor idle states that somebody turned off' {
+        InModuleScope ZazzopCS2 {
+            (Get-CsPowerCheck ([pscustomobject]@{ Values = @([pscustomobject]@{ Setting = 'IDLEDISABLE'; PluggedIn = 1 }) })).Status | Should -Be 'warn'
+            (Get-CsPowerCheck ([pscustomobject]@{ Values = @([pscustomobject]@{ Setting = 'IDLEDISABLE'; PluggedIn = 0 }) })).Status | Should -Be 'ok'
+            (Get-CsPowerCheck $null).Status | Should -Be 'skip'
+        }
+    }
+    It 'does not show an old boot time as the new one' {
+        InModuleScope ZazzopCS2 {
+            $boot = Get-Date '2026-12-22 10:00'
+            Select-CsBootMs @([pscustomobject]@{ Time = $boot.AddDays(-1); BootMs = '21400' }) $boot | Should -BeNullOrEmpty
+            Select-CsBootMs @([pscustomobject]@{ Time = $boot.AddMinutes(2); BootMs = '18000' }, [pscustomobject]@{ Time = $boot.AddDays(-1); BootMs = '21400' }) $boot | Should -Be 18000
+            Select-CsBootMs $null $boot | Should -BeNullOrEmpty
+        }
+    }
+    It 'has advice with a level and a source for AMD and Intel, and none for NVIDIA' {
+        InModuleScope ZazzopCS2 {
+            $c = Get-CsCatalog
+            $all = @(Get-CsGpuAdvice $c @([pscustomobject]@{ Vendor = 'AMD' }, [pscustomobject]@{ Vendor = 'Intel' }, [pscustomobject]@{ Vendor = 'AMD' }))
+            $all.Count | Should -Be (@($c.GPU.Advice.AMD).Count + @($c.GPU.Advice.Intel).Count)
+            foreach ($x in $all) { $x.Level | Should -BeIn 'Recommended', 'Optional', 'Experimental'; $x.Source | Should -Match '^https://'; $x.Text | Should -Not -BeNullOrEmpty }
+            Get-CsGpuAdvice $c @([pscustomobject]@{ Vendor = 'NVIDIA' }) | Should -BeNullOrEmpty
+        }
     }
 }

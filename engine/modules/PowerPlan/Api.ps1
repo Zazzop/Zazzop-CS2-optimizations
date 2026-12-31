@@ -122,16 +122,6 @@ function Remove-CsPowerPlan([string]$Plan) { Initialize-CsPowerApi; [ZazzopCs2.P
 # $false when group policy decides which plan is active.
 function Test-CsPowerPlanFree { Initialize-CsPowerApi; [ZazzopCs2.Power]::MayActivate() }
 
-function Get-CsPowerPlans {
-    <# All plans Windows lists, plus the active one. Name is what Windows shows, in its language. #>
-    [CmdletBinding()] param()
-    Initialize-CsPowerApi
-    $active = Get-CsActivePowerPlan
-    foreach ($g in @(@([ZazzopCs2.Power]::List() | ForEach-Object { $_.ToString() }) + $active | Select-Object -Unique)) {
-        [pscustomobject]@{ Guid = $g; Name = [ZazzopCs2.Power]::GetName([guid]$g); Active = $g -eq $active }
-    }
-}
-
 # The power mode of Settings > System > Power ("Best performance" ...), and Modern Standby. $null when Windows does not say.
 function Get-CsPowerMode {
     Initialize-CsPowerApi

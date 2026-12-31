@@ -14,14 +14,6 @@ function Get-CsCpuTweaks {
     }
 }
 
-# Core Isolation, for the report only: Microsoft says that it can cost performance in some games, and it stays as it is.
-# It is a security feature, and FACEIT can require it.
-function Get-CsCoreIsolation {
-    try { $g = Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction Stop | Select-Object -First 1 }
-    catch { Write-Verbose "Core Isolation: $($_.Exception.Message)"; return $null }
-    [pscustomobject]@{ Vbs = $g.VirtualizationBasedSecurityStatus -eq 2; MemoryIntegrity = @($g.SecurityServicesRunning) -contains 2 }
-}
-
 function Step-CPU($C, $O) {
     Write-Step 'CPU'
     $found = @(Get-CsCpuTweaks $C)

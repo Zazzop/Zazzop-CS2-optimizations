@@ -469,6 +469,27 @@ func TestReportsHaveNoNullLists(t *testing.T) {
 	}
 }
 
+// What the engine still measures for the app, because no Go command does.
+func TestAuditShowsPowerSoundStartAndAdvice(t *testing.T) {
+	tc := testCtx(t)
+	tc.Runner.Responses[`ps:"call":"audit"`] = answer("", `{"System":{"BootMs":18500,"LogonSeconds":2.1},
+ "GpuAdvice":[{"Vendor":"AMD","Level":"Recommended","Title":"Anti-Lag 2: on","Text":"In CS2.","Source":"https://example.com"}],
+ "Power":{"ActiveName":"Balanced","PCores":8,"Fitting":{"Name":"None","Why":"opt-in: -PowerPlanOnLaptop"},"Values":[{"Setting":"PERFEPP","Meaning":"energy preference","PluggedIn":33,"Battery":null,"Balanced":33}]},
+ "Settings":[{"Check":"Audio","Status":"warn","Detail":"16000 Hz"}]}`)
+	if code := run(tc, "windows audit"); code != 0 {
+		t.Fatal(tc.Stderr)
+	}
+	out := tc.Stdout.String()
+	for _, want := range []string{"18.5 s, 2.1 s from sign-in", "Power plan: Balanced", "PERFEPP", "Anti-Lag 2: on", "16000 Hz"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("%q is missing in %s", want, out)
+		}
+	}
+	if !strings.Contains(out, "opt-in: --power-plan-on-laptop") {
+		t.Error("the audit names a switch of the scripts")
+	}
+}
+
 func writeBackup(t *testing.T, tc *cli.TestCtx, name, body string) {
 	t.Helper()
 	p := filepath.Join(BackupDir(tc.Ctx), name)

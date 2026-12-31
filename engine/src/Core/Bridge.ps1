@@ -83,6 +83,7 @@ function Invoke-CsBridge($Request) {
         'faceit'  { Get-CsFaceitReport }
         'health'  { Get-CsHealth }
         'audit'   { Get-CsAuditData }
+        'state'   { Get-CsState }
         'explain' { Get-CsBridgeExplain $Request }
         'run'     { Invoke-CsBridgeRun $Request }
         'backups' { [pscustomobject]@{ Backups = @(Get-CsBackupCheck) } }

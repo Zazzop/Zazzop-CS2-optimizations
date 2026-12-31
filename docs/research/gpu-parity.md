@@ -1,5 +1,7 @@
 # GPU: PowerShell module and Go command
 
+> **Done on 2026-12-31:** `GPU/Report.ps1`, `Bottleneck.ps1`, `Detect.ps1` and `scripts/Gpu.ps1` are removed; `Get-CsGpus` and the step for GPU scheduling stay. The advice for AMD and Intel (§3) is now in `windows audit`, with new sources. Dropped: the note about the shader cache size. The rest of this page is the comparison from before.
+
 Compared on 2026-12-31: `engine/modules/GPU/*.ps1` with `internal/gpu`, `internal/hw`, `internal/display`.
 
 **Result:** Go covers everything the module measures and changes. What is left in PowerShell is advice text for AMD and Intel (§3). The module cannot be deleted yet, because other parts of the engine call it (§4).

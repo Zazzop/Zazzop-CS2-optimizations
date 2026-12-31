@@ -1,7 +1,7 @@
 #requires -Version 5.1
 <#
   Applies the three profiles for real, one on top of the other, restores them and compares the PC before and after. Then
-  damaged, foreign and tampered backups, and Install.ps1 from start to end.
+  damaged, foreign and tampered backups, the scripts Apply.ps1 and Restore.ps1, and a DNS change of an older version.
   Only for throwaway machines: it refuses to run outside CI. Left out: the network adapters themselves, because that can
   drop the runner's connection, and Apps, because it cannot be undone.
 #>
@@ -209,27 +209,32 @@ $rest = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
 Assert ($r.Left -eq 1 -and @($rest.Registry).Count -eq 1 -and $rest.User -eq $other.User) 'the setting of the other account waits in the backup'
 Remove-Item -LiteralPath $file
 
-Write-Host "`n######## 8. Install.ps1 from start to end, then scripts\Restore.ps1" -ForegroundColor Cyan
+Write-Host "`n######## 8. scripts\Apply.ps1, then scripts\Restore.ps1" -ForegroundColor Cyan
 function Invoke-Script([string]$Name, [string]$Arguments) {
     Write-Host "> $Name $Arguments"
     $p = Start-Process "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $root $Name)`" $Arguments" -NoNewWindow -PassThru
     [void]$p.Handle; $p.WaitForExit()
     $p.ExitCode
 }
-$unattended = '-Profile SafeCompetitive -AcceptChanges -SkipApps'
-# A runner is Windows Server, which the installer refuses. That is worth a test of its own.
-Assert ((Invoke-Script 'Install.ps1' $unattended) -eq 3) 'the installer refuses Windows Server'
+# Without Network: in its own process the stand-ins for the adapters do not exist.
+$apply = "-Profile SafeCompetitive -Steps $(@($steps | Where-Object { $_ -ne 'Network' }) -join ',')"
+# A runner is Windows Server, which the engine refuses. That is worth a test of its own.
+Assert ((Invoke-Script 'scripts\Apply.ps1' $apply) -eq 3) 'Apply.ps1 refuses Windows Server'
 Assert-Same $before (Get-Snapshot $catalog $cs2) 'and changes nothing'
-# Without Network: in its own process the stand-ins for the adapters do not exist. A runner may be busy with an update.
-$code = Invoke-Script 'Install.ps1' "$unattended -SkipSteps Network -Ignore Edition,Update"
-Assert ($code -in 0, 1) "the installer ran to the end (code $code; 1: this image refused some changes, see above)"
+Assert (-not (Get-OpenBackups).Count) 'and writes no backup'
+# A runner may be busy with an update.
+$code = Invoke-Script 'scripts\Apply.ps1' "$apply -Ignore Edition,Update"
+Assert ($code -in 0, 1) "Apply.ps1 ran to the end (code $code; 1: this image refused some changes, see above)"
 Assert (@(Compare-Snapshot $before (Get-Snapshot $catalog $cs2)).Count -gt 20) 'and applied the profile'
-$list = @(Get-CsBackupList)
-Assert ($list.Count -eq 1 -and $list[0].Readable -and $list[0].Changes -gt 20) 'and left one backup, which the menu can list'
+$list = @(Get-OpenBackups)
+Assert ($list.Count -eq 1) 'and left one backup'
+$saved = Get-Content -LiteralPath $list[0].FullName -Raw | ConvertFrom-Json
+Assert (@($saved.Registry).Count + @($saved.Services).Count -gt 20) 'with the old values in it'
 Assert ((Invoke-Script 'scripts\Restore.ps1' '') -eq 0) 'Restore.ps1 ends without an error'
 Assert-Same $before (Get-Snapshot $catalog $cs2) 'everything is back as it was'
 
-Write-Host "`n######## 9. DNS servers of the real adapter" -ForegroundColor Cyan
+Write-Host "`n######## 9. A DNS change of an older version, on the real adapter" -ForegroundColor Cyan
+# This version changes no DNS servers any more, but the backups of older ones must still be undone.
 function Get-DnsState {
     @(foreach ($a in @(Get-NetAdapter -Physical | Where-Object Status -EQ 'Up')) {
             if (-not @(Get-NetIPInterface -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue).Count) { Write-Host "$($a.Name): no IPv4 on it"; continue }
@@ -240,8 +245,16 @@ Remove-Item function:script:Get-NetAdapter -ErrorAction SilentlyContinue
 $dns = Get-DnsState
 Write-Host "before: $dns"
 if ($dns) {
-    Assert ((Invoke-Script 'scripts\Dns.ps1' '-Set Cloudflare') -eq 0) 'Dns.ps1 -Set ends without an error'
-    Assert ((Get-DnsState) -like '*1.1.1.1*') 'the new servers are set'
+    $entries = @(foreach ($a in @(Get-NetAdapter -Physical | Where-Object Status -EQ 'Up')) {
+            if (-not @(Get-NetIPInterface -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue).Count) { continue }
+            $static = Get-CsStaticDns "$($a.InterfaceGuid)"
+            @{ Adapter = $a.Name; Guid = "$($a.InterfaceGuid)"; IPv4 = @($static.IPv4); IPv6 = @($static.IPv6) }
+            Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ServerAddresses '1.1.1.1', '1.0.0.1'
+        })
+    $old = New-Backup '2026-01-09T10:00:00' @()
+    $old['NicDns'] = $entries
+    [void](Save-Backup '20260109-100000' $old)
+    Assert ((Get-DnsState) -like '*1.1.1.1*') 'other servers are set'
     Assert ((Invoke-Script 'scripts\Restore.ps1' '') -eq 0) 'Restore.ps1 ends without an error'
     Assert ((Get-DnsState) -eq $dns) 'the old servers are back'
 } else { Write-Host 'no physical adapter on this image: skipped' }

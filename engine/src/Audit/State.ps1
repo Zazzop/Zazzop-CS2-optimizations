@@ -1,10 +1,10 @@
-# State snapshot: a readable record of the configuration, to see what changed between two points in time.
-#  * Read-only, and only for people. Restore never reads it: Restore works with the backups in ProgramData, which only
+# State of the configuration: a readable record, to see what changed between two points in time. "cs2opt windows snapshot"
+# stores and compares it.
+#  * Read-only, and only for people. Restore never uses it: Restore works with the backups in ProgramData, which only
 #    administrators can write to. A file in the user's own folder must not decide what is written to the system.
-#  * No computer or user name, SID, MAC or IP address in the file.
-#  * A section that cannot be read is null with a reason. It is never stored as empty.
+#  * No computer or user name, SID, MAC or IP address in it.
+#  * A section that cannot be read is null with a reason. It is never reported as empty.
 
-$script:StateSchema = 1
 $script:ProcessorPowerGroup = '54533251-82be-4824-96c1-47b60b740d00'
 $script:DnsNames = @{
     '1.1.1.1' = 'Cloudflare'; '1.0.0.1' = 'Cloudflare'; '2606:4700:4700::1111' = 'Cloudflare'; '2606:4700:4700::1001' = 'Cloudflare'
@@ -14,9 +14,16 @@ $script:DnsNames = @{
     '94.140.14.14' = 'AdGuard'; '94.140.15.15' = 'AdGuard'; '2a10:50c0::ad1:ff' = 'AdGuard'; '2a10:50c0::ad2:ff' = 'AdGuard'
 }
 
-function Get-CsStateDir { Join-Path $script:UserDir 'snapshots' }
-
-function Get-CsStateFile([string]$Name) { Join-Path (Get-CsStateDir) (Split-Path (Get-CsSnapshotFile $Name) -Leaf) }
+# Account and computer names can be part of paths, task names and error messages.
+function Hide-CsPersonal([string]$Text) {
+    $flags = [Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant'
+    $t = [regex]::Replace($Text, 'S-1-\d+(-\d+)+', '<SID>', $flags)
+    if ($env:USERPROFILE) { $t = [regex]::Replace($t, [regex]::Escape($env:USERPROFILE), '%USERPROFILE%', $flags) }
+    foreach ($name in $env:USERNAME, $env:COMPUTERNAME) {
+        if ("$name".Length -ge 3) { $t = [regex]::Replace($t, "(?<![\w])$([regex]::Escape($name))(?![\w])", '<name>', $flags) }
+    }
+    $t
+}
 
 # Adds one line to a section. Two things with the same name both stay visible.
 function Add-CsStateValue($Section, [string]$Key, [string]$Value) {
@@ -135,7 +142,8 @@ function Get-CsStateFeatures($Section) {
 
 function Get-CsState {
     <# The configuration as it is now: named sections of "what -> value". Read-only. #>
-    [CmdletBinding()] param([string]$Name = 'now')
+    [CmdletBinding()] param()
+    $script:HwCache = @{}
     $catalog = Get-CsCatalog
     $sections = [ordered]@{}; $missing = [ordered]@{}
     foreach ($s in 'Services', 'Tasks', 'Startup', 'Registry', 'Adapters', 'Dns', 'Power', 'Apps', 'Features') {
@@ -147,84 +155,7 @@ function Get-CsState {
     }
     $cv = Get-Item 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
     [pscustomobject]@{
-        Schema = $script:StateSchema; Tool = $script:ToolName; ToolVersion = $catalog.Version; Name = $Name; Created = Format-CsDate (Get-Date) 'yyyy-MM-dd HH:mm:ss'
+        ToolVersion = $catalog.Version; Created = Format-CsDate (Get-Date) 'yyyy-MM-dd HH:mm:ss'
         Windows = "$($cv.GetValue('CurrentBuildNumber')).$($cv.GetValue('UBR'))"; Sections = [pscustomobject]$sections; Missing = [pscustomobject]$missing
     }
-}
-
-function Save-CsStateSnapshot {
-    <#
-      Writes the configuration to a file: services, tasks, startup apps, the registry values this tool knows, network adapters,
-      DNS, power plan, apps and (as administrator) Windows features. Changes nothing. Returns the path.
-      It is a record to read and compare. Restore does not use it; the backups that Apply makes are for that.
-    #>
-    [CmdletBinding()] param([string]$Name = "state-$(Format-CsDate (Get-Date) 'yyyyMMdd-HHmmss')")
-    $file = Get-CsStateFile $Name
-    if (Test-Path -LiteralPath $file) { throw "There is already a snapshot '$Name'. Choose another name, or delete $file" }
-    Write-Step "State snapshot '$Name' (read-only)"
-    $state = Get-CsState $Name
-    foreach ($s in $state.Sections.PSObject.Properties) {
-        if ($null -eq $s.Value) { Write-Skip "$($s.Name): not available ($($state.Missing.($s.Name)))" }
-        else { Write-Host "  $($s.Name): $(@($s.Value.PSObject.Properties).Count)" }
-    }
-    [void](Write-CsReport $file ($state | ConvertTo-Json -Depth 5))
-    Write-Host "  Saved: $file" -ForegroundColor Green
-    Write-Host '  A record to compare with. To undo changes use scripts\Restore.ps1, which works from its own backups.' -ForegroundColor DarkGray
-    $file
-}
-
-function Read-CsStateSnapshot([string]$Name) {
-    $file = Get-CsStateFile $Name
-    if (-not (Test-Path -LiteralPath $file)) {
-        $known = @(Get-ChildItem (Get-CsStateDir) -Filter '*.json' -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName })
-        throw "No state snapshot '$Name'. $(if ($known.Count) { "You have: $($known -join ', ')" } else { 'Make one with scripts\Snapshot.ps1 first.' })"
-    }
-    $d = try { [IO.File]::ReadAllText($file) | ConvertFrom-Json } catch { $null }
-    if ((Get-CsProp $d 'Tool') -ne $script:ToolName -or (Get-CsProp $d 'Schema') -ne $script:StateSchema -or -not (Get-CsProp $d 'Sections')) { throw "Not a state snapshot of this version: $file" }
-    $d
-}
-
-# One object per difference. A section that one side could not read is no difference; it is returned with Key = $null.
-function Get-CsStateDifference($Before, $After) {
-    $names = @(@($Before.Sections.PSObject.Properties) + @($After.Sections.PSObject.Properties) | ForEach-Object { $_.Name } | Select-Object -Unique)
-    foreach ($section in $names) {
-        $a = Get-CsProp $Before.Sections $section; $b = Get-CsProp $After.Sections $section
-        if ($null -eq $a -or $null -eq $b) {
-            if ($null -ne $a -or $null -ne $b) { [pscustomobject]@{ Section = $section; Key = $null; Before = $null; After = $null } }
-            continue
-        }
-        $old = @{}; foreach ($p in $a.PSObject.Properties) { $old[$p.Name] = $p.Value }
-        foreach ($p in $b.PSObject.Properties) {
-            if (-not $old.ContainsKey($p.Name)) { [pscustomobject]@{ Section = $section; Key = $p.Name; Before = 'not there'; After = "$($p.Value)" } }
-            elseif ("$($old[$p.Name])" -cne "$($p.Value)") { [pscustomobject]@{ Section = $section; Key = $p.Name; Before = "$($old[$p.Name])"; After = "$($p.Value)" } }
-            $old.Remove($p.Name)
-        }
-        foreach ($k in @($old.Keys | Sort-Object)) { [pscustomobject]@{ Section = $section; Key = $k; Before = "$($old[$k])"; After = 'not there' } }
-    }
-}
-
-function Compare-CsStateSnapshot {
-    <# Prints what differs between two state snapshots, or between one and the PC now. Changes nothing. #>
-    [CmdletBinding()] param([Parameter(Mandatory)][string]$Before, [string]$After)
-    $a = Read-CsStateSnapshot $Before
-    $b = if ($After) { Read-CsStateSnapshot $After } else { Get-CsState }
-    $diff = @(Get-CsStateDifference $a $b)
-    Write-Step "$($a.Name) ($($a.Created)) -> $($b.Name) ($($b.Created))"
-    foreach ($g in @($diff | Where-Object { $_.Key } | Group-Object Section)) {
-        Write-Host "  $($g.Name): $($g.Count) different" -ForegroundColor White
-        foreach ($d in $g.Group) { Write-Host "    $($d.Key): $($d.Before) -> $($d.After)" }
-    }
-    foreach ($d in @($diff | Where-Object { -not $_.Key })) { Write-Skip "$($d.Section): not compared, only one of the two could read it (administrator rights?)" }
-    if (-not @($diff | Where-Object { $_.Key }).Count) { Write-Host '  No difference.' -ForegroundColor Green }
-    if ($a.Windows -ne $b.Windows) { Write-Bad "Windows was updated in between ($($a.Windows) -> $($b.Windows)): some differences come from that" }
-    if ($a.ToolVersion -ne $b.ToolVersion) { Write-Bad 'Made by two versions of this tool: registry values that only one of them knows show up as "not there"' }
-}
-
-function Show-CsStateList {
-    <# Lists the state snapshots. #>
-    [CmdletBinding()] param()
-    Write-Step 'State snapshots'
-    $files = @(Get-ChildItem (Get-CsStateDir) -Filter '*.json' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime)
-    if (-not $files.Count) { Write-Skip 'none yet: scripts\Snapshot.ps1 [-Name <name>]' }
-    foreach ($f in $files) { Write-Host "  $($f.BaseName) ($(Format-CsDate $f.LastWriteTime 'yyyy-MM-dd HH:mm'))" }
 }

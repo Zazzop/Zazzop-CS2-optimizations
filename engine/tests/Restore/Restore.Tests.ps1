@@ -203,3 +203,72 @@ Describe 'Names of backups' {
         finally { [Threading.Thread]::CurrentThread.CurrentCulture = $old }
     }
 }
+
+# Made with the code of v1.0.0: every registry value, service, task and adapter setting that version could change, and one
+# entry of every other kind. When this fails, somebody with an old backup can no longer undo it. Put the removed name into
+# Retired of its module, do not change the file.
+Describe 'A backup of version 1.0.0' {
+    BeforeAll {
+        $text = [IO.File]::ReadAllText((Join-Path $root 'tests\fixtures\backup-v1.0.0.json')).Replace('S-1-5-21-1-2-3-1001', $me)
+        $old = $text | ConvertFrom-Json
+    }
+    It 'has an entry of every kind of change' {
+        InModuleScope ZazzopCS2 -Parameters @{ Old = $old } {
+            param($Old)
+            foreach ($t in $script:ChangeTypes.Keys) { @($Old.$t).Count | Should -BeGreaterThan 0 -Because $t }
+            Get-CsUnknownLists $Old | Should -BeNullOrEmpty
+        }
+    }
+    It 'is restored completely, and to the right values' {
+        $dir = Join-Path $TestDrive ([guid]::NewGuid())
+        New-Item -ItemType Directory $dir | Out-Null
+        [IO.File]::WriteAllText((Join-Path $dir 'backup-20261225-120000.json'), $text)
+        InModuleScope ZazzopCS2 -Parameters @{ Dir = "$dir"; Old = $old } {
+            param($Dir, $Old)
+            $script:BackupDir = $Dir
+            Mock Test-CsAdmin { $true }; Mock Get-CsUserMismatch { }; Mock Initialize-CsBackupDir { }; Mock Test-CsTrustedFile { $true }; Mock Write-CsBackupFile { }; Mock Write-Host { }
+            # A made-up PC on which every setting is still the way the old run left it.
+            $script:pc = @{}; $script:done = New-Object System.Collections.ArrayList
+            Mock Get-CsRegState { $k = "$Path|$Name"; if ($script:pc.ContainsKey($k)) { $script:pc[$k] } else { @{ Existed = $true; Kind = 'DWord'; Value = 4 } } }
+            Mock Get-CsRegValue { (Get-CsRegState $Path $Name).Value }
+            Mock Write-CsRegValue { $script:pc["$Path|$Name"] = @{ Existed = $true; Kind = $Kind; Value = $Value } }
+            Mock Remove-CsRegValue { $script:pc["$Path|$Name"] = @{ Existed = $false; Kind = $null; Value = $null } }
+            Mock Test-Path { $p = "$Path$LiteralPath"; $p -like 'HKLM:*' -or [IO.File]::Exists($p) -or [IO.Directory]::Exists($p) }
+            Mock Get-ScheduledTask { [pscustomobject]@{ State = 'Disabled' } }
+            Mock Enable-ScheduledTask { [void]$script:done.Add("task $TaskPath$TaskName") }
+            Mock Get-MpPreference { [pscustomobject]@{} }; Mock Remove-MpPreference { [void]$script:done.Add("defender $ExclusionPath") }
+            Mock Get-CsEntryAdapter { [pscustomobject]@{ Name = 'LAN'; ifIndex = 7; InterfaceGuid = '{12345678-1234-1234-1234-123456789ABC}' } }
+            Mock Set-CsDnsServers { [void]$script:done.Add("dns $IPv4") }
+            Mock Get-NetAdapterAdvancedProperty { [pscustomobject]@{ RegistryValue = @('0') } }
+            Mock Set-NetAdapterAdvancedProperty { [void]$script:done.Add("nic $RegistryKeyword=$RegistryValue") }
+            Mock Set-CsAdapterTurnOff { [void]$script:done.Add("nicpower $Value") }
+            Mock Enable-NetAdapterBinding { [void]$script:done.Add("binding $ComponentID") }
+            Mock Get-NetQosPolicy { [pscustomobject]@{} }; Mock Remove-NetQosPolicy { [void]$script:done.Add("qos $Name") }
+            Mock Get-CsTcpSettings { [pscustomobject]@{ AutoTuning = 'x'; CongestionProvider = 'x'; ReceiveSideScaling = 'x'; ReceiveSegmentCoalescing = 'x'; TaskOffload = 'x' } }; Mock Set-CsTcpValue { [void]$script:done.Add("tcp $Name=$Value") }
+            Mock Test-CsPowerPlan { $true }; Mock Get-CsActivePowerPlan { 'ours' }; Mock Set-CsActivePowerPlan { [void]$script:done.Add("active $Plan") }
+            Mock Get-CsPowerValue { 999 }; Mock Set-CsPowerValue { [void]$script:done.Add("power $Setting=$Value") }; Mock Remove-CsPowerPlan { [void]$script:done.Add("delete $Plan") }
+            Mock Enable-WindowsOptionalFeature { [void]$script:done.Add("feature $FeatureName") }
+
+            $r = Invoke-CsRestore
+            @($r.Open | ForEach-Object { "$($_.List) $($_.Text): $($_.Why)" }) | Should -BeNullOrEmpty
+            $r.Problems | Should -BeNullOrEmpty
+            $r.Left | Should -Be 0; $r.Skipped | Should -Be 0; $r.Restored | Should -Be 1
+
+            foreach ($e in $Old.Registry) {
+                $now = $script:pc["$($e.Path)|$($e.Name)"]
+                $now.Existed | Should -Be $e.Existed -Because $e.Name; $now.Kind | Should -Be $e.Kind -Because $e.Name; "$($now.Value)" | Should -Be "$($e.Value)" -Because $e.Name
+            }
+            foreach ($e in $Old.Services) {
+                $key = "HKLM:\SYSTEM\CurrentControlSet\Services\$($e.Name)"
+                $script:pc["$key|Start"].Value | Should -Be $e.Start -Because $e.Name
+                if ($e.UserTemplate) { $script:pc["$key|UserServiceFlags"].Value | Should -Be $e.UserServiceFlags -Because $e.Name }
+            }
+            foreach ($e in $Old.TcpRegistry) { $script:pc["$($e.Path)|$($e.Name)"].Value | Should -Be $e.Value -Because $e.Name }
+            $want = @($Old.Tasks | ForEach-Object { "task $($_.Path)$($_.Name)" }) + @($Old.NicProps | ForEach-Object { "nic $($_.Keyword)=$($_.Value)" }) +
+                @($Old.NicBindings | ForEach-Object { "binding $($_.ComponentID)" }) + @($Old.TcpSettings | ForEach-Object { "tcp $($_.Name)=$($_.Value)" }) +
+                @($Old.PowerValues | ForEach-Object { "power $($_.Setting)=$($_.Ac)" }) + @($Old.Features | ForEach-Object { "feature $_" }) +
+                "defender $($Old.Defender[0].Value)", 'dns 192.168.1.10', 'nicpower Enabled', "qos $($Old.QosPolicies[0])", "active $($Old.PowerActive[0].Previous)", "delete $($Old.PowerPlans[0].Plan)"
+            Compare-Object $want @($script:done) | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" } | Should -BeNullOrEmpty
+        }
+    }
+}

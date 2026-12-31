@@ -32,8 +32,7 @@ if ($files.Count -gt 1 -and -not $Serial) {
 }
 if (-not $NoAnalyzer) {
     $settings = Join-Path $root 'PSScriptAnalyzerSettings.psd1'
-    $found = @(foreach ($p in 'src', 'modules', 'scripts', 'tools', 'tests\ci', 'tests\Integration') { Invoke-ScriptAnalyzer -Path (Join-Path $root $p) -Recurse -Settings $settings }
-        foreach ($f in Get-ChildItem $root -Filter *.ps1 -File) { Invoke-ScriptAnalyzer -Path $f.FullName -Settings $settings })
+    $found = @(foreach ($p in 'src', 'modules', 'scripts', 'tests\ci', 'tests\Integration') { Invoke-ScriptAnalyzer -Path (Join-Path $root $p) -Recurse -Settings $settings })
     $found | Format-Table RuleName, Severity, ScriptName, Line, Message -AutoSize | Out-String -Width 220 | Write-Host
     Write-Host "PSScriptAnalyzer: $($found.Count) finding(s)"
     if ($found.Count) { $bad = $true }

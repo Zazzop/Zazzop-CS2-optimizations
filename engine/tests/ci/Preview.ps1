@@ -10,6 +10,7 @@ if ($PSVersionTable.PSEdition -eq 'Core') { throw 'Run this with Windows PowerSh
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $ps = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $backup = Join-Path $env:ProgramData 'Zazzop-CS2'
+$reports = Join-Path ([System.IO.Path]::GetTempPath()) 'zazzop-ci-reports'
 $out = [System.IO.Path]::GetTempFileName(); $err = [System.IO.Path]::GetTempFileName()
 
 function Get-BackupListing {
@@ -21,29 +22,14 @@ $runs = @(
     'Preview.ps1 -Profile SafeCompetitive'
     'Preview.ps1 -Profile AggressiveCompetitive'
     'Preview.ps1 -Profile ExtremeExperimental -Hags -QosDscp -NoFullscreenOptimizations -ResetTcp -PreferWifi5GHz'
+    'Preview.ps1 -Profile AggressiveCompetitive -Steps PowerPlan -PowerPlanOnLaptop'
     'Apply.ps1 -Profile SafeCompetitive -Steps Network,GPU -Preview'
     'Audit.ps1'
-    'Dns.ps1 -Test -Rounds 1'
-    'Dns.ps1 -Set Cloudflare -Preview'
-    'NetworkTest.ps1 -Rounds 10'
-    'Gpu.ps1'
-    'Gpu.ps1 -Json'
-    'Gpu.ps1 -Bottleneck -Seconds 20'
-    'Cs2.ps1'
-    'Cs2.ps1 -Json'
-    'Cs2.ps1 -LaunchOptions'
-    'Cs2.ps1 -ListBackups'
+    "Audit.ps1 -Html -Json -OutputFolder `"$reports`""
     'FaceitCheck.ps1'
     'FaceitCheck.ps1 -Json'
     'HealthCheck.ps1'
     'HealthCheck.ps1 -Json'
-    'Benchmark.ps1 -List'
-    'Benchmark.ps1 -Save ci -Windows 1'
-    'Snapshot.ps1'
-    'Snapshot.ps1 -List'
-    'PowerPlan.ps1'
-    'PowerPlan.ps1 -Set LowLatency -PowerPlanOnLaptop -Preview'
-    'Hardware.ps1 -Interrupts'
     'Services.ps1'
     'Services.ps1 -Show Tasks'
     'Services.ps1 -Show Apps -Json'
@@ -77,4 +63,5 @@ foreach ($run in $runs) {
     }
 }
 Remove-Item $out, $err -ErrorAction SilentlyContinue
+if (Test-Path -LiteralPath $reports) { Remove-Item -LiteralPath $reports -Recurse }
 if ($failed) { Write-Host "Failed: $($failed -join ', ')" -ForegroundColor Red; exit 1 }

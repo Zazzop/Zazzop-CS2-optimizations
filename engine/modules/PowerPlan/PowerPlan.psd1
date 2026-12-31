@@ -42,7 +42,7 @@
         @{ Alias = 'ASPM';             Label = 'PCI Express link power saving (0 = off)'; Subgroup = '501a4d13-42af-4429-9fd1-a8218c268e20'; Guid = 'ee12f906-d277-404b-b6da-e5fa1a576df5'; Min = 0; Max = 2 }
     )
 
-    # Only read, for scripts\PowerPlan.ps1. IDLEDISABLE = 1 would mean that somebody turned C-states off.
+    # Only read, for the audit. IDLEDISABLE = 1 would mean that somebody turned C-states off.
     Shown = @(
         @{ Alias = 'IDLEDISABLE';   Label = 'processor idle states off (0 = normal)'; Subgroup = '54533251-82be-4824-96c1-47b60b740d00'; Guid = '5d76a2ca-e8c0-402f-a133-2158492d58ad' }
         @{ Alias = 'CPMINCORES1';   Label = 'cores that are never parked %, efficiency class 1'; Subgroup = '54533251-82be-4824-96c1-47b60b740d00'; Guid = '0cc5b647-c1df-4637-891a-dec35c318584' }

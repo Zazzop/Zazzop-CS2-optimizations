@@ -1,9 +1,8 @@
-# State snapshots: what is recorded, what must never be in the file, and the comparison.
+# State of the configuration: what is recorded, and what must never be in it. The Go tests cover files and comparison.
 
 BeforeAll {
     $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
     Import-Module (Join-Path $root 'src\ZazzopCS2.psm1') -Force -DisableNameChecking
-    InModuleScope ZazzopCS2 -Parameters @{ Dir = "$TestDrive\user" } { param($Dir) $script:UserDir = $Dir }
 }
 
 Describe 'Privacy' {
@@ -67,68 +66,26 @@ Describe 'Collecting' {
             $s['\Ready'] | Should -Be 'enabled'; $s['\Running'] | Should -Be 'enabled'; $s['\Disabled'] | Should -Be 'disabled'
         }
     }
-    It 'saves a real snapshot without personal data, and says which section is missing' {
+    It 'reads this PC without personal data, and says which section is missing' {
         InModuleScope ZazzopCS2 {
             Mock Get-CsStateTasks { throw 'no access' }; Mock Get-CsStateFeatures { throw 'needs administrator rights' }
             Mock Get-CsStateApps { param($Section) Add-CsStateValue $Section 'App' 'installed' }
-            $json = [IO.File]::ReadAllText((Save-CsStateSnapshot -Name 'real' 6>$null))
+            $json = Get-CsState | ConvertTo-Json -Depth 5
             $json | Should -Not -Match 'S-1-5-'
             $json | Should -Not -Match ([regex]::Escape($env:USERPROFILE.Replace('\', '\\')))
-            $d = Read-CsStateSnapshot 'real'
+            $d = $json | ConvertFrom-Json
             $d.Sections.Tasks | Should -BeNullOrEmpty; $d.Missing.Tasks | Should -Be 'no access'
             $d.Sections.Services.Winmgmt | Should -Match '^(Automatic|Manual|Disabled)'
             $d.Sections.Services.PSObject.Properties['disk'] | Should -BeNullOrEmpty   # a driver, not a service
             @($d.Sections.Registry.PSObject.Properties).Count | Should -Be @(Get-CsCatalogRegistry (Get-CsCatalog) | Sort-Object -Unique).Count
-            { Save-CsStateSnapshot -Name 'real' 6>$null } | Should -Throw '*already a snapshot*'
-        }
-    }
-}
-
-Describe 'Comparison' {
-    BeforeAll {
-        function New-State([hashtable]$Sections) {
-            $s = [ordered]@{}
-            foreach ($k in $Sections.Keys) { $s[$k] = if ($null -eq $Sections[$k]) { $null } else { [pscustomobject]$Sections[$k] } }
-            [pscustomobject]@{ Sections = [pscustomobject]$s }
-        }
-        function Get-Difference($A, $B) { InModuleScope ZazzopCS2 -Parameters @{ A = $A; B = $B } { param($A, $B) @(Get-CsStateDifference $A $B) } }
-    }
-    It 'finds changed, new and removed values, and only those' {
-        $d = @(Get-Difference (New-State @{ Services = @{ A = 'Manual'; B = 'Automatic'; C = 'Manual' } }) (New-State @{ Services = @{ A = 'Disabled'; B = 'Automatic'; D = 'Manual' } }))
-        $d.Count | Should -Be 3
-        ($d | Where-Object Key -EQ 'A').After | Should -Be 'Disabled'; ($d | Where-Object Key -EQ 'D').Before | Should -Be 'not there'; ($d | Where-Object Key -EQ 'C').After | Should -Be 'not there'
-    }
-    It 'does not report a section as removed because it could not be read' {
-        $d = @(Get-Difference (New-State @{ Features = @{ X = 'Enabled'; Y = 'Disabled' } }) (New-State @{ Features = $null }))
-        $d.Count | Should -Be 1; $d[0].Key | Should -BeNullOrEmpty
-    }
-    It 'refuses files that are not state snapshots' {
-        InModuleScope ZazzopCS2 {
-            [void][IO.Directory]::CreateDirectory((Get-CsStateDir)); '{"a":1}' | Set-Content (Get-CsStateFile 'foreign')
-            { Read-CsStateSnapshot 'foreign' } | Should -Throw '*Not a state snapshot*'
-            { Read-CsStateSnapshot 'missing' } | Should -Throw "*No state snapshot 'missing'*"
-            { Read-CsStateSnapshot '..\x' } | Should -Throw '*not a usable name*'
-        }
-    }
-    It 'compares with the PC now when only one name is given' {
-        InModuleScope ZazzopCS2 {
-            Mock Get-CsState { [pscustomobject]@{ Schema = 1; Tool = $script:ToolName; ToolVersion = '1'; Name = $Name; Created = 'x'; Windows = '1.1'; Sections = [pscustomobject]@{ Startup = [pscustomobject]@{ App = $script:Now } }; Missing = [pscustomobject]@{} } }
-            $script:Now = 'on'; [void](Save-CsStateSnapshot -Name 'then' 6>$null)
-            $script:Now = 'off'
-            (Compare-CsStateSnapshot -Before 'then' 6>&1 | ForEach-Object { "$_" }) -join "`n" | Should -Match 'App: on -> off'
-            $script:Now = 'on'
-            (Compare-CsStateSnapshot -Before 'then' 6>&1 | ForEach-Object { "$_" }) -join "`n" | Should -Match 'No difference'
         }
     }
 }
 
 Describe 'Read-only' {
-    It '<_> calls no command that changes Windows' -ForEach 'State.ps1', 'Load.ps1', 'Frames.ps1', 'Report.ps1' {
-        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $root "modules\Benchmark\$_"), [ref]$null, [ref]$null)
+    It '<_> calls no command that changes Windows' -ForEach 'State.ps1', 'PcChecks.ps1' {
+        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $root "src\Audit\$_"), [ref]$null, [ref]$null)
         $names = $ast.FindAll({ $args[0] -is [Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() } | Where-Object { $_ -and $_ -notlike '*-Cs*' } | Sort-Object -Unique
-        $names | Where-Object { $_ -match '^(Set|New|Remove|Disable|Enable|Clear|Stop|Start|Restart|Move|Copy|Rename|Register|Unregister|Install|Uninstall|Save|Checkpoint)-' -and $_ -notin 'New-Object', 'New-Item', 'Set-Content', 'Start-Sleep' } | Should -BeNullOrEmpty
-    }
-    It 'is not something Restore reads' {
-        Select-String -Path (Join-Path $root 'src\Restore\*.ps1'), (Join-Path $root 'src\Backup\*.ps1') -Pattern 'StateSnapshot|CsState(Dir|File)\b' | Should -BeNullOrEmpty
+        $names | Where-Object { $_ -match '^(Set|New|Remove|Disable|Enable|Clear|Stop|Start|Restart|Move|Copy|Rename|Register|Unregister|Install|Uninstall|Save|Checkpoint)-' -and $_ -ne 'New-Object' } | Should -BeNullOrEmpty
     }
 }

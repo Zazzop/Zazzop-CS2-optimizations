@@ -2,6 +2,8 @@
 
 Before each change, its old value is written to a backup file. Restore reads these files and puts the old values back.
 
+In the app: `cs2opt rollback`. This page is about the script behind it, which also works when the app does not start.
+
 ## The normal way
 
 ```powershell
@@ -23,13 +25,14 @@ A restore point is made before a run too, when Windows allows it and there is so
 
 ## What Restore puts back
 
-Registry values (values that did not exist are deleted again), service start types, scheduled tasks, Windows features, adapter settings and bindings, DNS servers, TCP settings, the QoS policy, and the Defender exclusion. The file holds the state from before the run, not Windows' default: what you had changed yourself comes back as you had it.
+Registry values (values that did not exist are deleted again), service start types, scheduled tasks, Windows features, adapter settings and bindings, DNS servers (changed by version 1.0.0 only), TCP settings, the QoS policy, the power plan, and the Defender exclusion. The file holds the state from before the run, not Windows' default: what you had changed yourself comes back as you had it.
 
 ## What it cannot put back
 
 | | What to do |
 |---|---|
 | Removed apps | Restore lists them. Install them again from Microsoft Store. Data that was only inside the app is gone |
+| CS2 config files | Not part of a run. Copies that `Cs2.ps1` of version 1.0.0 made are ordinary files in `%LOCALAPPDATA%\Zazzop-CS2\cs2-config`: close CS2 and copy them back by hand. New copies: `cs2opt cs2 config backup` |
 | Settings of another Windows account | They stay in the backup. Run Restore signed in as that account |
 | Settings of an adapter that is not connected | They stay in the backup. Connect it and run Restore again. If you no longer own it, delete the file |
 | Settings of a driver, service or task that no longer exists | Counted as "no longer exist", nothing to do |
@@ -54,7 +57,7 @@ If you copy a backup somewhere else, Restore refuses it when the copy can be cha
 
 Hold Shift and click Restart, or interrupt the start three times. Then Troubleshoot > Advanced options > Startup Settings > Restart > 4 (or 5 with network). With BitLocker you need the recovery key.
 
-Sign in as the same administrator, open PowerShell as administrator, go to the project folder and run:
+Sign in as the same administrator, open PowerShell as administrator, go to the `engine` folder of the source ZIP (the same one is in the repository) and run:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Restore.ps1

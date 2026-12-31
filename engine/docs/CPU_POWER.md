@@ -4,12 +4,10 @@ What the `CPU` and `PowerPlan` steps do, why, and what was looked at and left ou
 your own PC. All power data is in `modules\PowerPlan\PowerPlan.psd1`, all CPU data in `modules\CPU\CPU.psd1`.
 
 ```
-scripts\Hardware.ps1                      what this PC is and which profile fits
-scripts\Hardware.ps1 -Interrupts          how the GPU and network adapters interrupt the CPU
-scripts\PowerPlan.ps1                     plans and current values (read-only)
-scripts\PowerPlan.ps1 -Set Auto -Preview  what would change
-scripts\PowerPlan.ps1 -Set LowLatency     apply one profile, with backup
-scripts\Restore.ps1                       old plan active again, our plan deleted
+cs2opt windows audit                                             the processor, the active plan, its values, which profile fits
+scripts\Preview.ps1 -Steps PowerPlan                             what would change
+scripts\Apply.ps1 -Steps PowerPlan -PowerProfile LowLatency      apply one profile, with backup
+scripts\Restore.ps1                                              old plan active again, our plan deleted
 ```
 
 ## How the power plan works
@@ -113,7 +111,7 @@ option `ResetCpuTweaks` it puts the defaults back (with backup).
 |---|---|
 | USB selective suspend off | "Microsoft strongly recommends not disabling selective suspend" ([USB drivers](https://learn.microsoft.com/windows-hardware/drivers/usbcon/usb-selective-suspend)). A device sleeps only when its driver reports it idle, and High performance leaves it on as well. If one device drops out, turn it off for that device in Device Manager. |
 | Wireless adapter power saving | Plugged-in Balanced already is at "maximum performance". |
-| Idle states off (`IDLEDISABLE`) | Heat goes up and boost clock down. Never written; `PowerPlan.ps1` warns when another tool did it. |
+| Idle states off (`IDLEDISABLE`) | Heat goes up and boost clock down. Never written; the audit warns when another tool did it. |
 | High performance / Ultimate Performance as they are | They differ from Balanced in the settings above, plus disk and sleep settings. They lose vendor tuning, are hidden on Modern Standby PCs, and disturb two-die X3D CPUs. On the test PC Ultimate Performance had the same energy preference, turbo mode, minimum state and parking values as High performance. |
 | Performance check interval, increase and decrease thresholds and policies | Only for CPUs without their own clock control. Microsoft: "only applies to Non-HWP systems". |
 | Display and sleep timeouts | Not a performance setting, and a personal choice. |
@@ -122,11 +120,11 @@ option `ResetCpuTweaks` it puts the defaults back (with backup).
 | CPU power limits (PL1, PL2, PPT) | Only a kernel driver can read or write them. This tool loads none. Use the BIOS. |
 
 Power mode: Windows may still show its "Power mode" list for our plan, because it descends from Balanced. A power mode other than
-"Balanced" brings its own energy preference, which can take the place of the one in the plan. `PowerPlan.ps1` shows the mode.
+"Balanced" brings its own energy preference, which can take the place of the one in the plan. The audit shows the mode.
 
 ## Interrupts
 
-`Hardware.ps1 -Interrupts` shows whether the GPU and network adapters use message-signaled interrupts (MSI), read from the interrupt numbers
+The audit shows whether the GPU and network adapters use message-signaled interrupts (MSI), read from the interrupt numbers
 Windows assigned, and which devices share an old-style interrupt line. Current drivers use MSI on their own. This tool does not write
 `MSISupported`: [Microsoft documents it](https://learn.microsoft.com/windows-hardware/drivers/kernel/enabling-message-signaled-interrupts-in-the-registry) for driver installation files,
 and forcing it on a device that does not support it can stop the PC from starting. The same goes for interrupt affinity and priority.
@@ -135,7 +133,7 @@ and forcing it on a device that does not support it can stop the PC from startin
 
 While a driver handles an interrupt (ISR and DPC), no program runs on that CPU core. Windows does not show per driver how long that takes; a trace does.
 
-1. `scripts\Benchmark.ps1 -Save idle` shows DPC and interrupt time per CPU. If one CPU is far above the others while the PC idles, go on.
+1. `cs2opt benchmark background` shows DPC and interrupt time, and the busiest core. If they are high while the PC idles, go on.
 2. Close the game and the FACEIT client. In a terminal as administrator (WPR is part of Windows 11):
    ```
    wpr -start GeneralProfile -filemode

@@ -1,5 +1,7 @@
 # Network: PowerShell engine and Go command
 
+> **Done on 2026-12-31:** `Diagnostics.ps1`, `scripts/NetworkTest.ps1`, `scripts/Dns.ps1` and the step `Dns` are removed. All change types stay for old backups, `NicDns` too, and so do the step `Network` and its options `ResetTcp`, `QosDscp` and `PreferWifi5GHz`. Dropped: the load test with your own download, and ping, route and MTU over IPv6. The rest of this page is the comparison from before.
+
 Which command replaces which part of the engine, so the PowerShell duplicates can be removed. Compared on 2026-12-31:
 `engine/modules/Network/*.ps1`, `engine/scripts/NetworkTest.ps1` and `engine/scripts/Dns.ps1` against `internal/netx`.
 

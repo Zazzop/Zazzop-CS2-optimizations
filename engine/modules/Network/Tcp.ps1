@@ -31,39 +31,6 @@ function Get-CsTcpLeftovers($Data) {
     }
 }
 
-function Get-CsTcpChecks {
-    <# Read-only: TCP settings compared with the Windows defaults. #>
-    [CmdletBinding()] param()
-    $data = (Get-CsCatalog).Network.Tcp
-    try {
-        $now = Get-CsTcpSettings
-        foreach ($s in $data.Settings) {
-            $v = $now.($s.Name)
-            if ($v -eq $s.Default) { New-CsCheck $s.Name 'ok' "$v (Windows default)" }
-            elseif ($s.Name -eq 'AutoTuning' -and $now.AutoTuningByPolicy) { New-CsCheck $s.Name 'warn' "$v, set by a group policy: $($s.Why)" }
-            elseif (-not $v -or $s.Allowed -notcontains $v) { New-CsCheck $s.Name 'skip' "'$v': not a value this tool knows" }
-            else { New-CsCheck $s.Name 'warn' "$v, the Windows default is $($s.Default): $($s.Why). -ResetTcp puts it back" }
-        }
-        New-CsCheck 'ECN and timestamps' 'skip' "ECN $($now.Ecn), timestamps $($now.Timestamps). Defaults differ between Windows versions, so this is only shown"
-    } catch { New-CsCheck 'TCP settings' 'skip' "could not be read ($(Get-CsErrorText $_))" }
-
-    $left = @(Get-CsTcpLeftovers $data)
-    foreach ($g in @($left | Group-Object Name)) {
-        New-CsCheck $g.Name 'warn' "set in $($g.Count) place(s), value $(@($g.Group | ForEach-Object { $_.Value } | Select-Object -Unique) -join ', '). Windows does not have it by default, and it does nothing for CS2. -ResetTcp removes it"
-    }
-    if (-not $left.Count) { New-CsCheck 'Nagle and other TCP registry values' 'ok' 'none set' }
-
-    $t = Get-CsRegValue $data.Throttling.Path $data.Throttling.Name
-    if ($null -eq $t -or $t -eq $data.Throttling.Value) { New-CsCheck 'NetworkThrottlingIndex' 'ok' '10 (Windows default)' }
-    else {
-        $shown = if ($t -eq -1) { 'off (0xFFFFFFFF)' } else { "$t" }
-        New-CsCheck 'NetworkThrottlingIndex' 'warn' "$shown, the Windows default is 10 packets per millisecond while audio or video plays. CS2 needs far fewer. -ResetTcp puts it back"
-    }
-    if ($null -ne (Get-CsRegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Psched' 'NonBestEffortLimit')) {
-        New-CsCheck 'QoS reserved bandwidth' 'skip' 'NonBestEffortLimit is set. It frees nothing: Windows reserves bandwidth only for programs that ask for it'
-    }
-}
-
 function Set-CsTcpValue([string]$Name, [string]$Value) {
     switch ($Name) {
         # netsh takes these words in every Windows language. Set-NetTCPSetting cannot change the congestion provider on client Windows.

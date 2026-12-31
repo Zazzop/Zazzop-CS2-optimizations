@@ -4,7 +4,7 @@
     Audit.ps1                                          print it
     Audit.ps1 -Html -Json [-OutputFolder <folder>]     also save report files (default: Desktop)
     Audit.ps1 -Compare before.json [-With after.json]  compare a saved report with this PC now, or with a second report
-  To measure the background load or CS2 use Benchmark.ps1.
+  To measure the background load or CS2 use the app: cs2opt benchmark.
 #>
 [CmdletBinding(DefaultParameterSetName = 'Report')]
 param(
@@ -20,7 +20,7 @@ if ($PSVersionTable.PSEdition -ne 'Core' -and ([Security.Principal.WindowsPrinci
 }
 Import-Module ([WildcardPattern]::Escape((Join-Path $PSScriptRoot '..\src\ZazzopCS2.psm1'))) -Force -DisableNameChecking
 if ($Compare) {
-    if (-not ($Compare -like '*.json')) { throw 'Give a report file: -Compare before.json. Measurements are compared with Benchmark.ps1 -Compare before,after' }
+    if (-not ($Compare -like '*.json')) { throw 'Give a report file: -Compare before.json. Measurements are compared by the app: cs2opt benchmark compare' }
     if ($Compare.Count -ne 1) { throw 'Give the second report with -With: -Compare before.json -With after.json' }
     $PSBoundParameters['Compare'] = $Compare[0]
 }
