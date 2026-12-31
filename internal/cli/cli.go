@@ -106,6 +106,9 @@ func NewApp() *App {
 // Group documents a top-level command group.
 func (a *App) Group(name, desc string) { a.groups[name] = desc }
 
+// GroupText returns the description of a command group.
+func (a *App) GroupText(name string) string { return a.groups[name] }
+
 // Add registers commands. Duplicate paths panic (programming error).
 func (a *App) Add(cmds ...*Command) {
 	for _, c := range cmds {
