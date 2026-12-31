@@ -186,7 +186,8 @@ func ParseCSV(r io.Reader, process string) (*Capture, error) {
 	if err != nil {
 		return nil, err
 	}
-	if process != "" && h.process != "" && !strings.EqualFold(process, h.process) {
+	h.process = exeName(h.process)
+	if process != "" && !h.has("app") && h.process != "" && !strings.EqualFold(process, h.process) {
 		return nil, fmt.Errorf("the file is a capture of %s, not of %s", h.process, process)
 	}
 	capture := &Capture{Columns: h.names, Encoding: enc}
@@ -294,6 +295,14 @@ func writeFrames(w io.Writer, process string, frames []Frame) error {
 	}
 	cw.Flush()
 	return cw.Error()
+}
+
+// exeName completes a process name: CapFrameX may leave the extension out.
+func exeName(s string) string {
+	if s != "" && !strings.Contains(s, ".") {
+		return s + ".exe"
+	}
+	return s
 }
 
 func keys[V any](m map[string]V) []string {
