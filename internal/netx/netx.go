@@ -168,7 +168,7 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 }
 
 // userAgent identifies the tool honestly to remote services.
-func userAgent() string { return "CS2-Competitive-Optimizer/" + core.Version + " (cs2opt)" }
+func userAgent() string { return "Zazzop-CS2-optimizations/" + core.Version + " (cs2opt)" }
 
 // Commands returns the network command group.
 func Commands() []*cli.Command {
