@@ -10,6 +10,7 @@ import (
 
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/advice"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/cli"
+	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/core"
 )
 
 func fakeMonitor(t *testing.T, modes map[[2]int]int) {
@@ -158,9 +159,18 @@ func TestPerformance(t *testing.T) {
 	if f := m["perf-graphics"]; f.Severity != advice.Info {
 		t.Errorf("graphics settings matter only when GPU-bound: %+v", f)
 	}
+	oldLister := processLister
+	t.Cleanup(func() { processLister = oldLister })
+	processLister = func() ([]core.Proc, error) { return []core.Proc{{Name: "discord.exe"}, {Name: "obs64.exe"}}, nil }
+	if err := os.WriteFile(video, []byte(strings.Replace(readText(t, video), `"setting.fullscreen"		"1"`, `"setting.fullscreen"		"0"`, 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	bench.Limit = "GPU-bound"
 	if m = byID(); m["perf-graphics"].Severity != advice.Suggest || m["perf-gpu-bound"].ID == "" {
 		t.Errorf("GPU-bound: %+v", m)
+	}
+	if m["perf-overlays"].Current != "Discord, OBS Studio" || m["perf-window-mode"].Current == "" {
+		t.Errorf("overlays = %+v, window = %+v", m["perf-overlays"], m["perf-window-mode"])
 	}
 	LatestBenchmarkFunc = nil
 	if m = byID(); m["perf-no-benchmark"].Fix == "" {

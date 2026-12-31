@@ -3,12 +3,14 @@ package cs2
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/advice"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/cli"
+	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/core"
 )
 
 // BenchmarkFacts is the newest benchmark, as 'cs2 performance' needs it.
@@ -154,7 +156,8 @@ func collectPerformance(c *cli.Ctx, account string) performanceReport {
 		videoPerformance(c, v, video, &rep, add)
 	}
 	benchmarkFindings(rep, add)
-	shaderPerformance(p, &rep, add)
+	overlayPerformance(add)
+	shaderPerformance(&rep, add)
 	if b := rep.Benchmark; b != nil && b.CS2Build != "" && p.in.BuildID != "" && b.CS2Build != p.in.BuildID {
 		add(advice.Finding{ID: "perf-old-benchmark", Title: "CS2 was updated since the newest benchmark", Severity: advice.Info, Class: advice.ClassProven,
 			Current: "measured on build " + b.CS2Build, Expected: "installed build " + p.in.BuildID, Detail: "an update can change the FPS, so measure again before you judge a setting", Confidence: "high", Fix: "cs2opt benchmark run --runs 5"})
@@ -223,6 +226,11 @@ func videoPerformance(c *cli.Ctx, v *VideoFile, path string, rep *performanceRep
 		add(advice.Finding{ID: "perf-vsync", Title: "V-Sync is on", Severity: advice.Suggest, Class: advice.ClassProven, Current: "on", Expected: "off, unless you use G-SYNC with Reflex",
 			Detail: "V-Sync on its own limits FPS to the refresh rate and adds latency", Effect: "less input latency; FPS no longer tied to the refresh rate", Risk: "low", RiskNote: "tearing can appear",
 			Confidence: "high", Reversal: undo, Fix: "cs2opt pro apply low-latency --apply"})
+	}
+	if r := rep.Resolution; r != nil && r.Mode != "" && r.Mode != "fullscreen" {
+		add(advice.Finding{ID: "perf-window-mode", Title: "CS2 does not run in fullscreen", Severity: advice.Suggest, Class: advice.ClassProven, Current: r.Mode, Expected: "fullscreen",
+			Detail: "in a window the desktop sets the refresh rate. Fullscreen is the simplest way to the lowest delay", Effect: "less display delay", Risk: "low", RiskNote: "Alt+Tab takes a moment longer; CS2 must be closed",
+			Confidence: "medium", Reversal: undo, Fix: fmt.Sprintf("cs2opt cs2 resolution set --width %d --height %d --mode fullscreen --apply", r.Width, r.Height)})
 	}
 	if r := rep.Resolution; r != nil {
 		if hz, ok := monitorRefresh(c, r.Width, r.Height); ok && hz > 0 && r.Mode == "fullscreen" && r.RefreshHz > 0 && r.RefreshHz < float64(hz)-1 {
@@ -298,7 +306,40 @@ func benchmarkFindings(rep performanceReport, add func(advice.Finding)) {
 	}
 }
 
-func shaderPerformance(p place, rep *performanceReport, add func(advice.Finding)) {
+// overlays draw over the game or record it. Whether theirs is switched on
+// cannot be seen from outside, so a running one is a hint and not a fault.
+var overlays = []struct{ process, name, off string }{
+	{"GameOverlayUI.exe", "Steam overlay", "Steam > Settings > In Game"},
+	{"gameoverlayui64.exe", "Steam overlay", "Steam > Settings > In Game"},
+	{"Discord.exe", "Discord", "User Settings > Game Overlay (voice chat can stay on)"},
+	{"NVIDIA Overlay.exe", "NVIDIA App overlay", "NVIDIA App > Settings > NVIDIA Overlay; Instant Replay records all the time"},
+	{"NVIDIA Share.exe", "GeForce Experience overlay", "GeForce Experience > Settings > In-Game Overlay"},
+	{"RadeonSoftware.exe", "AMD Software", "Settings > Preferences > In-Game Overlay, and Record & Stream > Instant Replay"},
+	{"GameBar.exe", "Xbox Game Bar", "Settings > Gaming > Game Bar. Keep the app itself on a Ryzen 9 X3D"},
+	{"RTSS.exe", "RivaTuner Statistics Server", "close it when you do not measure"},
+	{"Overwolf.exe", "Overwolf", "close it, or its CS2 apps"},
+	{"Medal.exe", "Medal", "it records all the time: Settings > Clips"},
+	{"obs64.exe", "OBS Studio", "a hardware encoder and Game or Display Capture cost GPU time"},
+}
+
+func overlayPerformance(add func(advice.Finding)) {
+	ps, err := processLister()
+	if err != nil {
+		return
+	}
+	var names, off []string
+	for _, o := range overlays {
+		if !slices.Contains(names, o.name) && slices.ContainsFunc(ps, func(p core.Proc) bool { return strings.EqualFold(p.Name, o.process) }) {
+			names, off = append(names, o.name), append(off, o.name+": "+o.off)
+		}
+	}
+	if len(names) > 0 {
+		add(advice.Finding{ID: "perf-overlays", Title: "Programs with an overlay or a recorder are running", Severity: advice.Info, Class: advice.ClassHardware, Current: strings.Join(names, ", "), Confidence: "low",
+			Detail: "if you do not need their overlay or recording in CS2, switch it off there. " + strings.Join(off, "; ")})
+	}
+}
+
+func shaderPerformance(rep *performanceReport, add func(advice.Finding)) {
 	var empty []string
 	for _, s := range rep.ShaderCache {
 		if s.Exists && s.Empty {
