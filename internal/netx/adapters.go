@@ -27,12 +27,14 @@ type Adapter struct {
 	PnPDeviceID   string `json:"PnPDeviceID"`
 	DriverVendor  string `json:"DriverProvider"`
 	DriverVersion string `json:"DriverVersionString"`
+	DriverDate    string `json:"DriverDate"` // yyyy-MM-dd
 }
 
 const psAdapters = `Get-NetAdapter | Select-Object Name,InterfaceDescription,ifIndex,InterfaceGuid,` +
 	`@{n='OperStatus';e={[int]$_.InterfaceOperationalStatus}},@{n='MediaState';e={[int]$_.MediaConnectState}},` +
 	`@{n='RxBps';e={[uint64]$_.ReceiveLinkSpeed}},@{n='TxBps';e={[uint64]$_.TransmitLinkSpeed}},FullDuplex,` +
-	`@{n='Medium';e={[int]$_.NdisPhysicalMedium}},HardwareInterface,Virtual,PnPDeviceID,DriverProvider,DriverVersionString`
+	`@{n='Medium';e={[int]$_.NdisPhysicalMedium}},HardwareInterface,Virtual,PnPDeviceID,DriverProvider,DriverVersionString,` +
+	`@{n='DriverDate';e={[string]$_.DriverDate}}`
 
 func listAdapters(c *cli.Ctx) ([]Adapter, error) {
 	var out []Adapter

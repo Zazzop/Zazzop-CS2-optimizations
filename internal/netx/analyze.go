@@ -2,6 +2,7 @@ package netx
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -190,7 +191,7 @@ func analysisFindings(an Analysis) []advice.Finding {
 		case !g.Valid():
 			add(advice.Finding{ID: "net-gw-noreply", Title: "Router does not answer ping", Severity: advice.Info, Class: advice.ClassNeutral,
 				Detail: "Some routers drop ICMP to themselves; not necessarily a problem."})
-		case g.LossPct > 0 || g.P95 > lim:
+		case g.Sent-g.Received >= 2 || g.P95 > lim: // one lost ping of 20 proves nothing
 			add(advice.Finding{ID: "net-gw-latency", Title: "Unstable latency to your own router", Severity: advice.Warning, Class: advice.ClassProven,
 				Current: fmt.Sprintf("p95 %s ms, loss %.0f%%", fmtMS(g.P95), g.LossPct), Expected: fmt.Sprintf("p95 < %.0f ms, no loss", lim),
 				Detail: "Problems inside your home network affect every packet. Check Wi-Fi/cable, other devices downloading, router load. 'cs2opt network monitor' shows when it happens."})
@@ -200,6 +201,9 @@ func analysisFindings(an Analysis) []advice.Finding {
 		}
 	}
 	fs = append(fs, tagModule(propFindings(*a, an.NICProps))...)
+	if f, ok := driverFinding(*a, sys.Now()); ok && an.Physical {
+		add(f)
+	}
 	if an.PowerOff != nil && *an.PowerOff && an.Physical {
 		add(powerFinding(*a))
 	}
@@ -230,6 +234,21 @@ func analysisFindings(an Analysis) []advice.Finding {
 		add(f)
 	}
 	return fs
+}
+
+// maxDriverAge: older network drivers are worth a look at the maker's page.
+// It is a reminder, not a fault, so the finding stays information.
+const maxDriverAge = 4
+
+// driverFinding reports an old driver. The driver that comes with Windows
+// carries dates that say nothing about its age.
+func driverFinding(a Adapter, now time.Time) (advice.Finding, bool) {
+	d, err := time.Parse(time.DateOnly, a.DriverDate[:min(len(a.DriverDate), 10)])
+	if err != nil || a.DriverVendor == "Microsoft" || !d.AddDate(maxDriverAge, 0, 0).Before(now) {
+		return advice.Finding{}, false
+	}
+	return advice.Finding{ID: "nic-driver-old", Title: "The network driver is more than " + strconv.Itoa(maxDriverAge) + " years old", Severity: advice.Info, Class: advice.ClassHardware,
+		Current: a.DriverVersion + " of " + d.Format(time.DateOnly), Detail: "Look for a newer one at the maker of the PC, board or adapter, mainly when the link drops. A new driver does not lower the ping by itself."}, true
 }
 
 func tagModule(fs []advice.Finding) []advice.Finding {

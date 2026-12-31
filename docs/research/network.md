@@ -11,6 +11,8 @@ The raw fixture is `docs/research/sdrconfig-sample.json`: revision `1797368902`,
 
 **Corrections, 2026-12-21.** §7.5: Microsoft's table maps DSCP 46 to the Wi-Fi *video* queue, not voice ([RFC 8325](https://www.rfc-editor.org/rfc/rfc8325.html) describes the same default). Valve's own network code uses DSCP 45. A mark set on this PC only covers the upload.
 
+**Corrections, 2026-12-31.** §7.2, power saving: `network nic tune` turns off only what Microsoft or Intel document by default: `*EEE` and its Intel and Realtek names, `*SelectiveSuspend`, and the power-off checkbox. Vendor switches (`EnableGreenEthernet`, `GreenEthernet`, `GigaLite`, `PowerSavingMode`, `ULPMode` and others) are class E and opt-in, because no vendor documents a latency gain. Intel suggests turning EEE off for the [I225-V](https://www.intel.com/content/www/us/en/support/articles/000093989/ethernet-products.html) when the link drops. §7.2, `*SpeedDuplex`: a duplex mismatch is a problem of 10 and 100 Mbit/s. 1000BASE-T always negotiates, so a fixed 1 Gbit/s is only reported.
+
 ## 0. TL;DR for the implementer
 
 | # | Fact | Evidence |

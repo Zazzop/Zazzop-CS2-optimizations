@@ -214,6 +214,18 @@ func TestResetIPBacksUpFirst(t *testing.T) {
 	}
 }
 
+func TestDriverAge(t *testing.T) {
+	now := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+	for date, want := range map[string]bool{"2021-05-04": true, "2021-05-04T00:00:00": true, "2023-01-01": false, "": false, "04.05.2021": false} {
+		if _, got := driverFinding(Adapter{DriverVendor: "Intel", DriverDate: date}, now); got != want {
+			t.Errorf("%q: %v", date, got)
+		}
+	}
+	if _, got := driverFinding(Adapter{DriverVendor: "Microsoft", DriverDate: "2006-06-21"}, now); got {
+		t.Error("the date of a Windows driver says nothing")
+	}
+}
+
 func TestAnalysisFindings(t *testing.T) {
 	q := 40
 	rssi := int32(-75)
