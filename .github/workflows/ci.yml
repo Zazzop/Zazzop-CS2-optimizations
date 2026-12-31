@@ -1,48 +1,153 @@
 name: CI
-
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Everything runs on Windows: the app exists only for Windows.
 jobs:
-  test:
-    runs-on: windows-latest
+  go:
+    name: App - format, vet, unit tests
+    runs-on: windows-2025
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
-
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
       - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-
-      - name: gofmt
+        with: { go-version-file: go.mod }
+      - name: gofmt and go.mod
         shell: bash
         run: |
-          files=$(gofmt -l .)
-          echo "$files"
-          test -z "$files"
+          test -z "$(gofmt -l cmd internal engine configs | tee /dev/stderr)"
+          go mod verify && go mod tidy -diff
+      - name: vet
+        shell: bash
+        run: go vet ./... && go vet -tags integration ./...
+      - name: unit tests
+        run: go test -count=1 ./...
 
-      - name: Vet
+  race:
+    name: App - race detector
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@v6
+        with: { go-version-file: go.mod }
+      - run: go test -count=1 -race ./...
+        env: { CGO_ENABLED: '1' }   # needs the gcc that the runner ships
+
+  analysis:
+    name: App - staticcheck, known vulnerabilities
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@v6
+        with: { go-version-file: go.mod }
+      - run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  real-run:
+    name: App - apply and roll back for real
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@v6
+        with: { go-version-file: go.mod }
+      - name: Build
+        shell: pwsh
+        run: ./tools/Build.ps1 -SkipTests
+      - name: Apply, check, undo, check (changes this throwaway machine)
+        shell: pwsh
+        run: ./tests/RealRun.ps1
+
+  window:
+    name: App - every screen in a real browser
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@v6
+        with: { go-version-file: go.mod }
+      - name: Build
+        shell: pwsh
+        run: ./tools/Build.ps1 -SkipTests
+      - name: Open every section, fail on script errors
+        run: node tools/ui-check/check.mjs --exe bin/cs2opt.exe --out ui-check
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: ui-check
+          if-no-files-found: ignore
+
+  engine:
+    name: Engine - Pester and PSScriptAnalyzer
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Install Pester and PSScriptAnalyzer
+        shell: pwsh
         run: |
-          go vet ./...
-          if ($LASTEXITCODE) { exit 1 }
-          go vet -tags integration ./...
-
+          Install-Module Pester -RequiredVersion 6.3.0 -Force -SkipPublisherCheck -Scope CurrentUser
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Force -Scope CurrentUser
       - name: Tests
-        run: go test ./...
+        shell: pwsh
+        run: ./engine/tests/Invoke-Tests.ps1
+      - name: Parse with Windows PowerShell 5.1
+        shell: powershell
+        run: ./engine/tests/ci/Parse.ps1
+      - name: Every read-only command with Windows PowerShell 5.1
+        shell: powershell
+        run: ./engine/tests/ci/Preview.ps1
 
-      - name: Build and start the program
-        run: |
-          ./build.ps1 -SkipTests
-          ./bin/cs2opt.exe version
-          if ($LASTEXITCODE) { exit 1 }
-          ./bin/cs2opt.exe cs2 launch analyze --options "-novid -high +cl_updaterate 128 -freq 240"
+  engine-round-trip:
+    name: Engine - apply all profiles and restore
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Round trip (changes this throwaway machine)
+        shell: powershell
+        run: ./engine/tests/Integration/RoundTrip.ps1
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: round-trip-logs
+          path: C:\ProgramData\Zazzop-CS2
+          if-no-files-found: ignore
 
-      - name: Apply and roll back for real
-        run: ./.github/real-run.ps1
-
-      - name: The combined network query agrees with the single commands
-        run: go test -tags integration -run TestLiveSnapshot -v ./internal/netx
+  release-build:
+    name: Build the release files
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@v6
+        with: { go-version-file: go.mod }
+      - name: Build twice and compare
+        shell: pwsh
+        run: ./tools/New-Release.ps1 -SkipTests -VerifyReproducible
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: dist/*
+          if-no-files-found: error
