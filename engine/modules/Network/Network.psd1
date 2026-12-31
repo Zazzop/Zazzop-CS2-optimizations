@@ -1,4 +1,4 @@
-# Every entry with its reason, default and source: docs\NETWORK.md.
+# What the Network step sets, and why. The network report and tests are commands of the app: cs2opt network.
 @{
     Safe = @{
         # Network adapter advanced properties, by standard / vendor registry keyword, so they work
@@ -100,35 +100,5 @@
             # Non-domain PCs ignore QoS policies unless this is set.
             @{ Path = 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\QoS'; Name = 'Do not use NLA'; Kind = 'String'; Value = '1' }
         )
-    }
-
-    Dns = @{
-        # https://developers.cloudflare.com/1.1.1.1/ip-addresses/
-        # https://developers.google.com/speed/public-dns/docs/using
-        # https://quad9.net/service/service-addresses-and-features/
-        Providers = @(
-            @{ Name = 'Cloudflare'; IPv4 = @('1.1.1.1', '1.0.0.1'); IPv6 = @('2606:4700:4700::1111', '2606:4700:4700::1001') }
-            @{ Name = 'Google'; IPv4 = @('8.8.8.8', '8.8.4.4'); IPv6 = @('2001:4860:4860::8888', '2001:4860:4860::8844') }
-            @{ Name = 'Quad9'; IPv4 = @('9.9.9.9', '149.112.112.112'); IPv6 = @('2620:fe::fe', '2620:fe::9') }
-        )
-        # What a CS2 player looks up.
-        TestNames = @('api.steampowered.com', 'steamcommunity.com', 'store.steampowered.com', 'www.faceit.com', 'api.faceit.com', 'www.microsoft.com')
-        # Another server is recommended only when its median is better by both gains, or when the current one fails more often than this.
-        MinGainMs = 10
-        MinGainPercent = 30
-        MaxFailPercent = 5
-    }
-
-    Diagnostics = @{
-        TargetsV4 = @(@{ Name = 'Cloudflare'; Address = '1.1.1.1' }, @{ Name = 'Google'; Address = '8.8.8.8' })
-        TargetsV6 = @(@{ Name = 'Cloudflare'; Address = '2606:4700:4700::1111' }, @{ Name = 'Google'; Address = '2001:4860:4860::8888' })
-        # From here on something is reported. Chosen for this tool, not a standard. MinMtu: the largest packet of Valve's
-        # network library is 1300 bytes plus 28 bytes of IP and UDP headers:
-        # https://github.com/ValveSoftware/GameNetworkingSockets/blob/master/src/steamnetworkingsockets/steamnetworkingsockets_internal.h
-        Limits = @{ LossPercent = 0.5; LostPings = 2; GatewayP95Ms = 5; GatewayJitterMs = 2; JitterMs = 5; MinLoadMbps = 5; MinMtu = 1328 }
-        # Added latency under load in ms. The scale of the Waveform bufferbloat test: https://www.waveform.com/tools/bufferbloat
-        Grades = @(@{ Below = 5; Grade = 'A+' }, @{ Below = 30; Grade = 'A' }, @{ Below = 60; Grade = 'B' }, @{ Below = 200; Grade = 'C' }, @{ Below = 400; Grade = 'D' })
-        # Valve's public list of relays (Steam Datagram Relay), no key needed.
-        RelayConfig = 'https://api.steampowered.com/ISteamApps/GetSDRConfig/v1/?appid=730'
     }
 }

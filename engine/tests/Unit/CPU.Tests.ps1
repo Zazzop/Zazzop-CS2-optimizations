@@ -1,4 +1,4 @@
-# CPU detection, the check for left-over tweaks, interrupts and the hardware report. All hardware answers are made up.
+# CPU detection and the check for left-over tweaks. All hardware answers are made up.
 
 BeforeAll {
     $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -175,54 +175,5 @@ Describe 'CPU step' {
     It 'can still restore SystemResponsiveness from a backup of an older version' {
         $e = [pscustomobject]@{ Path = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile'; Name = 'SystemResponsiveness'; Existed = $true; Kind = 'DWord'; Value = 20 }
         InModuleScope ZazzopCS2 -Parameters @{ E = $e; C = $catalog } { param($E, $C) Test-CsRestoreEntry 'Registry' $E $C } | Should -BeTrue
-    }
-}
-
-Describe 'Interrupts' {
-    It 'tells message-signaled and shared line-based interrupts apart' {
-        InModuleScope ZazzopCS2 {
-            Mock Get-CsDevices { 'GPU', 'NIC', 'SMB' | ForEach-Object { [pscustomobject]@{ InstanceId = "PCI\$_"; FriendlyName = "My $_"; Class = @{ GPU = 'Display'; NIC = 'Net'; SMB = 'System' }[$_] } } }
-            Mock Get-CimInstance {
-                foreach ($r in @('GPU', 4294967270), @('GPU', 4294967271), @('NIC', 16), @('SMB', 16)) {
-                    [pscustomobject]@{ Antecedent = [pscustomobject]@{ CimClass = [pscustomobject]@{ CimClassName = 'Win32_IRQResource' }; IRQNumber = [uint32]$r[1] }; Dependent = [pscustomobject]@{ DeviceID = "PCI\$($r[0])" } }
-                }
-            }
-            $d = @(Get-CsInterruptDevices)
-            ($d | Where-Object Name -EQ 'My GPU').Mode | Should -Be 'MSI'
-            ($d | Where-Object Name -EQ 'My GPU').Count | Should -Be 2
-            ($d | Where-Object Name -EQ 'My GPU').SharedWith | Should -Be 0
-            ($d | Where-Object Name -EQ 'My NIC').Mode | Should -Be 'Line'
-            ($d | Where-Object Name -EQ 'My NIC').SharedWith | Should -Be 1
-        }
-    }
-}
-
-Describe 'Hardware report' {
-    It 'reads the kit speed from <Part>: <Want>' -ForEach @(
-        @{ Part = 'F5-6000J3038F16G'; Want = 6000 }, @{ Part = 'CMK32GX5M2B6000C30'; Want = 6000 }, @{ Part = 'F4-3600C16-8GVKC'; Want = 3600 }
-        @{ Part = 'M471A2K43DB1-CWE'; Want = $null }, @{ Part = 'KF560C36-16'; Want = $null }, @{ Part = ''; Want = $null }
-    ) { InModuleScope ZazzopCS2 -Parameters @{ P = $Part } { param($P) Get-CsMemoryKitSpeed $P } | Should -Be $Want }
-    It 'notices memory at <Configured> with <Speed> and <Part>: <Want>' -ForEach @(
-        @{ Configured = 4800; Speed = 4800; Part = 'F5-6000J3038F16G'; Want = $true }
-        @{ Configured = 6000; Speed = 4800; Part = 'F5-6000J3038F16G'; Want = $false }
-        @{ Configured = 2133; Speed = 2134; Part = 'x'; Want = $false }
-        @{ Configured = 2133; Speed = 3200; Part = 'x'; Want = $true }
-        @{ Configured = 0; Speed = 0; Part = ''; Want = $null }
-    ) {
-        $m = [pscustomobject]@{ ConfiguredClockSpeed = [uint32]$Configured; Speed = [uint32]$Speed; PartNumber = $Part; Capacity = [uint64]16GB; SMBIOSMemoryType = 34 }
-        Mock Get-CimInstance -ModuleName ZazzopCS2 { $m; $m }.GetNewClosure()
-        $r = Get-CsMemory
-        $r.BelowRated | Should -Be $Want
-        $r.SizeGB | Should -Be 32
-        $r.Type | Should -Be 'DDR5'
-    }
-    It 'survives a PC that reports nothing' {
-        Mock Write-Host -ModuleName ZazzopCS2 { }
-        Mock Get-CimInstance -ModuleName ZazzopCS2 { throw 'x' }
-        foreach ($c in 'Get-CsPhysicalAdapters', 'Get-Partition', 'Get-CsDisplays', 'Get-CsGpus', 'Read-CsTopologyBytes') { Mock $c -ModuleName ZazzopCS2 { throw 'x' } }
-        Mock Get-CsMemory -ModuleName ZazzopCS2 { [pscustomobject]@{ Modules = 0; SizeGB = 0; Type = 'RAM'; Configured = $null; Rated = $null; BelowRated = $null; Parts = @() } }
-        InModuleScope ZazzopCS2 { $script:HwCache = @{} }
-        { Show-CsHardwareReport } | Should -Not -Throw
-        InModuleScope ZazzopCS2 { $script:HwCache = @{} }
     }
 }

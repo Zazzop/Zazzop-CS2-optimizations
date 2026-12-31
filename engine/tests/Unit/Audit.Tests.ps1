@@ -136,11 +136,11 @@ Describe 'Exports' {
 
 Describe 'Audit.ps1' {
     BeforeAll { $audit = Join-Path $root 'scripts\Audit.ps1' }
-    It 'tells report files from snapshot names' {
+    It 'asks for a report file' {
         $f = @{ Before = Join-Path $fixtures 'audit-before.json'; After = Join-Path $fixtures 'audit-after.json' }
         Get-Output { & $audit -Compare $f.Before -With $f.After } | Should -Match 'Processes\s+150\s+60\s+-90'
-        { & $audit -Compare 'csfpsos-none-a,csfpsos-none-b' } | Should -Throw '*Benchmark.ps1*'
-        { & $audit -Compare 'before' } | Should -Throw '*Benchmark.ps1*'
+        { & $audit -Compare 'before,after' } | Should -Throw '*Give a report file*'
+        { & $audit -Compare 'before' } | Should -Throw '*cs2opt benchmark*'
         { & $audit -Compare $f.Before, $f.After } | Should -Throw '*-With*'
     }
 }

@@ -50,7 +50,7 @@ function Step-CS2($C, $O) {
     # Opt-in only: an exclusion on a user-writable folder (Steam libraries are) is a place where
     # malware can hide from Defender. The gain is limited to load times.
     if (-not (Test-CsOption $O 'DefenderExclusion')) {
-        Write-Skip 'Defender exclusion: off by default (use -DefenderExclusion, see SECURITY.md)'
+        Write-Skip 'Defender exclusion: off by default (use -DefenderExclusion; malware could hide there)'
         return
     }
     Write-Step 'Defender exclusions (Defender stays on)'
