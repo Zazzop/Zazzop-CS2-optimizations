@@ -79,7 +79,7 @@ export function change(o) {
     const danger = p.lost ? t('danger.parts', { n: p.lost }) : fixedDanger;
     const caution = danger || strong(path, args);
     const nothing = p.known && p.total === 0;
-    const command = ['cs2opt', path, ...args, '--apply'].join(' ');
+    const command = ['cs2opt', path, ...args.map(a => (/\s/.test(a) ? `"${a}"` : a)), '--apply'].join(' ');
     const facts = kv([
       o.evidence && [t('evidence'), evidence(o.evidence, { long: true })],
       (o.risk || o.riskNote) && [t('risk'), risk(o.risk, o.riskNote)],
