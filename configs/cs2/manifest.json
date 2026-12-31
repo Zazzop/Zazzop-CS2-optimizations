@@ -1,0 +1,691 @@
+{
+  "schema": 1,
+  "checked": "2026-12-31",
+  "cs2Version": "1.42.0.2",
+  "verifiedMeans": "player entries: two independent public sources agree. Other entries: every name and range was checked against this CS2 version.",
+  "items": [
+    {
+      "id": "player-zywoo",
+      "kind": "config",
+      "title": "ZywOo (Vitality)",
+      "description": "Crosshair and weapon position of ZywOo. Mouse and resolution are shown for information only and are not applied. Checked against two sources: the published settings and a crosshair code that decodes to the same values. The weapon position comes from ProSettings only.",
+      "source": "https://prosettings.net/players/zywoo/",
+      "sources": [
+        "https://prosettings.net/players/zywoo/",
+        "https://tinyboost.app/configs/players"
+      ],
+      "verified": true,
+      "date": "2026-12-15",
+      "files": [
+        "crosshair-zywoo.cfg",
+        "viewmodel-pro.cfg"
+      ],
+      "shareCode": "CS2Rt4R9q329wNbsO5xJAcn9kNyNmtMAYwd9f3xsmsM8NN",
+      "player": {
+        "name": "ZywOo",
+        "team": "Vitality",
+        "dpi": 400,
+        "sensitivity": "2",
+        "pollingHz": 1000,
+        "zoomSensitivity": "1",
+        "resolution": "1024x768",
+        "scaling": "stretched"
+      }
+    },
+    {
+      "id": "player-donk",
+      "kind": "config",
+      "title": "donk (Spirit)",
+      "description": "Crosshair and weapon position of donk. Mouse and resolution are shown for information only and are not applied. Checked against two sources: the published settings and a crosshair code that decodes to the same values. The weapon position comes from ProSettings only.",
+      "source": "https://prosettings.net/players/donk/",
+      "sources": [
+        "https://prosettings.net/players/donk/",
+        "https://tinyboost.app/configs/players"
+      ],
+      "verified": true,
+      "date": "2026-12-31",
+      "files": [
+        "crosshair-donk.cfg",
+        "viewmodel-pro.cfg"
+      ],
+      "shareCode": "CSGNEeqn4GjWExbuYBxJPx5DsYYqONGV7S3jWGvCB6zeGG",
+      "player": {
+        "name": "donk",
+        "team": "Spirit",
+        "dpi": 800,
+        "sensitivity": "1.25",
+        "pollingHz": 1000,
+        "zoomSensitivity": "1",
+        "resolution": "1280x960",
+        "scaling": "stretched"
+      }
+    },
+    {
+      "id": "player-ropz",
+      "kind": "config",
+      "title": "ropz (Vitality)",
+      "description": "Crosshair and weapon position of ropz. Mouse and resolution are shown for information only and are not applied. Checked against two sources: the published settings and a crosshair code that decodes to the same values. The weapon position comes from ProSettings only.",
+      "source": "https://prosettings.net/players/ropz/",
+      "sources": [
+        "https://prosettings.net/players/ropz/",
+        "https://tinyboost.app/configs/players"
+      ],
+      "verified": true,
+      "date": "2026-12-15",
+      "files": [
+        "crosshair-ropz.cfg",
+        "viewmodel-pro.cfg"
+      ],
+      "shareCode": "CSUxjvBKxbaTKG5sfdufqzDvzeAiaTuveQmT6XFOvWmvAc",
+      "player": {
+        "name": "ropz",
+        "team": "Vitality",
+        "dpi": 400,
+        "sensitivity": "1.77",
+        "pollingHz": 2000,
+        "zoomSensitivity": "1",
+        "resolution": "1920x1080",
+        "scaling": "native"
+      }
+    },
+    {
+      "id": "player-m0nesy",
+      "kind": "config",
+      "title": "m0NESY (Falcons)",
+      "description": "Crosshair and weapon position of m0NESY. Mouse and resolution are shown for information only and are not applied. Checked against two sources: the published settings and a crosshair code that decodes to the same values. The weapon position comes from ProSettings only.",
+      "source": "https://prosettings.net/players/m0nesy/",
+      "sources": [
+        "https://prosettings.net/players/m0nesy/",
+        "https://tinyboost.app/configs/players"
+      ],
+      "verified": true,
+      "date": "2026-12-11",
+      "files": [
+        "crosshair-m0nesy.cfg",
+        "viewmodel-pro.cfg"
+      ],
+      "shareCode": "CSAEKdatyxyWi78fN5TjTKEMyJ3P59VHNqrVAW7yuKT4PF",
+      "player": {
+        "name": "m0NESY",
+        "team": "Falcons",
+        "dpi": 400,
+        "sensitivity": "2.3",
+        "pollingHz": 2000,
+        "zoomSensitivity": "1",
+        "resolution": "1280x960",
+        "scaling": "stretched"
+      }
+    },
+    {
+      "id": "player-sh1ro",
+      "kind": "config",
+      "title": "sh1ro (Spirit)",
+      "description": "Crosshair and weapon position of sh1ro. Mouse and resolution are shown for information only and are not applied. Checked against two sources: the published settings and a crosshair code that decodes to the same values. The weapon position comes from ProSettings only.",
+      "source": "https://prosettings.net/players/sh1ro/",
+      "sources": [
+        "https://prosettings.net/players/sh1ro/",
+        "https://tinyboost.app/configs/players"
+      ],
+      "verified": true,
+      "date": "2026-12-15",
+      "files": [
+        "crosshair-sh1ro.cfg",
+        "viewmodel-sh1ro.cfg"
+      ],
+      "shareCode": "CSBxKrcaLUVjhUmOKLuKNiNL9ZnKVo475iaKFOGKEDDO3Z",
+      "player": {
+        "name": "sh1ro",
+        "team": "Spirit",
+        "dpi": 800,
+        "sensitivity": "1.04",
+        "pollingHz": 1000,
+        "zoomSensitivity": "1",
+        "resolution": "1152x864",
+        "scaling": "stretched"
+      }
+    },
+    {
+      "id": "player-molodoy",
+      "kind": "config",
+      "title": "molodoy (FURIA)",
+      "description": "Crosshair and weapon position of molodoy. Mouse and resolution are shown for information only and are not applied. Checked against two sources: the published settings and a crosshair code that decodes to the same values. The weapon position comes from ProSettings only.",
+      "source": "https://prosettings.net/players/molodoy/",
+      "sources": [
+        "https://prosettings.net/players/molodoy/",
+        "https://tinyboost.app/configs/players"
+      ],
+      "verified": true,
+      "date": "2026-12-13",
+      "files": [
+        "crosshair-molodoy.cfg",
+        "viewmodel-pro.cfg"
+      ],
+      "shareCode": "CSh6cDwObZ4jahyG8EJtLvFxpLssOsqXkt4KnrpqoGCySZ",
+      "player": {
+        "name": "molodoy",
+        "team": "FURIA",
+        "dpi": 400,
+        "sensitivity": "1.9",
+        "pollingHz": 1000,
+        "zoomSensitivity": "1",
+        "resolution": "1280x960",
+        "scaling": "stretched"
+      }
+    },
+    {
+      "id": "player-flamez",
+      "kind": "config",
+      "title": "flameZ (Vitality)",
+      "description": "Crosshair and weapon position of flameZ. Mouse and resolution are shown for information only and are not applied. Checked against two sources: the published settings and a crosshair code that decodes to the same values. The weapon position comes from ProSettings only.",
+      "source": "https://prosettings.net/players/flamez/",
+      "sources": [
+        "https://prosettings.net/players/flamez/",
+        "https://tinyboost.app/configs/players"
+      ],
+      "verified": true,
+      "date": "2026-12-15",
+      "files": [
+        "crosshair-flamez.cfg",
+        "viewmodel-pro.cfg"
+      ],
+      "shareCode": "CSCTWJSVydL9ecJ292AFNuNd7tj4qfJTDzV34iQqryCjhj",
+      "player": {
+        "name": "flameZ",
+        "team": "Vitality",
+        "dpi": 400,
+        "sensitivity": "3",
+        "pollingHz": 1000,
+        "zoomSensitivity": "1.1",
+        "resolution": "1280x960",
+        "scaling": "stretched"
+      }
+    },
+    {
+      "id": "player-frozen",
+      "kind": "config",
+      "title": "frozen (FaZe)",
+      "description": "Crosshair and weapon position of frozen. Mouse and resolution are shown for information only and are not applied. The two public sources disagree: the crosshair code on tinyboost.app has another colour and no outline. These are the ProSettings values.",
+      "source": "https://prosettings.net/players/frozen/",
+      "sources": [
+        "https://prosettings.net/players/frozen/"
+      ],
+      "verified": false,
+      "date": "2026-12-07",
+      "files": [
+        "crosshair-frozen.cfg",
+        "viewmodel-pro.cfg"
+      ],
+      "player": {
+        "name": "frozen",
+        "team": "FaZe",
+        "dpi": 400,
+        "sensitivity": "2",
+        "pollingHz": 4000,
+        "zoomSensitivity": "0.8",
+        "resolution": "1280x960",
+        "scaling": "stretched"
+      }
+    },
+    {
+      "id": "player-kscerato",
+      "kind": "config",
+      "title": "KSCERATO (FURIA)",
+      "description": "Crosshair and weapon position of KSCERATO. Mouse and resolution are shown for information only and are not applied. Checked against two sources: the published settings and a crosshair code that decodes to the same values. The weapon position comes from ProSettings only.",
+      "source": "https://prosettings.net/players/kscerato/",
+      "sources": [
+        "https://prosettings.net/players/kscerato/",
+        "https://tinyboost.app/configs/players"
+      ],
+      "verified": true,
+      "date": "2026-12-15",
+      "files": [
+        "crosshair-kscerato.cfg",
+        "viewmodel-pro.cfg"
+      ],
+      "shareCode": "CSOAprQvZsK5zjXAaEp5AV89v46yhxWzYZYwtumE8WnO6O",
+      "player": {
+        "name": "KSCERATO",
+        "team": "FURIA",
+        "dpi": 800,
+        "sensitivity": "1.337",
+        "pollingHz": 4000,
+        "zoomSensitivity": "1",
+        "resolution": "1280x960",
+        "scaling": "stretched"
+      }
+    },
+    {
+      "id": "player-spinx",
+      "kind": "config",
+      "title": "Spinx (MOUZ)",
+      "description": "Crosshair and weapon position of Spinx. Mouse and resolution are shown for information only and are not applied. Checked against two sources: the published settings and a crosshair code that decodes to the same values. The weapon position comes from ProSettings only.",
+      "source": "https://prosettings.net/players/spinx/",
+      "sources": [
+        "https://prosettings.net/players/spinx/",
+        "https://tinyboost.app/configs/players"
+      ],
+      "verified": true,
+      "date": "2026-12-02",
+      "files": [
+        "crosshair-spinx.cfg",
+        "viewmodel-pro.cfg"
+      ],
+      "shareCode": "CSqvLJtn4UrvzStpGJP9PjwVCYhsA44tkbwDWbeiLZKGhF",
+      "player": {
+        "name": "Spinx",
+        "team": "MOUZ",
+        "dpi": 900,
+        "sensitivity": "1.1",
+        "pollingHz": 1000,
+        "zoomSensitivity": "1",
+        "resolution": "1280x960",
+        "scaling": "stretched"
+      }
+    },
+    {
+      "id": "player-niko",
+      "kind": "config",
+      "title": "NiKo (Falcons)",
+      "description": "Crosshair and weapon position of NiKo. Mouse and resolution are shown for information only and are not applied. Checked against two sources: the published settings and a crosshair code that decodes to the same values. The weapon position comes from ProSettings only.",
+      "source": "https://prosettings.net/players/niko/",
+      "sources": [
+        "https://prosettings.net/players/niko/",
+        "https://tinyboost.app/configs/players"
+      ],
+      "verified": true,
+      "date": "2026-12-16",
+      "files": [
+        "crosshair-niko.cfg",
+        "viewmodel-pro.cfg"
+      ],
+      "shareCode": "CSwXddhGqBrC2XxYXWX3zbDnCz8e3MnDOyhaN7XKRe3Wab",
+      "player": {
+        "name": "NiKo",
+        "team": "Falcons",
+        "dpi": 800,
+        "sensitivity": "0.8",
+        "pollingHz": 1000,
+        "zoomSensitivity": "1",
+        "resolution": "1280x960",
+        "scaling": "stretched"
+      }
+    },
+    {
+      "id": "player-s1mple",
+      "kind": "config",
+      "title": "s1mple (BC.Game)",
+      "description": "Crosshair and weapon position of s1mple. Mouse and resolution are shown for information only and are not applied. The two public sources disagree: the crosshair code on tinyboost.app has other sizes and another colour. These are the ProSettings values.",
+      "source": "https://prosettings.net/players/s1mple/",
+      "sources": [
+        "https://prosettings.net/players/s1mple/"
+      ],
+      "verified": false,
+      "date": "2026-12-20",
+      "files": [
+        "crosshair-s1mple.cfg",
+        "viewmodel-pro.cfg"
+      ],
+      "player": {
+        "name": "s1mple",
+        "team": "BC.Game",
+        "dpi": 400,
+        "sensitivity": "3.09",
+        "pollingHz": 1000,
+        "zoomSensitivity": "1",
+        "resolution": "1280x960",
+        "scaling": "stretched"
+      }
+    },
+    {
+      "id": "config-zazzop",
+      "kind": "config",
+      "title": "Zazzop",
+      "description": "Zazzop's own crosshair and weapon position, made for 1024x768.",
+      "source": "https://github.com/Zazzop/Csgo-Config-Autoexec",
+      "sources": [
+        "https://github.com/Zazzop/Csgo-Config-Autoexec"
+      ],
+      "verified": true,
+      "date": "2026-12-16",
+      "files": [
+        "crosshair-zazzop.cfg",
+        "viewmodel-zazzop.cfg"
+      ]
+    },
+    {
+      "id": "crosshair-zywoo",
+      "kind": "crosshair",
+      "title": "ZywOo crosshair",
+      "description": "Checked against two sources: the published settings and a crosshair code that decodes to the same values.",
+      "source": "https://prosettings.net/players/zywoo/",
+      "sources": [
+        "https://prosettings.net/players/zywoo/",
+        "https://tinyboost.app/configs/players"
+      ],
+      "verified": true,
+      "date": "2026-12-15",
+      "files": [
+        "crosshair-zywoo.cfg"
+      ],
+      "shareCode": "CS2Rt4R9q329wNbsO5xJAcn9kNyNmtMAYwd9f3xsmsM8NN"
+    },
+    {
+      "id": "crosshair-donk",
+      "kind": "crosshair",
+      "title": "donk crosshair",
+      "description": "Checked against two sources: the published settings and a crosshair code that decodes to the same values.",
+      "source": "https://prosettings.net/players/donk/",
+      "sources": [
+        "https://prosettings.net/players/donk/",
+        "https://tinyboost.app/configs/players"
+      ],
+      "verified": true,
+      "date": "2026-12-31",
+      "files": [
+        "crosshair-donk.cfg"
+      ],
+      "shareCode": "CSGNEeqn4GjWExbuYBxJPx5DsYYqONGV7S3jWGvCB6zeGG"
+    },
+    {
+      "id": "crosshair-ropz",
+      "kind": "crosshair",
+      "title": "ropz crosshair",
+      "description": "Checked against two sources: the published settings and a crosshair code that decodes to the same values.",
+      "source": "https://prosettings.net/players/ropz/",
+      "sources": [
+        "https://prosettings.net/players/ropz/",
+        "https://tinyboost.app/configs/players"
+      ],
+      "verified": true,
+      "date": "2026-12-15",
+      "files": [
+        "crosshair-ropz.cfg"
+      ],
+      "shareCode": "CSUxjvBKxbaTKG5sfdufqzDvzeAiaTuveQmT6XFOvWmvAc"
+    },
+    {
+      "id": "crosshair-m0nesy",
+      "kind": "crosshair",
+      "title": "m0NESY crosshair",
+      "description": "Checked against two sources: the published settings and a crosshair code that decodes to the same values.",
+      "source": "https://prosettings.net/players/m0nesy/",
+      "sources": [
+        "https://prosettings.net/players/m0nesy/",
+        "https://tinyboost.app/configs/players"
+      ],
+      "verified": true,
+      "date": "2026-12-11",
+      "files": [
+        "crosshair-m0nesy.cfg"
+      ],
+      "shareCode": "CSAEKdatyxyWi78fN5TjTKEMyJ3P59VHNqrVAW7yuKT4PF"
+    },
+    {
+      "id": "crosshair-sh1ro",
+      "kind": "crosshair",
+      "title": "sh1ro crosshair",
+      "description": "Checked against two sources: the published settings and a crosshair code that decodes to the same values.",
+      "source": "https://prosettings.net/players/sh1ro/",
+      "sources": [
+        "https://prosettings.net/players/sh1ro/",
+        "https://tinyboost.app/configs/players"
+      ],
+      "verified": true,
+      "date": "2026-12-15",
+      "files": [
+        "crosshair-sh1ro.cfg"
+      ],
+      "shareCode": "CSBxKrcaLUVjhUmOKLuKNiNL9ZnKVo475iaKFOGKEDDO3Z"
+    },
+    {
+      "id": "crosshair-molodoy",
+      "kind": "crosshair",
+      "title": "molodoy crosshair",
+      "description": "Checked against two sources: the published settings and a crosshair code that decodes to the same values.",
+      "source": "https://prosettings.net/players/molodoy/",
+      "sources": [
+        "https://prosettings.net/players/molodoy/",
+        "https://tinyboost.app/configs/players"
+      ],
+      "verified": true,
+      "date": "2026-12-13",
+      "files": [
+        "crosshair-molodoy.cfg"
+      ],
+      "shareCode": "CSh6cDwObZ4jahyG8EJtLvFxpLssOsqXkt4KnrpqoGCySZ"
+    },
+    {
+      "id": "crosshair-flamez",
+      "kind": "crosshair",
+      "title": "flameZ crosshair",
+      "description": "Checked against two sources: the published settings and a crosshair code that decodes to the same values.",
+      "source": "https://prosettings.net/players/flamez/",
+      "sources": [
+        "https://prosettings.net/players/flamez/",
+        "https://tinyboost.app/configs/players"
+      ],
+      "verified": true,
+      "date": "2026-12-15",
+      "files": [
+        "crosshair-flamez.cfg"
+      ],
+      "shareCode": "CSCTWJSVydL9ecJ292AFNuNd7tj4qfJTDzV34iQqryCjhj"
+    },
+    {
+      "id": "crosshair-frozen",
+      "kind": "crosshair",
+      "title": "frozen crosshair",
+      "description": "The two public sources disagree: the crosshair code on tinyboost.app has another colour and no outline. These are the ProSettings values.",
+      "source": "https://prosettings.net/players/frozen/",
+      "sources": [
+        "https://prosettings.net/players/frozen/"
+      ],
+      "verified": false,
+      "date": "2026-12-07",
+      "files": [
+        "crosshair-frozen.cfg"
+      ]
+    },
+    {
+      "id": "crosshair-kscerato",
+      "kind": "crosshair",
+      "title": "KSCERATO crosshair",
+      "description": "Checked against two sources: the published settings and a crosshair code that decodes to the same values.",
+      "source": "https://prosettings.net/players/kscerato/",
+      "sources": [
+        "https://prosettings.net/players/kscerato/",
+        "https://tinyboost.app/configs/players"
+      ],
+      "verified": true,
+      "date": "2026-12-15",
+      "files": [
+        "crosshair-kscerato.cfg"
+      ],
+      "shareCode": "CSOAprQvZsK5zjXAaEp5AV89v46yhxWzYZYwtumE8WnO6O"
+    },
+    {
+      "id": "crosshair-spinx",
+      "kind": "crosshair",
+      "title": "Spinx crosshair",
+      "description": "Checked against two sources: the published settings and a crosshair code that decodes to the same values.",
+      "source": "https://prosettings.net/players/spinx/",
+      "sources": [
+        "https://prosettings.net/players/spinx/",
+        "https://tinyboost.app/configs/players"
+      ],
+      "verified": true,
+      "date": "2026-12-02",
+      "files": [
+        "crosshair-spinx.cfg"
+      ],
+      "shareCode": "CSqvLJtn4UrvzStpGJP9PjwVCYhsA44tkbwDWbeiLZKGhF"
+    },
+    {
+      "id": "crosshair-niko",
+      "kind": "crosshair",
+      "title": "NiKo crosshair",
+      "description": "Checked against two sources: the published settings and a crosshair code that decodes to the same values.",
+      "source": "https://prosettings.net/players/niko/",
+      "sources": [
+        "https://prosettings.net/players/niko/",
+        "https://tinyboost.app/configs/players"
+      ],
+      "verified": true,
+      "date": "2026-12-16",
+      "files": [
+        "crosshair-niko.cfg"
+      ],
+      "shareCode": "CSwXddhGqBrC2XxYXWX3zbDnCz8e3MnDOyhaN7XKRe3Wab"
+    },
+    {
+      "id": "crosshair-s1mple",
+      "kind": "crosshair",
+      "title": "s1mple crosshair",
+      "description": "The two public sources disagree: the crosshair code on tinyboost.app has other sizes and another colour. These are the ProSettings values.",
+      "source": "https://prosettings.net/players/s1mple/",
+      "sources": [
+        "https://prosettings.net/players/s1mple/"
+      ],
+      "verified": false,
+      "date": "2026-12-20",
+      "files": [
+        "crosshair-s1mple.cfg"
+      ]
+    },
+    {
+      "id": "crosshair-zazzop",
+      "kind": "crosshair",
+      "title": "Zazzop crosshair",
+      "description": "Small, static and green, made for 1024x768.",
+      "source": "https://github.com/Zazzop/Csgo-Config-Autoexec",
+      "sources": [
+        "https://github.com/Zazzop/Csgo-Config-Autoexec"
+      ],
+      "verified": true,
+      "date": "2026-12-16",
+      "files": [
+        "crosshair-zazzop.cfg"
+      ]
+    },
+    {
+      "id": "viewmodel-pro",
+      "kind": "viewmodel",
+      "title": "Pro standard",
+      "description": "The position 11 of the 12 players in this library use: weapon far right, as small as CS2 allows.",
+      "source": "https://github.com/Zazzop/Csgo-Config-Autoexec",
+      "sources": [
+        "https://github.com/Zazzop/Csgo-Config-Autoexec"
+      ],
+      "verified": true,
+      "date": "2026-12-16",
+      "files": [
+        "viewmodel-pro.cfg"
+      ]
+    },
+    {
+      "id": "viewmodel-sh1ro",
+      "kind": "viewmodel",
+      "title": "sh1ro",
+      "description": "Like Pro standard, but lower.",
+      "source": "https://prosettings.net/players/sh1ro/",
+      "sources": [
+        "https://prosettings.net/players/sh1ro/"
+      ],
+      "verified": true,
+      "date": "2026-12-15",
+      "files": [
+        "viewmodel-sh1ro.cfg"
+      ]
+    },
+    {
+      "id": "viewmodel-low",
+      "kind": "viewmodel",
+      "title": "Low and forward",
+      "description": "Weapon low, right and pushed forward.",
+      "source": "https://github.com/Zazzop/Csgo-Config-Autoexec",
+      "sources": [
+        "https://github.com/Zazzop/Csgo-Config-Autoexec"
+      ],
+      "verified": true,
+      "date": "2026-12-16",
+      "files": [
+        "viewmodel-low.cfg"
+      ]
+    },
+    {
+      "id": "viewmodel-forward",
+      "kind": "viewmodel",
+      "title": "Pro standard, forward",
+      "description": "Pro standard, pushed forward a little.",
+      "source": "https://github.com/Zazzop/Csgo-Config-Autoexec",
+      "sources": [
+        "https://github.com/Zazzop/Csgo-Config-Autoexec"
+      ],
+      "verified": true,
+      "date": "2026-12-16",
+      "files": [
+        "viewmodel-forward.cfg"
+      ]
+    },
+    {
+      "id": "viewmodel-classic",
+      "kind": "viewmodel",
+      "title": "Close (CS2 default position)",
+      "description": "The position CS2 starts with: weapon close and large.",
+      "source": "https://github.com/Zazzop/Csgo-Config-Autoexec",
+      "sources": [
+        "https://github.com/Zazzop/Csgo-Config-Autoexec"
+      ],
+      "verified": true,
+      "date": "2026-12-16",
+      "files": [
+        "viewmodel-classic.cfg"
+      ]
+    },
+    {
+      "id": "viewmodel-zazzop",
+      "kind": "viewmodel",
+      "title": "Zazzop",
+      "description": "Weapon shifted to the left, low and forward.",
+      "source": "https://github.com/Zazzop/Csgo-Config-Autoexec",
+      "sources": [
+        "https://github.com/Zazzop/Csgo-Config-Autoexec"
+      ],
+      "verified": true,
+      "date": "2026-12-16",
+      "files": [
+        "viewmodel-zazzop.cfg"
+      ]
+    },
+    {
+      "id": "autoexec-competitive",
+      "kind": "autoexec",
+      "title": "Competitive base",
+      "description": "Network rate, console, HUD warnings when something is bad, and no music over footsteps. No key binds. None of it raises FPS.",
+      "source": "https://github.com/Zazzop/Zazzop-CS2-optimizations",
+      "sources": [
+        "https://github.com/Zazzop/Zazzop-CS2-optimizations"
+      ],
+      "verified": true,
+      "date": "2026-12-16",
+      "files": [
+        "autoexec-competitive.cfg"
+      ]
+    },
+    {
+      "id": "autoexec-zazzop",
+      "kind": "autoexec",
+      "title": "Zazzop's autoexec",
+      "description": "Personal: sets sensitivity 2.0, fps_max 300, six key binds, radar zoom, sound and a 50 ms matchmaking limit. The keys that switch crosshairs are not part of it.",
+      "source": "https://github.com/Zazzop/Csgo-Config-Autoexec",
+      "sources": [
+        "https://github.com/Zazzop/Csgo-Config-Autoexec"
+      ],
+      "verified": true,
+      "date": "2026-12-16",
+      "files": [
+        "autoexec-zazzop.cfg"
+      ]
+    }
+  ]
+}
