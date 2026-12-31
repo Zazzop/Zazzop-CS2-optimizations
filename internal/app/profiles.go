@@ -146,10 +146,12 @@ func init() {
 
 // customStepCommands are the commands a custom profile may run. Anything
 // irreversible (debloat, cleanup, repair, device removal) is left out.
+// So are display changes: each one waits for somebody who confirms the picture.
 var customStepCommands = map[string]bool{
 	"windows tweaks apply": true, "windows tweaks defaults": true, "gpu gamemode": true, "gpu hags": true, "gpu hwaccel": true,
 	"cs2 launch set": true, "cs2 autoexec": true, "pro apply": true, "power set": true, "network nic tune": true, "network dns set": true,
 	"system services": true, "system tasks": true, "system startup": true, "system usb": true,
+	"network tcp reset": true, "cs2 config apply": true, "cs2 resolution set": true, "gpu nvidia-profile apply": true,
 }
 
 type customProfile struct {
