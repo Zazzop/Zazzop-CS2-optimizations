@@ -188,7 +188,7 @@ func runReport(c *cli.Ctx, args []string) error {
 
 func reportMarkdown(r Report) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# CS2 Competitive Optimizer report\n\nGenerated %s by cs2opt %s (elevated: %v)\n\n", r.Generated.Format(time.RFC1123), r.Version, r.Elevated)
+	fmt.Fprintf(&b, "# Zazzop CS2 Optimizations report\n\nGenerated %s by cs2opt %s (elevated: %v)\n\n", r.Generated.Format(time.RFC1123), r.Version, r.Elevated)
 	b.WriteString("## Findings\n\n| Severity | Class | Module | Finding | State | Fix |\n|---|---|---|---|---|---|\n")
 	for _, f := range r.Scan.Findings {
 		state := f.Current
