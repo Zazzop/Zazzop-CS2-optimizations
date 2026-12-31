@@ -14,7 +14,7 @@ Register-CsChangeType 'Defender' -Apply {
     try { [void](Get-MpPreference -ErrorAction Stop) } catch { return 'Waiting' }
     Remove-MpPreference -ExclusionPath $Entry.Value -ErrorAction Stop
     'Done'
-} -Validate { param($Entry) $Entry.Type -eq 'Path' } -Text { param($Entry) "Defender exclusion $($Entry.Value)" }
+} -Validate { param($Entry) $Entry.Type -eq 'Path' } -Text { param($Entry) "Defender exclusion $($Entry.Value)" } -View { 'not set'; 'excluded' }
 
 # AppCompatFlags\Layers is a list of flags: "~ RUNASADMIN DISABLEDXMAXIMIZEDWINDOWEDMODE". Adds one, keeps the rest.
 function Merge-CsLayer([string]$Current, [string]$Flag) {

@@ -71,6 +71,17 @@ function Get-CsAppPlan($C, $O, [object[]]$Installed, [object[]]$Provisioned, [ha
 function Get-CsInstalledApps { try { @(Get-AppxPackage -AllUsers -ErrorAction Stop) } catch { @(Get-AppxPackage -ErrorAction SilentlyContinue) } }
 function Get-CsProvisionedApps { try { @(Get-AppxProvisionedPackage -Online -ErrorAction Stop) } catch { @() } }
 
+# What an app on one of the lists is, or nothing.
+function Get-CsAppReason([string]$Name, $Data) {
+    $kinds = [ordered]@{
+        AppxGameBar = 'overlay and recording of Windows, not needed to play'
+        AppxXbox    = 'Xbox app and its sign-in, only games from the Xbox app need it'
+        AppxOem     = 'an offer or a tool that came with the PC'
+        Appx        = 'an extra that came with Windows, back any time from Microsoft Store'
+    }
+    foreach ($k in $kinds.Keys) { if (Test-CsAppListed $Name @(Get-CsAllItems $Data $k)) { return $kinds[$k] } }
+}
+
 function Get-CsAppReport {
     <# One object per installed app: kind, what each profile would do and why. Read-only. #>
     [CmdletBinding()] param([hashtable]$Options = @{})
@@ -91,7 +102,8 @@ function Get-CsAppReport {
             $row[$t] = if ($p -and $p.Action -eq 'Remove') { 'Remove' } else { 'Keep' }
             if ($p -and $p.Why) { $why = $p.Why }
         }
-        $row['Why'] = if ($why) { $why } elseif ($lock.Count) { $lock[0] } else { '' }
+        $known = Get-CsAppReason $g.Name $catalog.WindowsDebloat
+        $row['Why'] = if ($why) { $why } elseif ($lock.Count) { $lock[0] } elseif ($row.Kind -eq 'Protected') { 'Windows or a game needs it: never removed' } elseif ($known) { $known } else { 'not on a list of this tool: never touched' }
         [pscustomobject]$row
     }
 }

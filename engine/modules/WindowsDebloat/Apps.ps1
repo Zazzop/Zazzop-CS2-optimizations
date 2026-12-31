@@ -43,7 +43,7 @@ function Uninstall-CsOneDrive {
 function Invoke-CsApps($State, $C, $O) {
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     $items = New-Object System.Collections.ArrayList
-    function Add-Item([string]$Text, [string]$Status, [string]$Detail) { [void]$items.Add((New-CsResultItem 'Apps' $Text $Status $Detail)) }
+    function Add-Item([string]$Text, [string]$Status, [string]$Detail) { [void]$items.Add((New-CsResultItem 'Apps' $Text $Status $Detail @{ Target = "app $($Text -replace '^(remove|uninstall) ')"; From = 'installed'; To = 'removed'; Note = '' } -Permanent)) }
     if (Test-CsTier $O 'Aggressive') {
         Write-Step 'OneDrive (files that are already on this PC stay in the OneDrive folder)'
         if (Test-CsKeepOneDrive $O) {
@@ -59,6 +59,7 @@ function Invoke-CsApps($State, $C, $O) {
         if ($app.Action -eq 'Blocked') { Add-Item "remove $name" 'Blocked' $app.Why; Write-Bad "blocked by the FACEIT guard: $name"; continue }
         if ($app.Action -eq 'Keep') { Write-Skip "kept: $name ($($app.Why))"; continue }
         if ($script:Preview) { Write-Ok "remove $name"; Add-Item "remove $name" 'Planned' ''; continue }
+        if (Test-CsStopRequested) { break }
         Confirm-CsRestorePoint
         $hit = $false
         foreach ($pkg in $app.Packages) {

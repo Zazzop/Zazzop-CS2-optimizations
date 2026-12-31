@@ -100,7 +100,7 @@ Register-CsChangeType 'TcpRegistry' -Apply { param($Entry) Remove-CsRegValue $En
     $names = if ($Entry.Path -eq $script:TcpipKey) { $tcp.GlobalNames }
     elseif ($Entry.Path -match '^HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces\\\{[0-9A-Fa-f-]{36}\}\z') { $tcp.InterfaceNames }
     @($names) -contains $Entry.Name -and $Entry.Kind -in 'DWord', 'QWord', 'String' -and "$($Entry.Value)" -match '^-?[0-9]{1,10}\z'
-} -Text { param($Entry) "$($Entry.Path)\$($Entry.Name)" }
+} -Text { param($Entry) "$($Entry.Path)\$($Entry.Name)" } -View { param($Entry) "$($Entry.Value)"; 'not set' }
 
 # The changes of -ResetTcp.
 function Get-CsTcpRepairs($Data) {

@@ -5,8 +5,29 @@
 #                                      Waiting (not possible now: adapter not connected, Defender not answering).
 #   Validate  param($Entry, $Catalog)  $true when the entry of a backup is something this tool may have written.
 #   Text      param($Entry)            one line that names the setting.
-function Register-CsChangeType([string]$Name, [scriptblock]$Apply, [scriptblock]$Restore, [scriptblock]$Validate, [scriptblock]$Text) {
-    $script:ChangeTypes[$Name] = @{ Apply = $Apply; Restore = $Restore; Validate = $Validate; Text = $Text }
+#   View      param($Entry, $New)      the old and the new value as two short texts, for a list with columns. Without it
+#                                      they are $Entry.Value and $New.
+function Register-CsChangeType([string]$Name, [scriptblock]$Apply, [scriptblock]$Restore, [scriptblock]$Validate, [scriptblock]$Text, [scriptblock]$View) {
+    $script:ChangeTypes[$Name] = @{ Apply = $Apply; Restore = $Restore; Validate = $Validate; Text = $Text; View = $View }
+}
+
+function ConvertTo-CsValueText($Value) {
+    if ($null -eq $Value) { 'not set' }
+    elseif ($Value -is [byte[]]) { (@($Value | ForEach-Object { $_.ToString('X2') }) -join ' ') }
+    elseif ($Value -is [array]) { $Value -join '; ' }
+    else { "$Value" }
+}
+
+# Target, From and To of a change. A type whose view fails still has its name: a list must never stop a run.
+function Get-CsChangeView($Change) {
+    $view = [pscustomobject]@{ Target = "$($Change.List)"; From = ''; To = ''; Note = "$($Change.Note)" }
+    try {
+        $type = $script:ChangeTypes[$Change.List]
+        $view.Target = "$(& $type.Text $Change.Entry)"
+        if ($type.View) { $view.From, $view.To = @(& $type.View $Change.Entry $Change.New) }
+        else { $view.From = ConvertTo-CsValueText $Change.Entry.Value; $view.To = ConvertTo-CsValueText $Change.New }
+    } catch { Write-Verbose "View of $($Change.List): $($_.Exception.Message)" }
+    $view
 }
 
 # Registry values whose path or name depends on the PC, so the catalog cannot list them. $Test gets the backup entry.
@@ -23,8 +44,10 @@ function Get-CsSteps { <# All steps in the order they run. #> @($script:Steps.Va
 # List   the type, and the backup list the old value belongs to
 # Entry  what goes into that list: enough to put the old value back
 # New    the value to write, for the types that need one
-function New-CsChange([string]$List, $Entry, [string]$Text, $New, [switch]$Quiet) {
-    [pscustomobject]@{ List = $List; Entry = $Entry; Text = $Text; New = $New; Quiet = [bool]$Quiet }
+# LosesData  something is gone for good although the setting itself can be put back
+# Note   what it is and why, for the plan of the app
+function New-CsChange([string]$List, $Entry, [string]$Text, $New, [switch]$Quiet, [switch]$LosesData, [string]$Note) {
+    [pscustomobject]@{ List = $List; Entry = $Entry; Text = $Text; New = $New; Quiet = [bool]$Quiet; LosesData = [bool]$LosesData; Note = $Note }
 }
 
 # Returns nothing when the value is already right.
@@ -52,7 +75,7 @@ function New-CsRegChanges([object[]]$Items) {
     }
 }
 
-function New-CsServiceChange([string]$Name, [switch]$UserTemplate) {
+function New-CsServiceChange([string]$Name, [switch]$UserTemplate, [string]$Note) {
     $key = "HKLM:\SYSTEM\CurrentControlSet\Services\$Name"
     $start = Get-CsRegValue $key 'Start'
     if ($null -eq $start) { return }   # not installed
@@ -60,7 +83,7 @@ function New-CsServiceChange([string]$Name, [switch]$UserTemplate) {
     if ($start -eq 4 -and (-not $UserTemplate -or $flags -eq 0)) { return }
     $entry = [pscustomobject]@{ Name = $Name; Start = $start; UserTemplate = [bool]$UserTemplate; UserServiceFlags = $flags
         Delayed = (Get-CsRegValue $key 'DelayedAutostart') -eq 1 }
-    New-CsChange 'Services' $entry "disable service $Name" $null -Quiet
+    New-CsChange 'Services' $entry "disable service $Name" $null -Quiet -Note $Note
 }
 
 # A few service keys (DPS, TrkWks, WdiServiceHost, WdiSystemHost) are read-only even for administrators.
@@ -102,7 +125,11 @@ Register-CsChangeType 'Registry' -Apply {
     if ($Catalog['_Registry'] -contains "$($Entry.Path)|$($Entry.Name)") { return $true }
     foreach ($test in $script:Restorables) { if (& $test $Entry) { return $true } }
     $false
-} -Text { param($Entry) "$($Entry.Path)\$($Entry.Name)" }
+} -Text { param($Entry) "$($Entry.Path)\$($Entry.Name)" } -View {
+    param($Entry, $New)
+    if ($Entry.Existed) { ConvertTo-CsValueText $Entry.Value } else { 'not set' }
+    ConvertTo-CsValueText $New.Value
+}
 
 Register-CsChangeType 'Services' -Apply {
     param($Entry)
@@ -126,7 +153,11 @@ Register-CsChangeType 'Services' -Apply {
     $names = @(Get-CsAllItems $Catalog.Services 'Services') + @(Get-CsAllItems $Catalog.Services 'UserServices') +
         @(Get-CsAllItems $Catalog.Services 'Groups' | ForEach-Object { $_.Services; $_.UserServices })
     $names -contains $Entry.Name -and ($null -eq $Entry.Start -or [int]$Entry.Start -in 2..4)   # 0 and 1 are drivers
-} -Text { param($Entry) "service $($Entry.Name)" }
+} -Text { param($Entry) "service $($Entry.Name)" } -View {
+    param($Entry)
+    if ($Entry.Start -eq 2 -and $Entry.Delayed) { 'automatic (delayed)' } else { @{ 2 = 'automatic'; 3 = 'manual'; 4 = 'disabled' }[[int]$Entry.Start] }
+    'disabled'
+}
 
 Register-CsChangeType 'Tasks' -Apply {
     param($Entry)
@@ -141,4 +172,4 @@ Register-CsChangeType 'Tasks' -Apply {
     param($Entry, $Catalog)
     if (@(Get-CsAllItems $Catalog.ScheduledTasks 'Tasks') -contains "$($Entry.Path)$($Entry.Name)") { return $true }
     $Entry.Path -eq '\' -and @(Get-CsAllItems $Catalog.ScheduledTasks 'TaskPatterns' | Where-Object { $_ -and $Entry.Name -like $_ }).Count -gt 0
-} -Text { param($Entry) "task $($Entry.Path)$($Entry.Name)" }
+} -Text { param($Entry) "task $($Entry.Path)$($Entry.Name)" } -View { 'enabled'; 'disabled' }

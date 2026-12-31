@@ -26,7 +26,7 @@ function Step-Tasks($C, $O) {
     $lists = Get-CsTaskLists $C $O
     foreach ($t in Get-CsTaskTargets $lists.Names $lists.Patterns) {
         if ($t.State -eq 'Disabled') { continue }
-        New-CsChange 'Tasks' ([pscustomobject]@{ Path = $t.TaskPath; Name = $t.TaskName }) "disable task $($t.TaskPath)$($t.TaskName)" $null
+        New-CsChange 'Tasks' ([pscustomobject]@{ Path = $t.TaskPath; Name = $t.TaskName }) "disable task $($t.TaskPath)$($t.TaskName)" $null -Note (Get-CsTaskPurpose (Get-CsTaskCategory "$($t.TaskPath)$($t.TaskName)" $C) $C)
     }
 }
 
@@ -34,6 +34,11 @@ function Step-Tasks($C, $O) {
 function Get-CsTaskCategory([string]$FullName, $Catalog) {
     foreach ($k in $Catalog.ScheduledTasks.Categories) { if (@($k.Match | Where-Object { $FullName -like $_ }).Count) { return $k.Name } }
     'ThirdParty'
+}
+
+function Get-CsTaskPurpose([string]$Category, $Catalog) {
+    foreach ($k in $Catalog.ScheduledTasks.Categories) { if ($k.Name -eq $Category) { return $k.Why } }
+    'belongs to other software: never touched'
 }
 
 function Get-CsTaskReport {
@@ -46,6 +51,7 @@ function Get-CsTaskReport {
         $full = "$($task.TaskPath)$($task.TaskName)"
         $row = [ordered]@{ Name = $full; Category = Get-CsTaskCategory $full $cat; State = "$($task.State)" }
         foreach ($t in $script:Tiers) { $row[$t] = if (-not (Test-CsTaskListed $task $lists[$t].Names $lists[$t].Patterns)) { 'Leave' } elseif ("$($task.State)" -eq 'Disabled') { 'Off' } else { 'Disable' } }
+        $row['Why'] = Get-CsTaskPurpose $row.Category $cat
         [pscustomobject]$row
     }
 }

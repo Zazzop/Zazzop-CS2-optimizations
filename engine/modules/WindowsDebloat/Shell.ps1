@@ -7,7 +7,7 @@ Register-CsChangeType 'Features' -Apply {
     param($Entry) Enable-WindowsOptionalFeature -Online -FeatureName $Entry -NoRestart -ErrorAction Stop | Out-Null; 'Done'
 } -Validate {
     param($Entry, $Catalog) $Catalog.FACEIT.Guard.AllowedFeatures -contains "$Entry"
-} -Text { param($Entry) "Windows feature $Entry" }
+} -Text { param($Entry) "Windows feature $Entry" } -View { 'enabled'; 'disabled' }
 
 # True when active hours may be set: nobody has chosen any yet.
 function Test-CsActiveHoursFree($Data) {
