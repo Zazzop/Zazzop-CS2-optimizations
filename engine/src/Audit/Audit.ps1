@@ -154,10 +154,10 @@ function Get-CsAuditData {
     $admin = [bool](Test-CsAdmin)
     $os = Get-CimInstance Win32_OperatingSystem
     $procs = @(Get-Process)
-    $startup = try { @(Get-CsStartupEntries | Where-Object { -not $_.Off } | ForEach-Object { $_.Name }) } catch { Write-Verbose "Startup apps not read: $($_.Exception.Message)"; @() }
+    $startup = @(try { Get-CsStartupEntries | Where-Object { -not $_.Off } | ForEach-Object { $_.Name } } catch { Write-Verbose "Startup apps not read: $($_.Exception.Message)" })
     $gpus = @(Get-CsAuditGpus)
     $power = try { Get-CsPowerReport } catch { Write-Verbose "Power plan not read: $(Get-CsErrorText $_)"; $null }
-    $adapters = try { @(Get-CsPhysicalAdapters) } catch { Write-Verbose "Adapters not read: $($_.Exception.Message)"; @() }
+    $adapters = @(try { Get-CsPhysicalAdapters } catch { Write-Verbose "Adapters not read: $($_.Exception.Message)" })
     $displays = @(try { Get-CsDisplays } catch { Write-Verbose "Displays not read: $($_.Exception.Message)" })
     $faceit = @(Get-CsFaceitChecks $c $admin)
     $keys = @(Get-CsAllItems $c.Network 'NicProperties' | ForEach-Object { $_.Keys })
@@ -268,7 +268,8 @@ function Show-CsAuditPrivate {
     $other = Get-CsUserMismatch
     if ($other) { Write-Bad "Signed-in user is $other; this window runs as another account." }
     if (-not (Test-CsAdmin)) { return }
-    $ex = try { @((Get-MpPreference -ErrorAction Stop).ExclusionPath | Where-Object { $_ }) } catch { @() }
+    # @( ) around the whole try: inside it, an empty list would leave the try as nothing at all.
+    $ex = @(try { (Get-MpPreference -ErrorAction Stop).ExclusionPath | Where-Object { $_ } } catch { Write-Verbose "Defender exclusions not read: $($_.Exception.Message)" })
     if ($ex.Count) { Write-Host "  Defender skips $($ex.Count) folder(s): $($ex -join ', ')" }
 }
 

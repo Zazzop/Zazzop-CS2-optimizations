@@ -165,6 +165,22 @@ Describe 'Compare' {
     }
 }
 
+Describe 'Defender exclusions as administrator' {
+    It 'works with <Name>' -ForEach @(
+        @{ Name = 'none'; Paths = $null; Text = '' }
+        @{ Name = 'one'; Paths = 'C:\Games'; Text = 'skips 1 folder(s): C:\Games' }
+        @{ Name = 'two'; Paths = @('C:\A', 'C:\B'); Text = 'skips 2 folder(s): C:\A, C:\B' }
+    ) {
+        Mock -ModuleName ZazzopCS2 Test-CsAdmin { $true }
+        Mock -ModuleName ZazzopCS2 Get-CsUserMismatch { $null }
+        InModuleScope ZazzopCS2 -Parameters @{ Paths = $Paths; Text = $Text } {
+            Mock Get-MpPreference { [pscustomobject]@{ ExclusionPath = $Paths } }
+            $out = (Show-CsAuditPrivate 6>&1 | ForEach-Object { "$_" }) -join "`n"
+            if ($Text) { $out | Should -BeLike "*$Text*" } else { $out | Should -BeNullOrEmpty }
+        }
+    }
+}
+
 Describe 'Read-only' {
     It 'calls no command that changes the system' {
         $asts = @('src\Audit\Audit.ps1', 'modules\FACEIT\FACEIT.ps1', 'src\Validation\Health.ps1' | ForEach-Object { [Management.Automation.Language.Parser]::ParseFile((Join-Path $root $_), [ref]$null, [ref]$null) })
