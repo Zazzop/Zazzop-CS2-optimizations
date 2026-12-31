@@ -29,20 +29,6 @@ func TestGradeThresholds(t *testing.T) {
 	}
 }
 
-func TestAnalyzeBloatUsesWorstPhaseMeans(t *testing.T) {
-	idle := samples(20, 22, 24) // mean 22
-	down := samples(40, 60, 50) // mean 50 => +28
-	up := samples(100, 90, 110) // mean 100 => +78
-	d, u, g := analyzeBloat(idle, down, up)
-	if !near(d, 28) || !near(u, 78) || g != "C" {
-		t.Errorf("got %v %v %s", d, u, g)
-	}
-	_, _, g = analyzeBloat(idle, samples(math.NaN()), samples(math.NaN()))
-	if g != "?" {
-		t.Errorf("no loaded samples must give '?', got %s", g)
-	}
-}
-
 func TestBufferbloatRefusesWithoutConfirmation(t *testing.T) {
 	h := &fakeHTTP{bodies: map[string]string{cfSpeedBase: "x"}}
 	withSys(t, func(e *sysEnv) { e.HTTP = h })

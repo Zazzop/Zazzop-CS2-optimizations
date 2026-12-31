@@ -339,6 +339,24 @@ func (dnsHandler) Validate(e *journal.Entry) error {
 	return a.validate()
 }
 
+// Current implements journal.Inspector. The adapter is found by its GUID:
+// the interface index may change when an adapter is re-enabled.
+func (dnsHandler) Current(_ context.Context, env journal.Env, e *journal.Entry) (any, error) {
+	var a DNSState
+	if err := json.Unmarshal(e.After, &a); err != nil {
+		return nil, err
+	}
+	if err := a.validate(); err != nil {
+		return nil, err
+	}
+	cur, err := readStaticDNS(env.Reg, a.Family, a.GUID)
+	if err != nil {
+		return nil, err
+	}
+	a.Static = cur
+	return a, nil
+}
+
 func (dnsHandler) Revert(ctx context.Context, env journal.Env, e *journal.Entry) error {
 	var b DNSState
 	if err := json.Unmarshal(e.Before, &b); err != nil {
@@ -365,6 +383,7 @@ func runDNSSet(c *cli.Ctx, args []string) error {
 	provider := fs.String("provider", "", "cloudflare | google | quad9 | auto (DHCP)")
 	adapter := fs.Int("adapter", 0, "ifIndex of the adapter (see 'cs2opt network analyze')")
 	ipv6 := fs.Bool("ipv6", false, "also set the provider's IPv6 resolvers")
+	noVerify := fs.Bool("no-verify", false, noVerifyHelp)
 	if err := cli.Parse(fs, args, false); err != nil {
 		return err
 	}
@@ -393,16 +412,39 @@ func runDNSSet(c *cli.Ctx, args []string) error {
 	if err != nil || ss == nil {
 		return err
 	}
+	rep, err := applyChange(c, ss, changeSpec{
+		Name: "DNS servers of " + a.Name, Count: len(states),
+		Apply: func() error {
+			for _, st := range states {
+				before, after := st[0], st[1]
+				target := fmt.Sprintf("DNS %s ifIndex %d (%s)", after.Family, after.IfIndex, a.Name)
+				if err := ss.Do(c, kindDNS, target, before, after, func() error { return applyDNS(c, c.Run, after) }); err != nil {
+					return err
+				}
+			}
+			_, _ = core.PowerShell(c, c.Run, "Clear-DnsClientCache")
+			return nil
+		},
+		Values: func(context.Context) ([]string, error) { return dnsDifferences(c.Reg, states) },
+		Manual: fmt.Sprintf("open the adapter's IPv4 properties (ncpa.cpl) and set DNS to automatic, or run elevated: netsh interface ipv4 set dnsservers name=%d source=dhcp", a.IfIndex),
+	}, !*noVerify)
+	return emitChange(c, rep, dnsNote, err)
+}
+
+// dnsDifferences reads the static servers back from the registry.
+func dnsDifferences(reg core.Registry, states [][2]DNSState) ([]string, error) {
+	var bad []string
 	for _, st := range states {
-		before, after := st[0], st[1]
-		target := fmt.Sprintf("DNS %s ifIndex %d (%s)", after.Family, after.IfIndex, a.Name)
-		if err := ss.Do(c, kindDNS, target, before, after, func() error { return applyDNS(c, c.Run, after) }); err != nil {
-			return err
+		want := st[1]
+		got, err := readStaticDNS(reg, want.Family, want.GUID)
+		if err != nil {
+			return nil, err
+		}
+		if !equalStrings(got, want.Static) {
+			bad = append(bad, fmt.Sprintf("%s DNS is %s, expected %s", want.Family, DNSState{Static: got}, want))
 		}
 	}
-	_, _ = core.PowerShell(c, c.Run, "Clear-DnsClientCache")
-	c.UI.OK("DNS updated on %s. %s", a.Name, dnsNote)
-	return nil
+	return bad, nil
 }
 
 // buildDNSPlan returns the plan and [before, after] pairs to apply.
