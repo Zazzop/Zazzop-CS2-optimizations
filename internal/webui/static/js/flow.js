@@ -7,6 +7,7 @@ import { errorView, jobView, waiting } from './runs.js';
 import { readPlan, planView } from './plan.js';
 import { viewDoc } from './view.js';
 import { lost, strong } from './danger.js';
+import { isNum, num, signed } from './format.js';
 
 const open = new Map(); // job id -> dialog of a change that is still running
 
@@ -141,7 +142,10 @@ export function change(o) {
     const declined = job.state === 'cancelled' && /declined/i.test(job.error || '');
     const warnings = job.log.filter(e => e.kind !== 'step');
     const next = [];
-    if (session) next.push(button(t('undo'), { icon: 'undo', onclick: () => {
+    const effect = job.result?.effect;
+    const worse = Boolean(effect && (effect.verdict === 'worse' || effect.recommendedRollback));
+    // cs2opt has already put everything back when the check after the change failed.
+    if (session && job.result?.outcome !== 'rolled-back') next.push(button(t('undo'), { icon: 'undo', kind: worse ? 'primary' : '', onclick: () => {
       dlg.close();
       undo(session);
     } }));
@@ -151,7 +155,7 @@ export function change(o) {
       : job.state === 'cancelled' ? notice('warning', session ? t('flow.stopped.partial') : t('flow.stopped'), job.question && t('flow.question', { q: job.question }))
         : failed ? notice('critical', job.error || t('err.failed'), session && t('flow.failed.partial'))
           : notice('ok', path === 'rollback' ? t('undo.done') : t('flow.done'), session && t('flow.session', { id: session }));
-    replace(content, head, !failed && measure && h('p', { class: 'dim' }, t('flow.next')), warnings.length > 0 && logLines(warnings), !failed && resultView(job));
+    replace(content, head, effect && effectView(effect), !failed && measure && h('p', { class: 'dim' }, t('flow.next')), warnings.length > 0 && logLines(warnings), !failed && resultView(job));
     footer(...next, closeButton());
   }
 
@@ -159,6 +163,20 @@ export function change(o) {
   dlg.showModal();
   preview();
   return dlg;
+}
+
+/** What a network change did, measured before and after it. */
+function effectView(e) {
+  const kind = { better: 'ok', worse: 'critical' }[e.verdict] || 'info';
+  const words = { better: 'effect.better', worse: 'effect.worse', 'no measurable difference': 'effect.same', 'not measured': 'effect.none' };
+  const v = x => (x?.received > 0 && isNum(x.p50Ms) ? num(x.p50Ms, 1) : t('net.notmeasured'));
+  return h('div', { class: 'stack-in' },
+    notice(kind, h('b', null, words[e.verdict] ? t(words[e.verdict]) : e.verdict), e.summary, kind === 'critical' && t('effect.undo')),
+    e.targets?.length > 0 && table([
+      { label: t('net.target'), get: r => r.label }, { label: t('effect.before'), num: true, get: r => v(r.before) }, { label: t('effect.after'), num: true, get: r => v(r.after) },
+      { label: t('net.change'), num: true, get: r => (isNum(r.deltaMs) ? `${signed(r.deltaMs, 1)} ms` : t('net.notmeasured')) }, { label: t('effect.noise'), num: true, get: r => (isNum(r.noiseMs) ? `${num(r.noiseMs, 1)} ms` : '–') },
+      { label: t('state'), get: r => [words[r.verdict] ? t(words[r.verdict]) : r.verdict, r.reason && h('div', { class: 'faint small' }, r.reason)] },
+    ], e.targets));
 }
 
 /** A new picture must be confirmed, or the old one comes back by itself. */
@@ -192,7 +210,7 @@ function resultView(job) {
   }
   const p = readPlan(doc);
   if (p.known) return fold(t('flow.changes'), planView({ ...p, warnings: [] }, doc, { after: true }));
-  return doc ? fold(t('details'), viewDoc(doc)) : null;
+  return doc ? [doc.outcome && doc.message && h('p', null, doc.message), fold(t('details'), viewDoc({ ...doc, effect: undefined }))] : null;
 }
 
 /** Shows a running job again: its change dialog, or its progress. */

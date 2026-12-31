@@ -2,7 +2,7 @@
 // name-value lists. New commands and new fields appear without extra work.
 import { h, link } from './dom.js';
 import { t } from './i18n.js';
-import { scalar } from './format.js';
+import { bytes, dateTime, isNum, scalar } from './format.js';
 import { kv, table, fold, bullets } from './ui.js';
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -19,7 +19,13 @@ const size = v => `${v.width} × ${v.height}${v.refreshHz ? `, ${scalar(v.refres
 /** Lists of sentences read badly in one line. */
 const isProse = v => Array.isArray(v) && v.some(x => typeof x === 'string' && x.length > 40);
 
-function flat(v) {
+/** "workingSetBytes" -> "Working Set", its value as MB or GB. */
+const isBytes = k => /bytes$/i.test(k);
+const label = k => words(isBytes(k) && !/^bytes$/i.test(k) ? String(k).replace(/_?bytes$/i, '') : k);
+
+function flat(v, key = '') {
+  if (isBytes(key) && isNum(v)) return bytes(v);
+  if (typeof v === 'string' && /^\d{4}-\d\d-\d\dT\d\d:/.test(v)) return dateTime(v);
   if (isProse(v)) return bullets(v);
   if (Array.isArray(v)) return v.length ? v.map(scalar).join(', ') : '–';
   if (typeof v === 'string' && /^https:\/\/\S+$/.test(v)) return link(v);
@@ -30,9 +36,9 @@ function rowsTable(rows) {
   const keys = [...new Set(rows.flatMap(r => Object.keys(r)))];
   const cols = keys.filter(k => rows.some(r => r[k] !== undefined && r[k] !== null && r[k] !== '') && rows.every(r => isFlat(r[k]) || isObj(r[k])));
   return table(cols.slice(0, 12).map(k => ({
-    label: words(k),
+    label: label(k),
     num: rows.every(r => r[k] === undefined || r[k] === null || typeof r[k] === 'number'),
-    get: r => (isSize(r[k]) ? h('span', { class: 'nowrap' }, size(r[k])) : isObj(r[k]) ? short(r[k]) : flat(r[k])),
+    get: r => (isSize(r[k]) ? h('span', { class: 'nowrap' }, size(r[k])) : isObj(r[k]) ? short(r[k]) : flat(r[k], k)),
   })), rows, { tall: rows.length > 14 });
 }
 
@@ -50,7 +56,7 @@ export function viewDoc(doc, depth = 0) {
   const simple = entries.filter(([, v]) => isFlat(v));
   const deep = entries.filter(([, v]) => !isFlat(v));
   return h('div', { class: 'body' },
-    simple.length > 0 && kv(simple.map(([k, v]) => [words(k), flat(v)])),
+    simple.length > 0 && kv(simple.map(([k, v]) => [label(k), flat(v, k)])),
     deep.map(([k, v]) => {
       const title = Array.isArray(v) ? `${words(k)} (${v.length})` : words(k);
       return depth < 1 ? h('div', { class: 'body' }, h('h3', null, title), viewDoc(v, depth + 1)) : fold(title, viewDoc(v, depth + 1));

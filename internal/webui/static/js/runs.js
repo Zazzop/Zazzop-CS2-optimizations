@@ -155,6 +155,7 @@ export function runner({ path, id = '', label, args = () => [], admin = false, r
   else if (keep && finished.has(key)) show(finished.get(key));
   else idle();
   /** Draws the start button again, when what it depends on has changed. */
+  el.launch = launch;
   el.renew = () => el.childElementCount === 1 && idle();
   return el;
 }
