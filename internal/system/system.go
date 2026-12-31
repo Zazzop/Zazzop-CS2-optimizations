@@ -38,6 +38,7 @@ func Commands() []*cli.Command {
 		{Path: "system tasks", Summary: "Scheduled tasks (COM API) with curated safe-to-disable / never-touch lists", Mutates: true, Run: runTasks},
 		{Path: "system services", Summary: "Services: start type (delayed/trigger), dependents, curated changes, protected list", Mutates: true, Run: runServices},
 		{Path: "system processes", Summary: "CPU/GPU/RAM/I-O per process; cs2.exe priority (live or experimental persist)", Mutates: true, Run: runProcesses},
+		{Path: "windows memory", Summary: "RAM, standby list, page file, compression and the largest programs; why no RAM cleaner is needed", Run: runMemory},
 		{Path: "system usb", Summary: "USB controllers, hubs and input devices; per-device power saving", Mutates: true, Run: runUSB},
 		{Path: "system mousetest", Summary: "Measure mouse report rate via Raw Input in a foreground test window", Run: runMouseTest},
 	}
