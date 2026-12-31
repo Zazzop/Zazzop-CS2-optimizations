@@ -7,6 +7,7 @@ import (
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/core"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/cs2"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/display"
+	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/engine"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/gpu"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/hw"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/netx"
@@ -19,7 +20,7 @@ import (
 // modules lists every feature package's command set.
 var modules = []func() []*cli.Command{
 	cs2.Commands, netx.Commands, hw.Commands, gpu.Commands, power.Commands,
-	bench.Commands, display.Commands, win.Commands, system.Commands,
+	bench.Commands, display.Commands, win.Commands, system.Commands, engine.Commands,
 }
 
 func init() {
