@@ -4,22 +4,22 @@
 
 | | |
 |---|---|
-| OS | Windows 10 21H2+ or Windows 11, x64. An ARM64 build exists but has never been run on ARM64 hardware |
+| OS | Windows 10 21H2+ or Windows 11, x64 |
 | Runtime | None. `cs2opt.exe` is a single standalone executable (no Python, Node or .NET) |
-| Rights | Analysis: normal user. Applying changes: **Run as administrator** |
+| Rights | Start it as a normal user. Windows asks for administrator rights when you apply a change. In a terminal, open it as administrator to apply |
 | Optional | [PresentMon](https://github.com/GameTechDev/PresentMon) 2.6.1 for FPS benchmarks (`cs2opt tools fetch presentmon`); NVIDIA driver (includes `nvidia-smi`) for GPU telemetry |
 
 Works in Windows Terminal, PowerShell 5.1/7 and the classic CMD console. Colours are enabled automatically and disabled when output is redirected or `NO_COLOR` is set.
 
 ## Option A: prebuilt executable
 
-1. Download `cs2opt.exe` from the [latest release](https://github.com/Zazzop/CS2-Competitive-Optimizer/releases/latest) and copy it to a folder of your choice, for example `C:\Tools\cs2opt\`.
+1. Download `cs2opt.exe` from the [latest release](https://github.com/Zazzop/Zazzop-CS2-optimizations/releases/latest) and copy it to a folder of your choice, for example `C:\Tools\cs2opt\`.
 2. Check its hash against `SHA256SUMS.txt` from the same release:
    ```powershell
    Get-FileHash C:\Tools\cs2opt\cs2opt.exe -Algorithm SHA256
    ```
 3. Optionally, add the folder to `PATH`: *Settings › System › About › Advanced system settings › Environment Variables*.
-4. Open **Terminal (Admin)** and run `cs2opt` for the menu, or `cs2opt scan`.
+4. Double-click `cs2opt.exe` for the app window. In a terminal, `cs2opt --help` lists every command.
 
 The executable is not code-signed, so SmartScreen may warn on first run. Verify the hash first.
 
@@ -27,10 +27,10 @@ The executable is not code-signed, so SmartScreen may warn on first run. Verify 
 
 ```powershell
 winget install GoLang.Go          # Go 1.26 or newer
-git clone https://github.com/Zazzop/CS2-Competitive-Optimizer.git
-cd CS2-Competitive-Optimizer
-.\build.ps1                       # vet + unit tests + build → bin\cs2opt.exe
-.\build.ps1 -Integration          # additionally run read-only integration tests on this PC
+git clone https://github.com/Zazzop/Zazzop-CS2-optimizations.git
+cd Zazzop-CS2-optimizations
+.\tools\Build.ps1                 # vet + unit tests + build → bin\cs2opt.exe
+.\tools\Build.ps1 -Integration    # additionally run read-only integration tests on this PC
 ```
 
 Manual equivalent:
@@ -45,15 +45,16 @@ go build -trimpath -ldflags "-s -w" -o bin\cs2opt.exe .\cmd\cs2opt
 The same commit and the same Go version give a byte-identical executable:
 
 ```powershell
-git checkout v1.1.0
-.\release.ps1 -VerifyReproducible   # dist\: exe files, source, docs, SHA256SUMS.txt
+git checkout v2.0.0
+.\tools\New-Release.ps1 -VerifyReproducible   # dist\: executable, ZIP, SHA256SUMS.txt
 ```
 
-`dist\BUILDINFO.txt` lists the Go version, commit and dependencies. `cs2opt version` prints the same from the executable itself. `release.ps1` publishes nothing.
+`cs2opt version` prints the Go version, commit and dependencies. `New-Release.ps1` needs PowerShell 7 and publishes nothing.
 
-## Updating from 1.0.0
+## Coming from an older project
 
-Replace `cs2opt.exe`. Configuration, benchmarks and the rollback journal of 1.0.0 are used as they are: changes made with 1.0.0 can be rolled back with 1.1.0. The history folder is created on first use. Scripts that parse `cs2opt optimize --json` must be adapted: it now prints one document instead of several.
+**CS2-Competitive-Optimizer:** replace `cs2opt.exe`. It uses the same folders, so settings, benchmarks and the undo journal stay,
+and older changes can still be undone. Scripts that read `cs2opt optimize --json` must be adapted: it prints one document now.
 
 ## First run
 

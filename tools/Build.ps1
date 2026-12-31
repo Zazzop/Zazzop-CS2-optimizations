@@ -2,9 +2,9 @@
 .SYNOPSIS
   Builds cs2opt.exe (and optionally runs tests) reproducibly.
 .EXAMPLE
-  .\build.ps1            # test + build bin\cs2opt.exe
-  .\build.ps1 -SkipTests
-  .\build.ps1 -Integration   # also run read-only integration tests on this PC
+  .\tools\Build.ps1            # test + build bin\cs2opt.exe
+  .\tools\Build.ps1 -SkipTests
+  .\tools\Build.ps1 -Integration   # also run read-only integration tests on this PC
 #>
 param(
     [switch]$SkipTests,
@@ -12,7 +12,7 @@ param(
     [switch]$Fast   # skip vet (already done by the caller)
 )
 $ErrorActionPreference = 'Stop'
-Set-Location $PSScriptRoot
+Set-Location (Split-Path -Parent $PSScriptRoot)
 $Version = (Get-Content internal\core\VERSION -Raw).Trim()   # single source of truth, embedded by the binary
 
 $go = Get-Command go -ErrorAction SilentlyContinue

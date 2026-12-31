@@ -612,8 +612,8 @@ func (a *App) PrintHelp(w io.Writer, topic []string) {
 		}
 		return
 	}
-	fmt.Fprintf(w, "CS2 Competitive Optimizer %s — measure first, change safely, roll back anything.\n\n", core.Version)
-	fmt.Fprintln(w, "Usage: cs2opt <command> [subcommand] [flags]    (no arguments = interactive menu)")
+	fmt.Fprintf(w, "Zazzop CS2 Optimizations %s — measure first, change safely, roll back anything.\n\n", core.Version)
+	fmt.Fprintln(w, "Usage: cs2opt <command> [subcommand] [flags]    (double-click = app window)")
 	fmt.Fprintln(w, "\nCommand groups:")
 	var gs []string
 	for g := range a.groups {
