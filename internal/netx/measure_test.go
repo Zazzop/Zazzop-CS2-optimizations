@@ -2,6 +2,7 @@ package netx
 
 import (
 	"encoding/json"
+	"math/rand/v2"
 	"net/netip"
 	"strings"
 	"testing"
@@ -37,11 +38,24 @@ func TestCompareSeries(t *testing.T) {
 		"noisy line hides 3 ms":    {wobble(40, 15), wobble(43, 15), verdictSame},
 		"loss appears":             {wobble(40, 1), lossy(1, wobble(40, 1)), verdictWorse},
 		"loss beats lower latency": {wobble(40, 1), lossy(2, wobble(30, 1)), verdictWorse},
-		"jitter appears":           {wobble(40, 0.5), wobble(40, 6), verdictWorse},
-		"dead afterwards":          {wobble(40, 1), constant(-1), verdictWorse},
-		"dead before":              {constant(-1), wobble(40, 1), verdictUnknown},
+		"two lost prove nothing": {wobble(40, 1), func(i int) float64 {
+			if i == 3 || i == 20 {
+				return -1
+			}
+			return wobble(40, 1)(i)
+		}, verdictSame},
+		// Seen on a real line where nothing had changed.
+		"one spike is no jitter": {func(i int) float64 {
+			if i == 7 {
+				return 40
+			}
+			return wobble(1.4, 0.3)(i)
+		}, wobble(1.2, 0.3), verdictSame},
+		"jitter appears":  {wobble(40, 0.5), wobble(40, 6), verdictWorse},
+		"dead afterwards": {wobble(40, 1), constant(-1), verdictWorse},
+		"dead before":     {constant(-1), wobble(40, 1), verdictUnknown},
 		// The line was already getting slower while the first half was measured.
-		"drift is not blamed": {func(i int) float64 { return 40 + float64(i)/5 }, wobble(46, 1), verdictSame},
+		"drift is not blamed": {func(i int) float64 { return wobble(40, 1)(i) + float64(i)/5 }, wobble(46, 1), verdictSame},
 	} {
 		r := compareSeries("x", "host", timed(effectProbes, tt.before), timed(effectProbes, tt.after))
 		if r.Verdict != tt.want {
@@ -50,6 +64,40 @@ func TestCompareSeries(t *testing.T) {
 	}
 	if r := compareSeries("dns", "dns", nil, nil); r.Verdict != verdictUnknown || r.DeltaMs != nil {
 		t.Errorf("nothing measured: %+v", r)
+	}
+}
+
+// On a line with random delay and spikes nothing may be claimed when nothing
+// changed, and a real change of 8 ms must still be found.
+func TestCompareSeriesOnRandomLines(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	line := func(base float64) []Sample {
+		return timed(effectProbes, func(int) float64 {
+			v := base + rng.ExpFloat64()*2
+			if rng.Float64() < 0.05 {
+				v += 20 + rng.Float64()*80
+			}
+			if rng.Float64() < 0.005 {
+				return -1
+			}
+			return v
+		})
+	}
+	const n = 3000
+	falseClaims, missed := 0, 0
+	why := map[string]int{}
+	for range n {
+		if r := compareSeries("x", "host", line(40), line(40)); r.Verdict != verdictSame {
+			falseClaims++
+			why[strings.Fields(r.Reason)[1]]++
+		}
+		if compareSeries("x", "host", line(40), line(48)).Verdict != verdictWorse {
+			missed++
+		}
+	}
+	t.Logf("of %d: %d false claims %v, %d missed", n, falseClaims, why, missed)
+	if falseClaims > n/50 || missed > n/50 {
+		t.Errorf("of %d: %d false claims, %d missed", n, falseClaims, missed)
 	}
 }
 

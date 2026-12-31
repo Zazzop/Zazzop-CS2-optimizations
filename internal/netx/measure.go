@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"net/netip"
+	"sort"
 	"strings"
 	"time"
 
@@ -19,7 +20,9 @@ const (
 	effectProbes   = 30
 	effectInterval = 100 * time.Millisecond
 	effectSettle   = 3 * time.Second // after an adapter restart
-	minNoiseMs     = 0.5             // what a ping from user mode can tell apart
+	// The medians of 30 pings moved by up to 0.85 ms within one minute on a
+	// quiet cable line where nothing was changed, so less proves nothing.
+	minNoiseMs = 2.0
 )
 
 const (
@@ -107,11 +110,36 @@ func (m *effectMeter) finish(ctx context.Context, session string) *Effect {
 	return e
 }
 
-// medianSpread is three standard errors of the median (1.253 sd / sqrt(n)
-// each), which chance alone exceeds a few times in a thousand.
-func medianSpread(a, b Stats) float64 {
-	se := func(s Stats) float64 { return 1.253 * s.StdDev / math.Sqrt(float64(s.Received)) }
-	return 3 * math.Hypot(se(a), se(b))
+// medianNoise is how far chance alone moves the median: half the width of its
+// three sigma interval, taken from the ranks. It needs no assumption about the
+// distribution, so one spike does not widen it. v is sorted.
+func medianNoise(v []float64) float64 {
+	w := 150 / math.Sqrt(float64(len(v)))
+	return (Percentile(v, min(50+w, 100)) - Percentile(v, max(50-w, 0))) / 2
+}
+
+// answerTimes returns the round trips and the steps from one answer to the
+// next, both sorted.
+func answerTimes(s []Sample) (rtt, steps []float64) {
+	for _, x := range s {
+		if !x.OK {
+			continue
+		}
+		if len(rtt) > 0 {
+			steps = append(steps, math.Abs(x.RTT-rtt[len(rtt)-1]))
+		}
+		rtt = append(rtt, x.RTT)
+	}
+	sort.Float64s(rtt)
+	sort.Float64s(steps)
+	return rtt, steps
+}
+
+// lossRose: three more lost probes on a clean line. On a line that loses some
+// anyway, more than chance explains.
+func lossRose(before, after int) bool {
+	more := after - before
+	return more >= 3 && (before == 0 || float64(more) >= 2*math.Sqrt(float64(before+after)))
 }
 
 func compareSeries(label, kind string, before, after []Sample) EffectRow {
@@ -122,8 +150,9 @@ func compareSeries(label, kind string, before, after []Sample) EffectRow {
 		r.Reason = "too few answers before the change"
 		return r
 	}
+	lost := fmt.Sprintf("%d of %d probes lost, %d before", lostAfter, b.Sent, lostBefore)
 	if b.Received < minBaseline {
-		r.Verdict, r.Reason = verdictWorse, fmt.Sprintf("%d of %d probes lost, %d before", lostAfter, b.Sent, lostBefore)
+		r.Verdict, r.Reason = verdictWorse, lost
 		return r
 	}
 	// How far the line moved by itself within the first measurement.
@@ -132,23 +161,35 @@ func compareSeries(label, kind string, before, after []Sample) EffectRow {
 	if h1.Valid() && h2.Valid() {
 		drift = 2 * math.Abs(h1.P50-h2.P50)
 	}
-	noise := max(minNoiseMs, medianSpread(a, b), drift)
+	rttA, stepsA := answerTimes(before)
+	rttB, stepsB := answerTimes(after)
+	noise := max(minNoiseMs, math.Hypot(medianNoise(rttA), medianNoise(rttB)), drift)
 	delta := b.P50 - a.P50
 	r.DeltaMs, r.NoiseMs = optional(delta), optional(noise)
-	jitter, jitterNoise := b.Jitter-a.Jitter, max(1, a.Jitter)
+	// The median step, not jitterMs: that is a mean, so a single spike moves it
+	// and would find a change on every line.
+	jitA, jitB := Percentile(stepsA, 50), Percentile(stepsB, 50)
+	jitter := fmt.Sprintf("usual jitter %.1f ms, %.1f ms before", jitB, jitA)
+	jitDelta, jitNoise := jitB-jitA, max(minNoiseMs, math.Hypot(medianNoise(stepsA), medianNoise(stepsB)))
+	if kind == "dns" {
+		jitDelta = 0 // the names of a DNS test differ by themselves
+	}
 	switch {
-	case lostAfter-lostBefore >= 2:
-		r.Verdict, r.Reason = verdictWorse, fmt.Sprintf("%d of %d probes lost, %d before", lostAfter, b.Sent, lostBefore)
+	case lossRose(lostBefore, lostAfter):
+		r.Verdict, r.Reason = verdictWorse, lost
 	case delta > noise:
 		r.Verdict, r.Reason = verdictWorse, fmt.Sprintf("%.1f ms slower (noise %.1f ms)", delta, noise)
-	case jitter > jitterNoise:
-		r.Verdict, r.Reason = verdictWorse, fmt.Sprintf("jitter %.1f ms, %.1f ms before", b.Jitter, a.Jitter)
+	case jitDelta > jitNoise:
+		r.Verdict, r.Reason = verdictWorse, jitter
 	case delta < -noise:
 		r.Verdict, r.Reason = verdictBetter, fmt.Sprintf("%.1f ms faster (noise %.1f ms)", -delta, noise)
-	case jitter < -max(1, a.Jitter/2):
-		r.Verdict, r.Reason = verdictBetter, fmt.Sprintf("jitter %.1f ms, %.1f ms before", b.Jitter, a.Jitter)
+	case jitDelta < -jitNoise:
+		r.Verdict, r.Reason = verdictBetter, jitter
 	default:
-		r.Verdict, r.Reason = verdictSame, fmt.Sprintf("%+.1f ms, less than the noise of %.1f ms", delta, noise)
+		r.Verdict, r.Reason = verdictSame, fmt.Sprintf("%+.1f ms, this measurement proves only more than %.1f ms", delta, noise)
+		if lostAfter != lostBefore {
+			r.Reason += "; " + lost + ", too few to judge"
+		}
 	}
 	return r
 }
@@ -192,12 +233,15 @@ func dnsLookups(c *cli.Ctx, ifIndex uint32) func(ctx context.Context) []Sample {
 			return nil
 		}
 		var out []Sample
-		for range 3 {
+		for round := range 4 {
 			for _, n := range popularNames {
 				if ctx.Err() != nil {
 					return out
 				}
 				a, err := sys.DNS.Query(ctx, server, n, 2*time.Second)
+				if round == 0 {
+					continue // fills the cache of the server, which would favour the second measurement
+				}
 				out = append(out, Sample{Seq: len(out), OK: err == nil && a.RCode == 0, RTT: ms(a.RTT)})
 			}
 		}
