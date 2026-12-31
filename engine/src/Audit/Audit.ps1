@@ -191,7 +191,7 @@ function Get-CsAuditData {
                     [pscustomobject]@{ Keyword = $_.RegistryKeyword; Name = $_.DisplayName; Value = "$($_.DisplayValue)" } })
             }
         })
-        Settings      = @(Get-CsSettingChecks $displays)
+        Settings      = @(Get-CsSettingChecks $displays) + @(Get-CsSvchostCheck $os.TotalVisibleMemorySize)
         Faceit        = $faceit
         Verdict       = Get-CsFaceitVerdict $faceit $admin
     }

@@ -384,6 +384,46 @@ Describe 'Things in use' {
     }
 }
 
+Describe 'svchost processes' {
+    BeforeAll {
+        InModuleScope ZazzopCS2 {
+            function script:New-TestHosted([string]$Name, [int]$Id, [string]$HostKey = 'netsvcs', [switch]$Own, [switch]$NoSplit) {
+                [pscustomobject]@{ Name = $Name; ProcessId = $Id; Own = [bool]$Own; NoSplit = [bool]$NoSplit; Host = $HostKey }
+            }
+        }
+    }
+    It 'counts them, and how many are left when services share' {
+        InModuleScope ZazzopCS2 {
+            $c = Measure-CsSvchost @((New-TestHosted 'a' 1), (New-TestHosted 'b' 2), (New-TestHosted 'c' 3), (New-TestHosted 'd' 4 'other'))
+            "$($c.Now) $($c.Grouped) $($c.Split)" | Should -Be '4 2 True'
+            $c = Measure-CsSvchost @((New-TestHosted 'a' 1), (New-TestHosted 'b' 1), (New-TestHosted 'c' 1), (New-TestHosted 'd' 4 'other'))
+            "$($c.Now) $($c.Grouped) $($c.Split)" | Should -Be '2 2 False'
+        }
+    }
+    It 'knows services that never share, and services that always do' {
+        InModuleScope ZazzopCS2 {
+            (Measure-CsSvchost @((New-TestHosted 'a' 1 -Own), (New-TestHosted 'b' 2 -Own), (New-TestHosted 'c' 3))).Grouped | Should -Be 3
+            (Measure-CsSvchost @((New-TestHosted 'RpcSs' 1 'rpcss' -NoSplit), (New-TestHosted 'RpcEptMapper' 1 'rpcss' -NoSplit))).Split | Should -BeNullOrEmpty
+            (Measure-CsSvchost @()).Now | Should -Be 0
+        }
+    }
+    It 'threshold <Value> with 16 GB groups: <Expected>' -ForEach @(
+        @{ Value = $null; Expected = $false }, @{ Value = 3670016; Expected = $false }, @{ Value = 'text'; Expected = $false }
+        @{ Value = -1; Expected = $true }, @{ Value = 4294967295; Expected = $true }, @{ Value = 33554432; Expected = $true }   # -1: 0xFFFFFFFF as the registry returns it
+    ) {
+        InModuleScope ZazzopCS2 -Parameters $_ { Test-CsGroupingSet $Value 16561496 | Should -Be $Expected }
+    }
+    It 'set <Set>, apart <Split>: <Status>' -ForEach @(
+        @{ Set = $true; Split = $true; Status = 'warn'; Text = 'Choose Restart' }, @{ Set = $true; Split = $false; Status = 'ok'; Text = '60, grouped' }
+        @{ Set = $false; Split = $true; Status = 'ok'; Text = 'about 25' }, @{ Set = $false; Split = $false; Status = 'ok'; Text = 'next restart' }, @{ Set = $true; Split = $null; Status = 'skip'; Text = 'not readable' }
+    ) {
+        InModuleScope ZazzopCS2 -Parameters $_ {
+            $c = New-CsSvchostCheck $Set ([pscustomobject]@{ Now = 60; Grouped = 25; Split = $Split })
+            $c.Status | Should -Be $Status; $c.Detail | Should -Match $Text
+        }
+    }
+}
+
 Describe 'Startup and privacy' {
     It 'startup entry "<Name>": stays = <Stays>' -TestCases @(
         @{ Name = 'Adobe Creative Cloud'; Stays = $false }, @{ Name = 'Creative App'; Stays = $true }, @{ Name = 'LoginHelper'; Stays = $false }, @{ Name = 'Logitech G HUB'; Stays = $true }

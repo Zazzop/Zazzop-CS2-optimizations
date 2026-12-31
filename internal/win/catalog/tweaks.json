@@ -696,6 +696,33 @@
     ]
   },
   {
+    "id": "search-window-off",
+    "title": "Search window off (policy)",
+    "category": "background",
+    "class": "E",
+    "profile": "advanced",
+    "description": "ADMX 'Fully disable Search UI' (DisableSearch=1).",
+    "reason": "Search keeps SearchHost.exe and several WebView2 processes open, also while a game runs.",
+    "impact": "Fewer background processes. How many go away was not measured, and no FPS gain is known.",
+    "risks": "Typing in Start, Win+S and the Search button stop working; apps are opened from the Start menu list. File Explorer keeps its own search box.",
+    "hardwareDependent": false,
+    "requiresAdmin": true,
+    "requiresReboot": true,
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-search"
+    ],
+    "confidence": "low",
+    "registry": [
+      {
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search",
+        "name": "DisableSearch",
+        "type": "DWORD",
+        "value": 1
+      }
+    ]
+  },
+  {
     "id": "suggested-content-autoinstall-off",
     "title": "Promoted app auto-install and suggestions off",
     "category": "background",

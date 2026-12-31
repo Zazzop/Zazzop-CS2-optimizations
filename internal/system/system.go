@@ -36,7 +36,7 @@ func Commands() []*cli.Command {
 	return []*cli.Command{
 		{Path: "system info", Summary: "Inventory: Windows, CPU, GPU, RAM, board/BIOS, disks, network, drivers; shows what changed since the last run", Run: runInfo},
 		{Path: "system startup", Summary: "Startup apps (Run keys, folders) with Task Manager state and publisher; reversible disable", Mutates: true, Run: runStartup},
-		{Path: "system background", Summary: "Software of other companies that starts with Windows: memory, processor time, switch off by name", Usage: backgroundUsage, Mutates: true, Run: runBackground},
+		{Path: "windows background", Summary: "Software of other companies that starts with Windows: memory, processor time, switch off by name", Usage: backgroundUsage, Mutates: true, Run: runBackground},
 		{Path: "system tasks", Summary: "Scheduled tasks (COM API) with curated safe-to-disable / never-touch lists", Mutates: true, Run: runTasks},
 		{Path: "system services", Summary: "Services: start type (delayed/trigger), dependents, curated changes, protected list", Mutates: true, Run: runServices},
 		{Path: "system processes", Summary: "CPU/GPU/RAM/I-O per process; cs2.exe priority (live or experimental persist)", Mutates: true, Run: runProcesses},

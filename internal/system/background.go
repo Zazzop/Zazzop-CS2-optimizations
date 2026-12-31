@@ -18,9 +18,9 @@ import (
 
 const backgroundUsage = "Software of other companies that starts with Windows, with the memory and processor time it uses now.\n" +
 	"No profile switches these off: only what you name with --disable changes, and a rollback switches it on again.\n" +
-	"  cs2opt system background                                        list\n" +
-	"  cs2opt system background --disable \"service:AnyDesk\"            preview\n" +
-	"  cs2opt system background --disable \"AnyDesk; Spotify\" --apply   by name, several with a semicolon\n" +
+	"  cs2opt windows background                                        list\n" +
+	"  cs2opt windows background --disable \"service:AnyDesk\"            preview\n" +
+	"  cs2opt windows background --disable \"AnyDesk; Spotify\" --apply   by name, several with a semicolon\n" +
 	"Anti-cheat, drivers, security, VPN, backup and update programs are refused."
 
 // Startup tasks of Store apps. State is a StartupTaskState: 2 is on, 1 is
@@ -48,7 +48,7 @@ type BackgroundItem struct {
 	service winsvc.Service
 }
 
-// BackgroundReport is the result of `system background`.
+// BackgroundReport is the result of `windows background`.
 type BackgroundReport struct {
 	Items []BackgroundItem `json:"items"`
 	Free  int              `json:"canSwitchOff"`
@@ -264,7 +264,7 @@ func storeTasks(reg core.Registry) []storeTask {
 }
 
 func runBackground(c *cli.Ctx, args []string) error {
-	fs := c.Flags("system background", "")
+	fs := c.Flags("windows background", "")
 	disable := fs.String("disable", "", "switch these off: keys or names from the list, with a semicolon in between")
 	if err := cli.Parse(fs, args, false); err != nil {
 		return err
@@ -305,7 +305,7 @@ func runBackground(c *cli.Ctx, args []string) error {
 			u.Table([]string{"PROGRAM", "RAM", "CPU", "WHY"}, kept)
 		}
 		u.Info("CPU: average share of one core since the program started. Free memory alone does not raise FPS; a program that keeps the processor busy can cost some.")
-		u.Info("switch off with: cs2opt system background --disable \"KEY\"")
+		u.Info("switch off with: cs2opt windows background --disable \"KEY\"")
 	})
 }
 
@@ -332,7 +332,7 @@ func pickBackground(items []BackgroundItem, wanted string) ([]BackgroundItem, er
 			}
 		}
 		if n == 0 {
-			return nil, fmt.Errorf("%w: %q is not among the programs that start with Windows (see: cs2opt system background)", cli.ErrUsage, w)
+			return nil, fmt.Errorf("%w: %q is not among the programs that start with Windows (see: cs2opt windows background)", cli.ErrUsage, w)
 		}
 	}
 	if len(out) == 0 {
@@ -385,7 +385,7 @@ func (x BackgroundItem) disable(c *cli.Ctx, ss *journal.Session) error {
 	return err
 }
 
-// validOther checks the journal entry of a service that `system background`
+// validOther checks the journal entry of a service that `windows background`
 // switched off: it can only go back to automatic, and never touches a service
 // that this tool protects.
 func validOther(s svcState) error {

@@ -88,7 +88,7 @@
             'NcbService'                                              # Store apps get no live connection: chat and mail apps from the Store miss messages while closed
         )
         Registry = @(
-            # svchost grouping: ~70 svchost.exe become ~20. Fewer processes, NOT more FPS: services share a process
+            # svchost grouping: on two PCs that were looked at, 87 and 92 svchost.exe would become about 45. Fewer processes, NOT more FPS: services share a process
             # again, so one crash takes several down and they are less isolated from each other.
             @{ Path = 'HKLM:\SYSTEM\CurrentControlSet\Control'; Name = 'SvcHostSplitThresholdInKB'; Kind = 'DWord'; Value = 0xFFFFFFFF }
         )
