@@ -31,6 +31,7 @@ type TelemetryPoint struct {
 	CPUBaseMHz float64   `json:"cpuFreqMhz"`
 	CPUEffMHz  float64   `json:"cpuEffectiveMhz"` // Frequency × %Performance / 100 (derived)
 	MemAvailMB float64   `json:"memAvailMb"`
+	MemUsedMB  float64   `json:"memUsedMb"` // physical memory of the whole PC minus MemAvailMB
 	GPUUtil    float64   `json:"gpuUtilPct"`
 	GPUTempC   float64   `json:"gpuTempC"`
 	GPUClock   float64   `json:"gpuClockMhz"`
@@ -45,6 +46,8 @@ type TelemetrySummary struct {
 	CPUUtilAvg   float64 `json:"cpuUtilAvgPct"`
 	CPUEffMHzAvg float64 `json:"cpuEffectiveMhzAvg"`
 	MemAvailMin  float64 `json:"memAvailMinMb"`
+	MemUsedAvg   float64 `json:"memUsedAvgMb"`
+	MemUsedMax   float64 `json:"memUsedMaxMb"`
 	GPUUtilAvg   float64 `json:"gpuUtilAvgPct"`
 	GPUTempMax   float64 `json:"gpuTempMaxC"`
 	GPUClockAvg  float64 `json:"gpuClockAvgMhz"`
@@ -98,12 +101,14 @@ func startSampler(c *cli.Ctx, every time.Duration) *sampler {
 		if q == nil {
 			return
 		}
+		total := physicalMemoryMB()
 		t := time.NewTicker(every)
 		defer t.Stop()
 		for {
 			p := nanPoint(time.Now())
 			if v, err := q.Sample(); err == nil {
 				p.CPUUtil, p.CPUPerfPct, p.CPUBaseMHz, p.MemAvailMB = get(v, ctrCPUUtil), get(v, ctrCPUPerf), get(v, ctrCPUFreq), get(v, ctrMemAvail)
+				p.MemUsedMB = total - p.MemAvailMB
 				if !math.IsNaN(p.CPUBaseMHz) && !math.IsNaN(p.CPUPerfPct) {
 					p.CPUEffMHz = p.CPUBaseMHz * p.CPUPerfPct / 100
 				}
@@ -125,7 +130,7 @@ func startSampler(c *cli.Ctx, every time.Duration) *sampler {
 
 func nanPoint(t time.Time) TelemetryPoint {
 	n := math.NaN()
-	return TelemetryPoint{Time: t, CPUUtil: n, CPUPerfPct: n, CPUBaseMHz: n, CPUEffMHz: n, MemAvailMB: n,
+	return TelemetryPoint{Time: t, CPUUtil: n, CPUPerfPct: n, CPUBaseMHz: n, CPUEffMHz: n, MemAvailMB: n, MemUsedMB: n,
 		GPUUtil: n, GPUTempC: n, GPUClock: n, GPUPowerW: n, VRAMUsed: n}
 }
 
@@ -196,6 +201,8 @@ func SummarizeTelemetry(ps []TelemetryPoint) TelemetrySummary {
 		CPUUtilAvg:   avg(func(p TelemetryPoint) float64 { return p.CPUUtil }),
 		CPUEffMHzAvg: avg(func(p TelemetryPoint) float64 { return p.CPUEffMHz }),
 		MemAvailMin:  ext(func(p TelemetryPoint) float64 { return p.MemAvailMB }, false),
+		MemUsedAvg:   avg(func(p TelemetryPoint) float64 { return p.MemUsedMB }),
+		MemUsedMax:   ext(func(p TelemetryPoint) float64 { return p.MemUsedMB }, true),
 		GPUUtilAvg:   avg(func(p TelemetryPoint) float64 { return p.GPUUtil }),
 		GPUTempMax:   ext(func(p TelemetryPoint) float64 { return p.GPUTempC }, true),
 		GPUClockAvg:  avg(func(p TelemetryPoint) float64 { return p.GPUClock }),
@@ -211,11 +218,11 @@ func telemetryCSV(ps []TelemetryPoint) ([]string, [][]string) {
 		}
 		return strconv.FormatFloat(v, 'f', 2, 64)
 	}
-	h := []string{"time", "cpu_util_pct", "cpu_perf_pct", "cpu_freq_mhz", "cpu_effective_mhz", "mem_avail_mb", "gpu_util_pct", "gpu_temp_c", "gpu_clock_mhz", "gpu_power_w", "vram_used_mib", "gpu_limiters"}
+	h := []string{"time", "cpu_util_pct", "cpu_perf_pct", "cpu_freq_mhz", "cpu_effective_mhz", "mem_avail_mb", "gpu_util_pct", "gpu_temp_c", "gpu_clock_mhz", "gpu_power_w", "vram_used_mib", "gpu_limiters", "mem_used_mb"}
 	var rows [][]string
 	for _, p := range ps {
 		rows = append(rows, []string{p.Time.Format(time.RFC3339Nano), f(p.CPUUtil), f(p.CPUPerfPct), f(p.CPUBaseMHz), f(p.CPUEffMHz),
-			f(p.MemAvailMB), f(p.GPUUtil), f(p.GPUTempC), f(p.GPUClock), f(p.GPUPowerW), f(p.VRAMUsed), p.GPULimits})
+			f(p.MemAvailMB), f(p.GPUUtil), f(p.GPUTempC), f(p.GPUClock), f(p.GPUPowerW), f(p.VRAMUsed), p.GPULimits, f(p.MemUsedMB)})
 	}
 	return h, rows
 }

@@ -1,9 +1,18 @@
 # Runs steps: read the PC, ask the guard, save the old values, change, verify FACEIT readiness.
 
-# One line of the run report.
-function New-CsResultItem([string]$Step, [string]$Text, [ValidateSet('Planned', 'Done', 'Failed', 'Blocked')][string]$Status, [string]$Detail) {
-    [pscustomobject]@{ Step = $Step; Text = $Text; Status = $Status; Detail = $Detail }
+# One line of the run report. $View: Target, From, To and Note (Get-CsChangeView). Permanent: Restore does not bring it back.
+function New-CsResultItem([string]$Step, [string]$Text, [ValidateSet('Planned', 'Done', 'Failed', 'Blocked')][string]$Status, [string]$Detail, $View, [switch]$Permanent) {
+    if (-not $View) { $View = @{ Target = $Text; From = ''; To = ''; Note = '' } }
+    [pscustomobject]@{ Step = $Step; Text = $Text; Status = $Status; Detail = $Detail; Target = $View.Target; From = $View.From; To = $View.To; Note = $View.Note; Permanent = [bool]$Permanent }
 }
+
+function New-CsChangeItem([string]$Step, $Change, [string]$Status, [string]$Detail) {
+    New-CsResultItem $Step $Change.Text $Status $Detail (Get-CsChangeView $Change) -Permanent:([bool]$Change.LosesData)
+}
+
+# The app window asks a run to stop by creating a file. A run stops only between two changes: killing the process
+# would leave one half done and skip the FACEIT comparison at the end.
+function Test-CsStopRequested { [bool]$script:StopFile -and [System.IO.File]::Exists($script:StopFile) }
 
 # Runs one step: list the changes, drop what the guard refuses, save the old values, then change. Returns the result items.
 function Invoke-CsStep([string]$Step, $State, $Catalog, $Options) {
@@ -15,12 +24,12 @@ function Invoke-CsStep([string]$Step, $State, $Catalog, $Options) {
     foreach ($c in $planned) {
         $why = Get-CsBlockReason $c $Catalog
         if ($why) {
-            [void]$items.Add((New-CsResultItem $Step $c.Text 'Blocked' $why))
+            [void]$items.Add((New-CsChangeItem $Step $c 'Blocked' $why))
             Write-Bad "blocked by the FACEIT guard: $($c.Text) ($why)"
         } else { [void]$changes.Add($c) }
     }
     if ($script:Preview) {
-        foreach ($c in $changes) { Write-Ok $c.Text; [void]$items.Add((New-CsResultItem $Step $c.Text 'Planned' '')) }
+        foreach ($c in $changes) { Write-Ok $c.Text; [void]$items.Add((New-CsChangeItem $Step $c 'Planned' '')) }
         Write-Host "  $($changes.Count) change(s) planned" -ForegroundColor White
     } else {
         if ($changes.Count) {
@@ -28,25 +37,26 @@ function Invoke-CsStep([string]$Step, $State, $Catalog, $Options) {
             foreach ($c in $changes) { [void]$State.($c.List).Add($c.Entry) }
             Save-CsState $State   # on the disk before the first change
         }
-        $done = 0; $failed = 0
+        $done = 0; $failed = 0; $stopped = 0
         foreach ($c in $changes) {
+            if (Test-CsStopRequested) { $State.($c.List).Remove($c.Entry); $stopped++; continue }
             try {
                 Invoke-CsChange $c | Out-Null
                 $done++
-                [void]$items.Add((New-CsResultItem $Step $c.Text 'Done' ''))
+                [void]$items.Add((New-CsChangeItem $Step $c 'Done' ''))
                 if (-not $c.Quiet) { Write-Ok $c.Text }
             } catch {
                 $failed++
                 $State.($c.List).Remove($c.Entry)   # not changed, so nothing to undo
-                [void]$items.Add((New-CsResultItem $Step $c.Text 'Failed' (Get-CsErrorText $_)))
+                [void]$items.Add((New-CsChangeItem $Step $c 'Failed' (Get-CsErrorText $_)))
                 Write-Bad "failed: $($c.Text) ($(Get-CsErrorText $_))"
             }
         }
-        if ($failed) {
+        if ($failed -or $stopped) {
             if (@($script:ChangeTypes.Keys | Where-Object { $State.$_.Count }).Count -or $State.AppxRemoved.Count) { Save-CsState $State }
             else { Remove-Item -LiteralPath $State.File -Force }   # nothing at all was changed in this run
         }
-        Write-Ok "$done change(s) made$(if ($failed) { ", $failed failed" })"
+        Write-Ok "$done change(s) made$(if ($failed) { ", $failed failed" })$(if ($stopped) { ", $stopped not made: stopped" })"
     }
     Write-CsDuration $Step $clock.Elapsed.TotalSeconds $readTime
     $items
@@ -103,7 +113,7 @@ function Invoke-CsRun {
       -Options  Tier plus the switches of the steps, for example KeepPrinter, KeepBluetooth, KeepWifi, KeepOneDrive,
                 KeepStartup, DefenderExclusion, Hags. They win over the options of the profile.
       -Preview  read-only; prints what would change and writes nothing.
-      Returns one object: Changed, Failed, Blocked, FailedSteps, Items, Backup, Log, FaceitBefore, FaceitAfter, FaceitWorse.
+      Returns one object: Changed, Failed, Blocked, Stopped, FailedSteps, Items, Backup, Log, FaceitBefore, FaceitAfter, FaceitWorse.
     #>
     [CmdletBinding()]
     param([Alias('Profile')][string]$ProfileName, [string[]]$Steps, [hashtable]$Options = @{}, [switch]$Preview)
@@ -129,7 +139,7 @@ function Invoke-CsRun {
     $script:Preview = [bool]$Preview
     $script:HwCache = @{}
     $result = [pscustomobject]@{
-        Profile = $ProfileName; Tier = Get-CsTier $opt; Preview = [bool]$Preview; Started = (Get-Date).ToString('s'); Changed = 0; Failed = 0; Blocked = 0
+        Profile = $ProfileName; Tier = Get-CsTier $opt; Preview = [bool]$Preview; Started = (Get-Date).ToString('s'); Changed = 0; Failed = 0; Blocked = 0; Stopped = $false
         FailedSteps = @(); Items = @(); Backup = $null; Log = $null; FaceitBefore = @(); FaceitAfter = @(); FaceitWorse = @()
     }
     $log = $null
@@ -163,6 +173,7 @@ function Invoke-CsRun {
         $state = New-CsState @($ordered | ForEach-Object { $_.Name }) $ProfileName (Get-CsTier $opt)
         $items = New-Object System.Collections.ArrayList
         foreach ($s in $ordered) {
+            if (Test-CsStopRequested) { $result.Stopped = $true; Write-Bad "Stopped on request before the step $($s.Name)."; break }
             try {
                 $r = @(if ($s.Direct) { & "Invoke-Cs$($s.Name)" $state $catalog $opt } else { Invoke-CsStep $s.Name $state $catalog $opt })
                 foreach ($i in $r) { [void]$items.Add($i) }
@@ -171,6 +182,7 @@ function Invoke-CsRun {
                 Write-Bad "Step $($s.Name) stopped: $(Get-CsErrorText $_). What it had changed is in the backup. Going on with the next step."
             }
         }
+        if (Test-CsStopRequested) { $result.Stopped = $true }
         $result.Items = @($items)
         $result.Changed = @($items | Where-Object { $_.Status -in 'Done', 'Planned' }).Count
         $result.Failed = @($items | Where-Object { $_.Status -eq 'Failed' }).Count

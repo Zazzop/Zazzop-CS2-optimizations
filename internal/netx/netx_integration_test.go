@@ -7,6 +7,7 @@ package netx
 // for reads. Run: go test -tags integration ./internal/netx/ -run Live -v
 
 import (
+	"context"
 	"encoding/json"
 	"net"
 	"net/netip"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/cli"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/core"
+	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/live"
 )
 
 func liveCtx(t *testing.T) *cli.TestCtx {
@@ -243,4 +245,46 @@ func TestLiveSnapshot(t *testing.T) {
 	if err != nil || len(props) != len(an.NICProps) {
 		t.Errorf("%d properties (%v), snapshot %d", len(props), err, len(an.NICProps))
 	}
+}
+
+// Nothing changes between the two measurements, so a difference would be a
+// false claim.
+func TestLiveEffectOfNoChange(t *testing.T) {
+	tc := liveCtx(t)
+	rt, err := defaultRoute()
+	if err != nil {
+		t.Skip("no default route")
+	}
+	m := newEffectMeter(tc.Ctx)
+	m.dns = dnsLookups(tc.Ctx, rt.IfIndex)
+	m.start(t.Context())
+	e := m.finish(t.Context(), "S")
+	for _, r := range e.Targets {
+		t.Logf("%s %s: %s (%s), p50 %.3f -> %.3f, noise %v", r.Label, r.Kind, r.Verdict, r.Reason, r.Before.P50, r.After.P50, fmtPtr(r.NoiseMs))
+	}
+	t.Log(e.Summary)
+	if e.Verdict == verdictBetter || e.Verdict == verdictWorse {
+		t.Errorf("claimed %q although nothing changed", e.Verdict)
+	}
+}
+
+func TestLiveNetSource(t *testing.T) {
+	tc := liveCtx(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	sn := live.Snapshot{Notes: map[string]string{}}
+	n := 0
+	runLiveNet(ctx, tc.Ctx, func(f func(*live.Snapshot)) { f(&sn); n++ })
+	b, _ := json.Marshal(sn)
+	t.Logf("%d updates, last: %s", n, b)
+	if n < 10 {
+		t.Errorf("only %d updates in 15 s", n)
+	}
+}
+
+func fmtPtr(v *float64) string {
+	if v == nil {
+		return "-"
+	}
+	return fmtMS(*v)
 }

@@ -22,36 +22,40 @@ type Frame struct {
 // frametimes at or above the (1-x) R-8 quantile, "x% low integral" is the
 // time-weighted variant.
 type Metrics struct {
-	Frames        int     `json:"frames"`
-	DurationS     float64 `json:"durationS"`
-	AvgFPS        float64 `json:"avgFps"`
-	MinFPS        float64 `json:"minFps"`
-	MaxFPS        float64 `json:"maxFps"`
-	MedianFPS     float64 `json:"medianFps"`
-	P1FPS         float64 `json:"p1Fps"`
-	P01FPS        float64 `json:"p01Fps"`
-	Low1AvgFPS    float64 `json:"low1AvgFps"`
-	Low01AvgFPS   float64 `json:"low01AvgFps"`
-	Low1IntFPS    float64 `json:"low1IntegralFps"`
-	FrameTimeAvg  float64 `json:"frameTimeAvgMs"`
-	FrameTimeStd  float64 `json:"frameTimeStdMs"`
-	FrameTimeVar  float64 `json:"frameTimeVarMs2"`
-	FrameTimeMed  float64 `json:"frameTimeMedianMs"`
-	FrameTimeP99  float64 `json:"frameTimeP99Ms"`
-	Spikes        int     `json:"spikes"`
-	SpikeRule     string  `json:"spikeRule"`
-	SpikesPerMin  float64 `json:"spikesPerMin"`
-	GPUBoundPct   float64 `json:"gpuBoundPct"`
-	CPUBoundPct   float64 `json:"cpuBoundPct"`
-	MixedPct      float64 `json:"mixedPct"`
-	BoundKnown    bool    `json:"boundKnown"`
-	Bottleneck    string  `json:"bottleneck"`
-	Capped        bool    `json:"capped"`
-	CapFPS        float64 `json:"capFps,omitempty"`
-	CapNote       string  `json:"capNote,omitempty"`
-	PresentModes  []Share `json:"presentModes"`
-	ClickToPhoton float64 `json:"clickToPhotonAvgMs,omitempty"`
-	ClickSamples  int     `json:"clickSamples,omitempty"`
+	Frames       int     `json:"frames"`
+	DurationS    float64 `json:"durationS"`
+	AvgFPS       float64 `json:"avgFps"`
+	MinFPS       float64 `json:"minFps"`
+	MaxFPS       float64 `json:"maxFps"`
+	MedianFPS    float64 `json:"medianFps"`
+	P1FPS        float64 `json:"p1Fps"`
+	P01FPS       float64 `json:"p01Fps"`
+	Low1AvgFPS   float64 `json:"low1AvgFps"`
+	Low01AvgFPS  float64 `json:"low01AvgFps"`
+	Low1IntFPS   float64 `json:"low1IntegralFps"`
+	FrameTimeAvg float64 `json:"frameTimeAvgMs"`
+	FrameTimeStd float64 `json:"frameTimeStdMs"`
+	FrameTimeVar float64 `json:"frameTimeVarMs2"`
+	FrameTimeMed float64 `json:"frameTimeMedianMs"`
+	FrameTimeP99 float64 `json:"frameTimeP99Ms"`
+	Spikes       int     `json:"spikes"`
+	SpikeRule    string  `json:"spikeRule"`
+	SpikesPerMin float64 `json:"spikesPerMin"`
+	// Consistency is the share of frames that took about as long as the frames
+	// just before them; see consistency. Null in sessions of older versions.
+	Consistency     float64 `json:"consistencyPct"`
+	ConsistencyRule string  `json:"consistencyRule,omitempty"`
+	GPUBoundPct     float64 `json:"gpuBoundPct"`
+	CPUBoundPct     float64 `json:"cpuBoundPct"`
+	MixedPct        float64 `json:"mixedPct"`
+	BoundKnown      bool    `json:"boundKnown"`
+	Bottleneck      string  `json:"bottleneck"`
+	Capped          bool    `json:"capped"`
+	CapFPS          float64 `json:"capFps,omitempty"`
+	CapNote         string  `json:"capNote,omitempty"`
+	PresentModes    []Share `json:"presentModes"`
+	ClickToPhoton   float64 `json:"clickToPhotonAvgMs,omitempty"`
+	ClickSamples    int     `json:"clickSamples,omitempty"`
 	// InputLatency is the median of MsAllInputToPhotonLatency over the frames
 	// that had input. It starts when Windows sees the input and ends when the
 	// frame is handed to the display: no mouse, USB or monitor delay.
@@ -228,6 +232,7 @@ func Compute(frames []Frame, o Options) Metrics {
 	if m.DurationS > 0 {
 		m.SpikesPerMin = float64(m.Spikes) / (m.DurationS / 60)
 	}
+	m.Consistency, m.ConsistencyRule = consistency(ft), consistencyRule
 	// CPU/GPU bound share (per frame, from GPU busy vs frame time).
 	var gpu, cpu, mixed, known int
 	var gb []float64
@@ -316,6 +321,38 @@ func Compute(frames []Frame, o Options) Metrics {
 		}
 	}
 	return m
+}
+
+const (
+	consistencyWindow = 30
+	consistencyBand   = 0.25
+	consistencyRule   = "share of frames within ±25% of the median of the 30 frames before them"
+)
+
+// consistency is the share (0-100) of frames within ±25% of the median of the
+// 30 frames before them. It says how even the frames came, whatever the FPS
+// level is, and a slow change of the scene does not lower it.
+func consistency(ft []float64) float64 {
+	if len(ft) <= consistencyWindow {
+		return math.NaN()
+	}
+	win := append([]float64(nil), ft[:consistencyWindow]...)
+	sort.Float64s(win)
+	even := 0
+	for i := consistencyWindow; i < len(ft); i++ {
+		med := (win[consistencyWindow/2-1] + win[consistencyWindow/2]) / 2
+		if math.Abs(ft[i]-med) <= consistencyBand*med {
+			even++
+		}
+		// Slide the sorted window by one frame.
+		out := sort.SearchFloat64s(win, ft[i-consistencyWindow])
+		win = append(win[:out], win[out+1:]...)
+		in := sort.SearchFloat64s(win, ft[i])
+		win = append(win, 0)
+		copy(win[in+1:], win[in:])
+		win[in] = ft[i]
+	}
+	return 100 * float64(even) / float64(len(ft)-consistencyWindow)
 }
 
 func shares(m map[string]int, n int) []Share {

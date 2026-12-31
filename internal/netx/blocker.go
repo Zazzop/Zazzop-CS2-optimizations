@@ -81,7 +81,7 @@ func fwScript(r FWRule) (string, error) {
 	for i, a := range r.Remote {
 		quoted[i] = psQuote(a)
 	}
-	desc := fmt.Sprintf("CS2 Competitive Optimizer server blocker (SDR config revision %d). Remove with: cs2opt network blocker unblock", r.Revision)
+	desc := fmt.Sprintf("Zazzop CS2 Optimizations server blocker (SDR config revision %d). Remove with: cs2opt network blocker unblock", r.Revision)
 	s += "New-NetFirewallRule -Name " + psQuote(r.Name) + " -DisplayName " + psQuote(r.Name) + " -Group " + psQuote(fwGroup) +
 		" -Description " + psQuote(desc) + " -Direction Outbound -Action Block -Protocol UDP -Profile Any -Enabled True" +
 		" -RemoteAddress @(" + strings.Join(quoted, ",") + ") | Out-Null"

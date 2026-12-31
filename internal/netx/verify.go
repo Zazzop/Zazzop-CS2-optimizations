@@ -146,6 +146,8 @@ type ChangeReport struct {
 	Manual       string                   `json:"manualRecovery,omitempty"`
 	Applied      int                      `json:"appliedChanges"`
 	RebootNeeded bool                     `json:"rebootNeeded,omitempty"`
+	// Effect compares latency, jitter and loss before and after the change.
+	Effect *Effect `json:"effect,omitempty"`
 }
 
 // changeSpec describes one network change to applyChange.
@@ -162,8 +164,9 @@ type changeSpec struct {
 	Irreversible bool
 	// Reboot: the effect only exists after a restart of Windows.
 	Reboot bool
-	Manual string // what the user can do by hand
-	Note   string // printed with a successful result
+	Effect *effectMeter // optional: measure the effect on the connection
+	Manual string       // what the user can do by hand
+	Note   string       // printed with a successful result
 }
 
 // applyChange runs spec and validates it. The returned error is non-nil
@@ -182,6 +185,14 @@ func applyChange(c *cli.Ctx, ss *journal.Session, spec changeSpec, verify bool) 
 			return rep, cli.ErrCancelled // nothing applied yet
 		}
 		rep.Before = &b
+		if spec.Effect != nil {
+			sp := c.UI.Spin("measuring latency before the change")
+			spec.Effect.start(c)
+			sp.Stop()
+			if c.Err() != nil {
+				return rep, cli.ErrCancelled
+			}
+		}
 	}
 	mark := ss.Mark()
 	undo := func() bool {
@@ -279,6 +290,18 @@ func applyChange(c *cli.Ctx, ss *journal.Session, spec changeSpec, verify bool) 
 		rep.Outcome = outcomeBrokenBefore
 		rep.Message = "applied, but the connection was already incomplete before this change (" + b.String() + "); now: " + after.String()
 	}
+	if spec.Effect != nil {
+		sp := c.UI.Spin("measuring latency after the change")
+		if !spec.Restarts || sys.Sleep(c, effectSettle) == nil {
+			rep.Effect = spec.Effect.finish(c, ss.ID)
+		}
+		sp.Stop()
+		if rep.Effect != nil {
+			rep.Message += ". Effect: " + rep.Effect.Summary
+		} else {
+			rep.Message += ". The effect was not measured (stopped)"
+		}
+	}
 	return rep, nil
 }
 
@@ -342,8 +365,20 @@ func emitChange(c *cli.Ctx, rep ChangeReport, note string, err error) error {
 		}
 		c.UI.Header("Change test: " + rep.Change)
 		c.UI.KV(kv)
+		if e := rep.Effect; e != nil {
+			var rows [][]string
+			for _, t := range e.Targets {
+				rows = append(rows, []string{t.Label, fmtMS(t.Before.P50), fmtMS(t.After.P50), fmtMS(t.Before.Jitter), fmtMS(t.After.Jitter),
+					fmt.Sprintf("%d / %d", t.Before.Sent-t.Before.Received, t.After.Sent-t.After.Received), t.Verdict})
+			}
+			c.UI.Table([]string{"TARGET", "BEFORE MS", "AFTER MS", "JITTER BEFORE", "JITTER AFTER", "LOST", "VERDICT"}, rows)
+		}
 		if err == nil {
-			c.UI.OK("%s: %s", rep.Change, rep.Message)
+			say := c.UI.OK
+			if rep.Effect != nil && rep.Effect.Verdict == verdictWorse {
+				say = c.UI.Warn
+			}
+			say("%s: %s", rep.Change, rep.Message)
 			if note != "" {
 				c.UI.Info("%s", note)
 			}

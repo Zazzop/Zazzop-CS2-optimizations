@@ -1,21 +1,33 @@
 package app
 
 import (
+	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/cli"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/core"
+	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/engine"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/journal"
+)
+
+// Who made a session. The Windows engine keeps its own backups; the rollback
+// treats them as sessions like any other.
+const (
+	sourceGo     = "cs2opt"
+	sourceEngine = "engine"
 )
 
 type sessionView struct {
 	ID      string           `json:"id"`
+	Source  string           `json:"source,omitempty"`
 	Command string           `json:"command"`
 	Created string           `json:"created"`
 	Pending int              `json:"pendingReverts"`
@@ -37,12 +49,104 @@ func (v sessionViews) CSV() ([]string, [][]string) {
 	return []string{"session", "created", "to_revert", "command", "entry", "kind", "state", "target"}, rows
 }
 
+// session is one entry of the common rollback list: a session of the journal
+// or a run of the Windows engine. Exactly one of the two is set.
+type session struct {
+	id      string
+	command string
+	created time.Time
+	journal *journal.Session
+	engine  *engine.Backup
+}
+
+func (s *session) source() string {
+	if s.engine != nil {
+		return sourceEngine
+	}
+	return sourceGo
+}
+
+func (s *session) entries() []*journal.Entry {
+	if s.engine != nil {
+		return s.engine.Entries
+	}
+	return s.journal.Entries
+}
+
+func (s *session) pending() int {
+	if s.engine != nil {
+		return s.engine.Pending()
+	}
+	return s.journal.Pending()
+}
+
+func (s *session) find(seq int) *journal.Entry {
+	for _, e := range s.entries() {
+		if e.Seq == seq {
+			return e
+		}
+	}
+	return nil
+}
+
+func (s *session) view(detail bool) sessionView {
+	v := sessionView{ID: s.id, Source: s.source(), Command: s.command, Created: s.created.Format("2006-01-02 15:04:05"), Pending: s.pending()}
+	if detail {
+		v.Entries = s.entries()
+	}
+	return v
+}
+
+// mergeSessions joins the two lists, newest first. Both are in the right order
+// already and stay in it: the engine's order comes from its file names, which
+// are right even when the clock was set back.
+func mergeSessions(js []*journal.Session, bs []*engine.Backup) []*session {
+	out := make([]*session, 0, len(js)+len(bs))
+	for len(js) > 0 || len(bs) > 0 {
+		if len(bs) == 0 || len(js) > 0 && !js[0].Created.Before(bs[0].Created) {
+			out = append(out, &session{id: js[0].ID, command: js[0].Command, created: js[0].Created, journal: js[0]})
+			js = js[1:]
+			continue
+		}
+		out = append(out, &session{id: bs[0].ID, command: bs[0].Command, created: bs[0].Created, engine: bs[0]})
+		bs = bs[1:]
+	}
+	return out
+}
+
+// changeKey names the thing an entry changed, the same way for both sources.
+// Network adapters are known by their GUID: the journal uses the description
+// in its target, the engine the name of the connection.
+func changeKey(e *journal.Entry) string {
+	target := strings.ToLower(e.Target)
+	var nic struct{ GUID, Keyword string }
+	if strings.HasPrefix(e.Kind, "netx-") && json.Unmarshal(e.Before, &nic) == nil && nic.GUID != "" {
+		target = strings.ToLower(strings.Trim(nic.GUID, "{}") + " " + nic.Keyword)
+	}
+	return e.Kind + "|" + target
+}
+
+// newerSession returns the newest session above all[i] that changed the same
+// thing and is still in place.
+func newerSession(all []*session, i int, e *journal.Entry) string {
+	key := changeKey(e)
+	for _, s := range all[:i] {
+		for _, x := range s.entries() {
+			if x.NeedsRevert() && changeKey(x) == key {
+				return s.id
+			}
+		}
+	}
+	return ""
+}
+
 func rollbackCommands() []*cli.Command {
 	return []*cli.Command{
 		{
 			Path:    "rollback",
 			Summary: "Undo recorded changes: a session id, --last, --all, or single entries with --entry",
-			Usage: "Without --apply this only shows what would be reverted.\n" +
+			Usage: "Without --apply this only shows what would be reverted. The list also holds the runs of the Windows engine\n" +
+				"(windows profile apply); their ids start with engine- and they are undone as a whole.\n" +
 				"  cs2opt rollback                            list sessions\n" +
 				"  cs2opt rollback --last --apply             undo the most recent session\n" +
 				"  cs2opt rollback <id> --apply               undo one session\n" +
@@ -83,38 +187,38 @@ func warnBad(c *cli.Ctx, bad []journal.BadSession) {
 	}
 }
 
-// readSessions loads all sessions, newest first, and names the files that
-// cannot be read: without this, "nothing to roll back" would hide changes
-// that are still in place.
-func readSessions(c *cli.Ctx) ([]*journal.Session, error) {
+// readSessions loads the sessions of both sources, newest first, and names the
+// files that cannot be read: without this, "nothing to roll back" would hide
+// changes that are still in place.
+func readSessions(c *cli.Ctx) ([]*session, []journal.BadSession, error) {
 	st, err := c.Journal()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	ss, bad, err := st.AllSessions()
+	js, bad, err := st.AllSessions()
 	if errors.Is(err, journal.ErrNotReadable) {
-		return nil, fmt.Errorf("%w: %v", cli.ErrNeedAdmin, err)
+		return nil, nil, fmt.Errorf("%w: %v", cli.ErrNeedAdmin, err)
 	}
-	warnBad(c, bad)
-	return ss, err
-}
-
-func viewOf(s *journal.Session, detail bool) sessionView {
-	v := sessionView{ID: s.ID, Command: s.Command, Created: s.Created.Format("2006-01-02 15:04:05"), Pending: s.Pending()}
-	if detail {
-		v.Entries = s.Entries
+	if err != nil {
+		return nil, nil, err
 	}
-	return v
+	bs, badBackups, err := engine.Backups(c)
+	if err != nil {
+		return nil, nil, err
+	}
+	bad = append(bad, badBackups...)
+	return mergeSessions(js, bs), bad, nil
 }
 
 func listSessions(c *cli.Ctx, detail bool) error {
-	ss, err := readSessions(c)
+	ss, bad, err := readSessions(c)
 	if err != nil {
 		return err
 	}
+	warnBad(c, bad)
 	views := sessionViews{}
 	for _, s := range ss {
-		views = append(views, viewOf(s, detail))
+		views = append(views, s.view(detail))
 	}
 	return c.Emit(views, func() {
 		c.UI.Header("Rollback sessions")
@@ -148,6 +252,13 @@ func parseEntries(s string) ([]int, error) {
 	return out, nil
 }
 
+// sessionResult is the result of undoing one entry.
+type sessionResult struct {
+	Session string `json:"session"`
+	Source  string `json:"source"`
+	journal.RollbackResult
+}
+
 func runRollback(c *cli.Ctx, args []string) error {
 	fs := c.Flags("rollback", "")
 	last := fs.Bool("last", false, "revert the most recent session that still has changes")
@@ -174,15 +285,16 @@ func runRollback(c *cli.Ctx, args []string) error {
 	case modes == 0:
 		return listSessions(c, false)
 	}
-	sessions, err := readSessions(c)
+	sessions, bad, err := readSessions(c)
 	if err != nil {
 		return err
 	}
-	var targets []*journal.Session
+	warnBad(c, bad)
+	var targets []*session
 	switch {
 	case fs.NArg() > 0:
 		for _, s := range sessions {
-			if s.ID == fs.Arg(0) {
+			if s.id == fs.Arg(0) {
 				targets = append(targets, s)
 			}
 		}
@@ -193,14 +305,17 @@ func runRollback(c *cli.Ctx, args []string) error {
 		targets = sessions
 	default: // --last
 		for _, s := range sessions {
-			if s.Pending() > 0 {
+			if s.pending() > 0 {
 				targets = append(targets, s)
 				break
 			}
 		}
 	}
+	if len(picked) > 0 && len(targets) > 0 && targets[0].engine != nil {
+		return fmt.Errorf("%w: %s is a run of the Windows engine, which is undone as a whole: leave out --entry", cli.ErrUsage, targets[0].id)
+	}
 	for _, n := range picked {
-		if len(targets) == 0 || targets[0].Find(n) == nil {
+		if len(targets) == 0 || targets[0].find(n) == nil {
 			return fmt.Errorf("%w: no entry #%d in that session", cli.ErrUsage, n)
 		}
 	}
@@ -218,16 +333,21 @@ func runRollback(c *cli.Ctx, args []string) error {
 	plan := cli.Plan{Title: "Rollback"}
 	var warn []string
 	for _, s := range targets {
-		for i := len(s.Entries) - 1; i >= 0; i-- {
-			e := s.Entries[i]
+		at := slices.Index(sessions, s)
+		var apps []string
+		for i := len(s.entries()) - 1; i >= 0; i-- {
+			e := s.entries()[i]
+			if s.engine != nil && e.State == journal.NotReversible && s.pending() > 0 {
+				apps = append(apps, strings.TrimPrefix(e.Target, "appx "))
+			}
 			if !e.NeedsRevert() || !selected(e) {
 				continue
 			}
-			note := fmt.Sprintf("%s #%d (%s)", s.ID, e.Seq, e.Kind)
-			if newer := journal.NewerOwner(sessions, s, e); newer != "" && !*all {
+			note := fmt.Sprintf("%s #%d (%s)", s.id, e.Seq, e.Kind)
+			if newer := newerSession(sessions, at, e); newer != "" && !*all {
 				note += "; also changed later by " + newer
 				warn = append(warn, fmt.Sprintf("%s was changed again by session %s. Roll that one back first, or its value is overwritten now.", e.Target, newer))
-			} else if newer == "" && s.LatestFor(e) && s.Inspect(c, e) == journal.DriftChanged {
+			} else if newer == "" && s.journal != nil && s.journal.LatestFor(e) && s.journal.Inspect(c, e) == journal.DriftChanged {
 				note += "; changed since by something else"
 				w := e.Target + " was changed after cs2opt set it; rollback replaces that newer value."
 				if e.Kind == journal.KindFile {
@@ -238,23 +358,41 @@ func runRollback(c *cli.Ctx, args []string) error {
 			plan.Changes = append(plan.Changes, cli.Change{
 				Target: e.Target, From: string(e.State), To: "restore previous state", Note: note})
 		}
+		if len(apps) > 0 {
+			warn = append(warn, fmt.Sprintf("%s: %d removed app(s) do not come back. Install the ones you want from the Microsoft Store: %s", s.id, len(apps), strings.Join(apps, ", ")))
+		}
 	}
 	plan.Warning = strings.Join(warn, "\n")
 	ss, err := c.Gate(plan)
 	if err != nil || ss == nil {
 		return err
 	}
-	results := []journal.RollbackResult{}
+	results := []sessionResult{}
 	reverted, permanent, failed := 0, 0, 0
+	var stopped error
 	for _, s := range targets {
 		var rs []journal.RollbackResult
-		if len(picked) > 0 {
-			rs = s.RollbackEntries(c, picked...)
-		} else {
-			rs = s.Rollback(c)
+		switch {
+		case s.pending() == 0:
+			continue
+		case c.Err() != nil:
+			stopped = fmt.Errorf("stopped before session %s; what is left stays listed", s.id)
+		case s.engine != nil:
+			if rs, err = engine.Restore(c, s.engine); err != nil {
+				// An older session must not be undone over a newer one that is
+				// still in place: the newer one would bring its values back later.
+				stopped = fmt.Errorf("session %s: %w", s.id, err)
+			}
+		case len(picked) > 0:
+			rs = s.journal.RollbackEntries(c, picked...)
+		default:
+			rs = s.journal.Rollback(c)
+		}
+		if stopped != nil {
+			break
 		}
 		for _, r := range rs {
-			results = append(results, r)
+			results = append(results, sessionResult{s.id, s.source(), r})
 			switch {
 			case r.OK:
 				reverted++
@@ -270,6 +408,9 @@ func runRollback(c *cli.Ctx, args []string) error {
 	}
 	if err := c.Emit(results, nil); err != nil {
 		return err
+	}
+	if stopped != nil {
+		return stopped
 	}
 	if failed > 0 {
 		return fmt.Errorf("%d change(s) could not be reverted; they remain listed for retry", failed)
@@ -293,7 +434,8 @@ type VerifyReport struct {
 // VerifiedEntry adds the live state to a backup check.
 type VerifiedEntry struct {
 	journal.EntryCheck
-	Live journal.Drift `json:"live"`
+	Source string        `json:"source,omitempty"`
+	Live   journal.Drift `json:"live"`
 }
 
 func (r VerifyReport) CSV() ([]string, [][]string) {
@@ -304,6 +446,8 @@ func (r VerifyReport) CSV() ([]string, [][]string) {
 	return []string{"session", "entry", "kind", "target", "backup_ok", "live", "detail"}, rows
 }
 
+// verifyJournal checks the sessions of the journal only: doctor uses it, and
+// asking the Windows engine takes some seconds.
 func verifyJournal(c *cli.Ctx) (VerifyReport, error) {
 	r := VerifyReport{Entries: []VerifiedEntry{}}
 	st, err := c.Journal()
@@ -317,7 +461,7 @@ func verifyJournal(c *cli.Ctx) (VerifyReport, error) {
 	r.Sessions, r.Damaged = len(sessions), bad
 	for _, s := range sessions {
 		for _, ck := range s.Verify() {
-			v := VerifiedEntry{EntryCheck: ck, Live: journal.DriftUnknown}
+			v := VerifiedEntry{EntryCheck: ck, Source: sourceGo, Live: journal.DriftUnknown}
 			e := s.Find(ck.Seq)
 			if journal.NewerOwner(sessions, s, e) == "" && s.LatestFor(e) {
 				v.Live = s.Inspect(c, e)
@@ -332,11 +476,59 @@ func verifyJournal(c *cli.Ctx) (VerifyReport, error) {
 	return r, nil
 }
 
-func runRollbackVerify(c *cli.Ctx, args []string) error {
-	if err := cli.Parse(c.Flags("rollback verify", "Read-only. 'live' compares the current system with what cs2opt set."), args, false); err != nil {
-		return err
+// verifyAll adds the backups of the Windows engine to verifyJournal.
+func verifyAll(c *cli.Ctx) (VerifyReport, error) {
+	all, _, err := readSessions(c)
+	if err != nil {
+		return VerifyReport{}, err
 	}
 	r, err := verifyJournal(c)
+	if err != nil {
+		return r, err
+	}
+	bs, bad, err := engine.Backups(c)
+	if err != nil {
+		return r, err
+	}
+	r.Sessions += len(bs)
+	r.Damaged = append(r.Damaged, bad...)
+	states, bad, err := engine.Verify(c, bs)
+	if err != nil {
+		return r, err
+	}
+	r.Damaged = append(r.Damaged, bad...)
+	for _, s := range states {
+		r.Checked++
+		if !s.OK {
+			r.Failed++
+		}
+		r.Entries = append(r.Entries, VerifiedEntry{EntryCheck: s.EntryCheck, Source: sourceEngine, Live: s.Live})
+	}
+	// The live state belongs to the newest session that changed the thing.
+	at := map[string]int{}
+	for i, s := range all {
+		at[s.id] = i
+	}
+	for k := range r.Entries {
+		v := &r.Entries[k]
+		if i, ok := at[v.Session]; ok {
+			if newer := newerSession(all, i, all[i].find(v.Seq)); newer != "" {
+				v.Live = journal.DriftUnknown
+				if v.Detail == "" {
+					v.Detail = "changed again by " + newer
+				}
+			}
+		}
+	}
+	slices.SortStableFunc(r.Entries, func(a, b VerifiedEntry) int { return cmp.Compare(at[a.Session], at[b.Session]) })
+	return r, nil
+}
+
+func runRollbackVerify(c *cli.Ctx, args []string) error {
+	if err := cli.Parse(c.Flags("rollback verify", "Read-only. 'live' compares the current system with what cs2opt set. The Windows engine records only the original value, so its entries are 'already-original' or 'not-original'."), args, false); err != nil {
+		return err
+	}
+	r, err := verifyAll(c)
 	if err != nil {
 		return err
 	}
@@ -374,11 +566,7 @@ func runRollbackExport(c *cli.Ctx, args []string) error {
 	if !strings.EqualFold(filepath.Ext(*to), ".json") {
 		return fmt.Errorf("%w: rollback export --to FILE.json", cli.ErrUsage)
 	}
-	st, err := c.Journal()
-	if err != nil {
-		return err
-	}
-	ss, bad, err := st.AllSessions()
+	ss, bad, err := readSessions(c)
 	if err != nil {
 		return err
 	}
@@ -391,7 +579,7 @@ func runRollbackExport(c *cli.Ctx, args []string) error {
 		Damaged  []journal.BadSession `json:"damagedSessions,omitempty"`
 	}{Tool: "cs2opt", Version: core.Version, Exported: time.Now(), Sessions: sessionViews{}, Damaged: bad}
 	for _, s := range ss {
-		doc.Sessions = append(doc.Sessions, viewOf(s, true))
+		doc.Sessions = append(doc.Sessions, s.view(true))
 	}
 	if _, err := os.Stat(*to); err == nil && !c.UI.Confirm(*to+" exists. Overwrite it?", c.Opts.Yes) {
 		return cli.ErrCancelled

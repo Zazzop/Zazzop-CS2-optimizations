@@ -38,7 +38,18 @@ func newCtx(t *testing.T) *cli.TestCtx {
 	steamLibsFunc = func(*cli.Ctx) []string { return nil }
 	cs2ExeFunc = func(*cli.Ctx) string { return "" }
 	restoreMS := hw.SetModernStandbyProbe(func() (bool, error) { return false, nil })
-	t.Cleanup(func() { ResetProbe(); hw.ResetCache(); steamLibsFunc, cs2ExeFunc = oldLibs, oldExe; restoreMS() })
+	// Nothing may depend on the PC the tests run on.
+	oldGPUs, oldDesktop, oldPCI := quickGPUs, hw.DesktopAdapters, hw.ReadPCI
+	quickGPUs = func(core.Registry) []hw.GPU { return nil }
+	hw.DesktopAdapters = func() []hw.DesktopAdapter { return nil }
+	hw.ReadPCI = func(string) hw.PCIDetails { return hw.PCIDetails{} }
+	t.Cleanup(func() {
+		ResetProbe()
+		hw.ResetCache()
+		steamLibsFunc, cs2ExeFunc = oldLibs, oldExe
+		quickGPUs, hw.DesktopAdapters, hw.ReadPCI = oldGPUs, oldDesktop, oldPCI
+		restoreMS()
+	})
 	tc := cli.NewTestCtx(t.TempDir(), "", false)
 	tc.Runner.Responses[SMIExe+" --help-query-gpu"] = core.FakeResponse{Out: fixture(t, "help-query-gpu-621.47.txt")}
 	tc.Runner.Responses[SMIExe+" --query-gpu=*"] = core.FakeResponse{Out: synthLoaded}

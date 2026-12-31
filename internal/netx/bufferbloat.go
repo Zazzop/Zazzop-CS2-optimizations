@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"net/netip"
+	"sort"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -286,12 +287,13 @@ type bloatConfig struct {
 	RateGap  time.Duration
 	Rules    bloatRules
 	OnPhase  func(name string, d time.Duration) (done func())
+	OnLive   func(LiveBloat) // optional
 }
 
 // probeWhile sends one probe per target every interval until stop closes,
 // without waiting for earlier replies: with a closed loop a one-second queue
 // would allow only one probe per second and hide exactly the bad moments.
-func probeWhile(ctx context.Context, targets []Target, interval, timeout time.Duration, stop <-chan struct{}) [][]Sample {
+func probeWhile(ctx context.Context, targets []Target, interval, timeout time.Duration, stop <-chan struct{}, answered func(target int, rtt float64)) [][]Sample {
 	series := make([][]Sample, len(targets))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -320,6 +322,9 @@ func probeWhile(ctx context.Context, targets []Target, interval, timeout time.Du
 					mu.Lock()
 					series[i][seq].OK, series[i][seq].RTT = true, ms(rep.RTT)
 					mu.Unlock()
+					if answered != nil {
+						answered(i, ms(rep.RTT))
+					}
 				}
 			}()
 		}
@@ -347,6 +352,65 @@ func watchRate(g *loadGen, gap time.Duration, stop <-chan struct{}) []ratePoint 
 	}
 }
 
+// bloatFeed turns the replies of a phase into live events.
+type bloatFeed struct {
+	send  func(LiveBloat)
+	gap   time.Duration
+	mu    sync.Mutex
+	fresh [2][]float64 // replies since the last event
+}
+
+func (f *bloatFeed) answered(target int, rtt float64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if target < len(f.fresh) {
+		f.fresh[target] = append(f.fresh[target], rtt)
+	}
+}
+
+func (f *bloatFeed) median(target int) *float64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	v := f.fresh[target]
+	f.fresh[target] = nil
+	if len(v) == 0 {
+		return nil
+	}
+	sort.Float64s(v)
+	return optional(Percentile(v, 50))
+}
+
+// run sends events until the returned function is called.
+func (f *bloatFeed) run(phase string, step int, g *loadGen) (end func()) {
+	if f.send == nil {
+		return func() {}
+	}
+	quit, done := make(chan struct{}), make(chan struct{})
+	start := sys.Now()
+	go func() {
+		defer close(done)
+		t := time.NewTicker(f.gap)
+		defer t.Stop()
+		at, bytes := start, int64(0)
+		for {
+			select {
+			case <-quit:
+				return
+			case <-t.C:
+			}
+			now, total := sys.Now(), int64(0)
+			if g != nil {
+				total = g.used.Load()
+			}
+			e := LiveBloat{Type: "bufferbloat", Phase: phase, Step: step, Seconds: round1(now.Sub(start).Seconds()),
+				RTTMs: f.median(0), GatewayMs: f.median(1), Mbps: round1(mbps(uint64(total-bytes), now.Sub(at).Seconds()))}
+			at, bytes = now, total
+			f.send(e)
+		}
+	}()
+	return func() { close(quit); <-done }
+}
+
 // measureBloat runs the three phases and grades them.
 func measureBloat(ctx context.Context, cfg bloatConfig) (BloatResult, error) {
 	res := BloatResult{ProbeTarget: cfg.Targets[0].Addr.String(), Streams: cfg.Streams, Note: bloatNote}
@@ -356,7 +420,11 @@ func measureBloat(ctx context.Context, cfg bloatConfig) (BloatResult, error) {
 	// Replies slower than this count as lost; a badly bloated line can queue
 	// more than one second.
 	const timeout = 3 * time.Second
-	phaseProbes := func(name string, d time.Duration, load func(pctx context.Context)) [][]Sample {
+	feed := &bloatFeed{send: cfg.OnLive, gap: cfg.RateGap}
+	step := 0
+	phaseProbes := func(name string, d time.Duration, g *loadGen, load func(pctx context.Context)) [][]Sample {
+		step++
+		defer feed.run(name, step, g)()
 		if cfg.OnPhase != nil {
 			defer cfg.OnPhase(name, d)()
 		}
@@ -371,7 +439,7 @@ func measureBloat(ctx context.Context, cfg bloatConfig) (BloatResult, error) {
 			}
 			load(pctx)
 		}()
-		series := probeWhile(ctx, cfg.Targets, cfg.Interval, timeout, stop)
+		series := probeWhile(ctx, cfg.Targets, cfg.Interval, timeout, stop, feed.answered)
 		cancel()
 		<-stop // the load goroutine has finished and its observations are complete
 		return series
@@ -386,7 +454,7 @@ func measureBloat(ctx context.Context, cfg bloatConfig) (BloatResult, error) {
 
 	start := sys.Now()
 	idle := PhaseResult{Name: "idle"}
-	fill(&idle, phaseProbes("idle", cfg.Idle, nil))
+	fill(&idle, phaseProbes("idle", cfg.Idle, nil, nil))
 	idle.Seconds = sys.Now().Sub(start).Seconds()
 	idle.InvalidReason = checkIdle(idle.Target, cfg.Rules)
 	idle.Valid = idle.InvalidReason == ""
@@ -403,7 +471,7 @@ func measureBloat(ctx context.Context, cfg bloatConfig) (BloatResult, error) {
 			p.Name, g.budget = "download", cfg.Budget*6/10
 		}
 		o := loadObs{Start: sys.Now(), Planned: cfg.Load, Warmup: cfg.Warmup, Upload: up}
-		series := phaseProbes(p.Name, cfg.Load, func(pctx context.Context) {
+		series := phaseProbes(p.Name, cfg.Load, g, func(pctx context.Context) {
 			rateStop, rateDone := make(chan struct{}), make(chan []ratePoint)
 			go func() { rateDone <- watchRate(g, cfg.RateGap, rateStop) }()
 			g.run(pctx, up)
@@ -486,6 +554,7 @@ func runBufferbloat(c *cli.Ctx, args []string) error {
 	if rt, err := defaultRoute(); err == nil && rt.NextHop.Is4() {
 		cfg.Targets = append(cfg.Targets, Target{Label: "gateway", Kind: "gateway", Addr: rt.NextHop})
 	}
+	cfg.OnLive = func(e LiveBloat) { c.UI.Live(e) }
 	n := 0
 	cfg.OnPhase = func(name string, d time.Duration) func() {
 		n++

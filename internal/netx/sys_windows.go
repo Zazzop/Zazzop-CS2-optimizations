@@ -37,6 +37,7 @@ const (
 	ipSuccess            = 0
 	ipDestNetUnreachable = 11002
 	ipDestHostUnreach    = 11003
+	ipPacketTooBig       = 11009
 	ipReqTimedOut        = 11010
 	ipTTLExpiredTransit  = 11013
 	ipTTLExpiredReassem  = 11014
@@ -51,6 +52,9 @@ type ipOptionInformation struct {
 	_           [4]byte
 	OptionsData uintptr
 }
+
+// ipFlagDF is IP_FLAG_DF: routers must not split the packet.
+const ipFlagDF = 0x2
 
 // icmpEchoReplySize is sizeof(ICMP_ECHO_REPLY) on x64.
 const icmpEchoReplySize = 40
@@ -111,8 +115,14 @@ func (p *winPinger) Ping(ctx context.Context, dst netip.Addr, o PingOpts) Reply 
 	dstAddr := binary.LittleEndian.Uint32(a4[:]) // IPAddr is network-order bytes in memory
 	var optPtr unsafe.Pointer                    // not uintptr: Go may move opt before the call
 	opt := ipOptionInformation{}
-	if o.TTL > 0 {
-		opt.TTL = uint8(min(o.TTL, 255))
+	if o.TTL > 0 || o.DontFragment {
+		opt.TTL = 128
+		if o.TTL > 0 {
+			opt.TTL = uint8(min(o.TTL, 255))
+		}
+		if o.DontFragment {
+			opt.Flags = ipFlagDF
+		}
 		optPtr = unsafe.Pointer(&opt)
 	}
 	start := time.Now()
@@ -162,6 +172,8 @@ func ipStatusText(s uint32) string {
 		return "destination host unreachable"
 	case ipDestNetUnreachable:
 		return "destination net unreachable"
+	case ipPacketTooBig:
+		return "packet too big"
 	}
 	return fmt.Sprintf("IP_STATUS %d", s)
 }

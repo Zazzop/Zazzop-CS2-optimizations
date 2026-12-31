@@ -39,11 +39,15 @@ func autoexecValue(text, name string) string {
 	return val
 }
 
-// setAutoexecConvars updates or appends convars, preserving every other
-// line (comments, binds, user content). Returns the new text and whether it
+// setAutoexecConvars updates or appends convars. Every other line (comments,
+// binds, user content) keeps its bytes. Returns the new text and whether it
 // changed.
 func setAutoexecConvars(text string, vals map[string]string) (string, bool) {
-	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	eol := "\n"
+	if strings.Contains(text, "\r\n") {
+		eol = "\r\n"
+	}
+	lines := strings.SplitAfter(text, "\n")
 	done := map[string]bool{}
 	changed := false
 	for i, l := range lines {
@@ -51,11 +55,11 @@ func setAutoexecConvars(text string, vals map[string]string) (string, bool) {
 		if m == nil || strings.HasPrefix(strings.TrimSpace(l), "//") {
 			continue
 		}
+		body := strings.TrimRight(l, "\r\n")
 		for k, v := range vals {
 			if strings.EqualFold(m[1], k) {
-				nl := fmt.Sprintf("%s %s", k, v)
-				if strings.TrimSpace(l) != nl {
-					lines[i] = nl
+				if nl := k + " " + v; strings.TrimSpace(body) != nl {
+					lines[i] = nl + l[len(body):]
 					changed = true
 				}
 				done[k] = true
@@ -68,26 +72,21 @@ func setAutoexecConvars(text string, vals map[string]string) (string, bool) {
 			missing = append(missing, k)
 		}
 	}
+	out := strings.Join(lines, "")
+	if len(missing) == 0 {
+		return out, changed
+	}
 	sort.Strings(missing)
-	if len(missing) > 0 {
-		for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
-			lines = lines[:len(lines)-1]
-		}
-		hasMarker := strings.Contains(text, autoexecMarker)
-		if !hasMarker {
-			lines = append(lines, autoexecMarker)
-		}
-		for _, k := range missing {
-			lines = append(lines, fmt.Sprintf("%s %s", k, vals[k]))
-		}
-		changed = true
+	if out != "" && !strings.HasSuffix(out, "\n") {
+		out += eol
 	}
-	out := strings.Join(lines, "\n")
-	if !strings.HasSuffix(out, "\n") {
-		out += "\n"
+	if !strings.Contains(text, autoexecMarker) {
+		out += autoexecMarker + eol
 	}
-	out = strings.TrimLeft(out, "\n")
-	return out, changed
+	for _, k := range missing {
+		out += k + " " + vals[k] + eol
+	}
+	return out, true
 }
 
 func autoexecCommands() []*cli.Command {

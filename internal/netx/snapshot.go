@@ -33,6 +33,7 @@ func snapshotScript(ifIndex uint32) string {
 		part("props", psNICProps(ifIndex))
 		part("power", fmt.Sprintf("$id = [string](Get-NetAdapter -InterfaceIndex %d).PnPDeviceID; if ($id) { %s }", ifIndex, psPower))
 	}
+	part("tcp", psTCP)
 	part("rules", psListRules)
 	b.WriteString("if ($o['rules'].json) { ")
 	part("profiles", psProfiles)

@@ -11,7 +11,7 @@ import (
 var versionFile string
 
 // Version is the release version. internal/core/VERSION is the single source
-// of truth: the binary embeds it and build.ps1 reads the same file.
+// of truth: the binary embeds it and tools/Build.ps1 reads the same file.
 var Version = strings.TrimSpace(versionFile)
 
 // Build describes how this binary was produced.

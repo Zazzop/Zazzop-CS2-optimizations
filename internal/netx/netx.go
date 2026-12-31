@@ -34,6 +34,8 @@ const (
 	srcNICTune  = "https://learn.microsoft.com/en-us/windows-server/networking/technologies/network-subsystem/net-sub-performance-tuning-nics"
 	srcKeywords = "https://learn.microsoft.com/en-us/windows-hardware/drivers/network/enumeration-keywords"
 	srcPowerKW  = "https://learn.microsoft.com/en-us/windows-hardware/drivers/network/standardized-inf-keywords-for-power-management"
+	srcEEEIntel = "https://edc.intel.com/content/www/us/en/design/products/ethernet/adapters-and-devices-user-guide/other-power-options"
+	srcI225     = "https://www.intel.com/content/www/us/en/support/articles/000093989/ethernet-products.html"
 	srcBloat    = "https://www.bufferbloat.net/projects/bloat/wiki/What_can_I_do_about_Bufferbloat/"
 )
 
@@ -51,6 +53,9 @@ type PingOpts struct {
 	TTL     int           // 0 = system default
 	Timeout time.Duration // per request
 	Size    int           // payload bytes
+	// DontFragment asks routers to report a packet that is too large instead
+	// of splitting it.
+	DontFragment bool
 }
 
 // Reply is the outcome of one echo request.
@@ -99,14 +104,19 @@ type sysEnv struct {
 	HTTP     HTTPDoer
 	DNS      DNSClient
 	Counters Counters
+	TCP      TCPTable
 	Procs    core.ProcessLister
 	LookupIP func(ctx context.Context, host string) ([]netip.Addr, error)
 	// Resolve asks the system's DNS servers, bypassing the cache.
 	Resolve func(ctx context.Context, host string) error
+	// UDPFits tells whether a UDP packet of that size reaches a DNS server.
+	UDPFits func(ctx context.Context, server netip.Addr, bytes int) error
 	Now     func() time.Time
 	Sleep   func(ctx context.Context, d time.Duration) error
 	Stat    func(path string) error
 	Getenv  func(string) string
+	// DomainJoined reports a PC that belongs to an Active Directory domain.
+	DomainJoined func() bool
 	// Terminal reports whether live redraw (ANSI) is possible on c.UI.Out.
 	Terminal func(c *cli.Ctx) bool
 }
@@ -121,18 +131,21 @@ func defaultEnv() sysEnv {
 		HTTP:     &http.Client{Timeout: 60 * time.Second},
 		DNS:      udpDNS{},
 		Counters: winCounters{},
+		TCP:      winTCP{},
 		Procs:    core.ListProcesses,
 		LookupIP: func(ctx context.Context, host string) ([]netip.Addr, error) {
 			return net.DefaultResolver.LookupNetIP(ctx, "ip4", host)
 		},
 		Resolve: resolveFresh,
+		UDPFits: udpFits,
 		Now:     time.Now,
 		Sleep:   sleepCtx,
 		Stat: func(p string) error {
 			_, err := os.Stat(p)
 			return err
 		},
-		Getenv: os.Getenv,
+		Getenv:       os.Getenv,
+		DomainJoined: domainJoined,
 		Terminal: func(c *cli.Ctx) bool {
 			f, ok := c.UI.Out.(*os.File)
 			return ok && core.IsTerminal(f) && !c.Opts.JSON && !c.UI.Quiet
@@ -155,7 +168,7 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 }
 
 // userAgent identifies the tool honestly to remote services.
-func userAgent() string { return "CS2-Competitive-Optimizer/" + core.Version + " (cs2opt)" }
+func userAgent() string { return "Zazzop-CS2-optimizations/" + core.Version + " (cs2opt)" }
 
 // Commands returns the network command group.
 func Commands() []*cli.Command {
@@ -165,6 +178,8 @@ func Commands() []*cli.Command {
 			Usage: "Targets: gateway, cloudflare, google, pop:<code>, an IPv4 address or a host name.\n" + honestPingNote},
 		{Path: "network servers", Summary: "CS2 server plotter: every SDR POP with relays, latency, loss and jitter", Run: runServers},
 		{Path: "network plot", Summary: "Live latency graph (sparklines) for several targets, CSV export of samples", Run: runPlot},
+		{Path: "network monitor", Summary: "Watch the connection: ping, jitter, loss and spikes with their time, until Ctrl+C", Run: runMonitor},
+		{Path: "network usage", Summary: "Which programs use the network now (per program as administrator)", Run: runUsage},
 		{Path: "network route", Summary: "Native traceroute / pathping (per-hop RTT and loss) to a POP or host", Run: runRoute},
 		{Path: "network bufferbloat", Summary: "Latency under load (Waveform-style grade) using Cloudflare speed endpoints", Run: runBufferbloat},
 		{Path: "network dns test", Summary: "Benchmark current, Cloudflare, Google and Quad9 resolvers (cached + cache-busting)", Run: runDNSTest},
@@ -174,7 +189,10 @@ func Commands() []*cli.Command {
 		{Path: "network blocker block", Summary: "Block exact relay IPs of chosen POPs (outbound UDP firewall rules)", Mutates: true, Run: runBlockerBlock},
 		{Path: "network blocker unblock", Summary: "Remove CS2OPT-Block rules (one POP or --all)", Mutates: true, Run: runBlockerUnblock},
 		{Path: "network nic", Summary: "NIC advanced properties by RegistryKeyword with evidence classes", Run: runNIC},
-		{Path: "network nic tune", Summary: "Latency profile: EEE/green ethernet off, power saving off (+opt-in interrupt moderation)", Mutates: true, Run: runNICTune},
+		{Path: "network nic tune", Summary: "Adapter profile: Energy-Efficient Ethernet and power saving off, measured before and after", Mutates: true, Run: runNICTune},
+		{Path: "network mtu", Summary: "Largest packet that reaches 1.1.1.1 and the nearest Valve relay in one piece", Run: runMTU},
+		{Path: "network tcp", Summary: "TCP settings and tweak leftovers compared with the Windows defaults (no effect on in-match ping)", Run: runTCP},
+		{Path: "network tcp reset", Summary: "Put changed TCP settings back to the Windows defaults", Mutates: true, Run: runTCPReset},
 		{Path: "network reset", Summary: "Repair actions: DNS cache flush, DHCP renew, adapter restart, winsock/IP reset", Mutates: true, Run: runReset},
 	}
 }
@@ -185,6 +203,8 @@ func init() {
 	journal.Register(kindNIC, nicHandler{})
 	journal.Register(kindReset, resetHandler{})
 	journal.Register(kindWarp, warpHandler{})
+	journal.Register(kindTCP, tcpHandler{})
+	journal.Register(kindTCPReg, tcpRegHandler{})
 	advice.Register(advice.Check{Name: "network-adapter", Module: module, Run: checkAdapter})
 	advice.Register(advice.Check{Name: "network-latency", Module: module, Slow: true, Run: checkLatency})
 }

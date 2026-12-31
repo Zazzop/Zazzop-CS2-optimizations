@@ -227,7 +227,7 @@ func ParseSamples(out string, used []string, now time.Time) ([]Sample, error) {
 		if len(cols) != len(used) {
 			return nil, fmt.Errorf("nvidia-smi: expected %d columns, got %d in %q", len(used), len(cols), line)
 		}
-		sm := Sample{Time: now, Reasons: map[string]bool{}}
+		sm := emptySample(now)
 		for i, l := range used {
 			v := strings.TrimSpace(cols[i])
 			f := num(v)
@@ -345,6 +345,15 @@ func fmtF(f float64, prec int, unit string) string {
 		return "n/a"
 	}
 	return strconv.FormatFloat(f, 'f', prec, 64) + unit
+}
+
+// emptySample has every number as NaN: a field this driver does not know is
+// not in the output at all, and must not read as 0.
+func emptySample(now time.Time) Sample {
+	n := math.NaN()
+	return Sample{Time: now, Reasons: map[string]bool{}, Util: n, MemUtil: n, TempC: n, ClockMHz: n, SMClockMHz: n, MemClockMHz: n,
+		MaxClockMHz: n, MaxMemMHz: n, PowerW: n, PowerInstW: n, LimitW: n, DefLimitW: n, MinLimitW: n, MaxLimitW: n,
+		MemUsedMiB: n, MemTotalMiB: n, FanPct: n}
 }
 
 // ParseSamplesLenient parses a streamed (-lms) capture, skipping rows that

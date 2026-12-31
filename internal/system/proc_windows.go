@@ -3,8 +3,10 @@
 package system
 
 import (
+	"errors"
 	"fmt"
 	"sync"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -51,8 +53,13 @@ func (winSampler) Snapshot() ([]RawProc, error) {
 		return nil, err
 	}
 	out := make([]RawProc, 0, len(ps))
+	usage := systemUsage()
 	for _, p := range ps {
 		r := RawProc{PID: p.PID, Name: p.Name}
+		// Known for every process, also for those that may not be opened.
+		if u, ok := usage[p.PID]; ok && p.PID != 0 {
+			r.PrivateWS, r.WorkingSet, r.Private, r.CPU100ns, r.Started = u.PrivateWS, u.WorkingSet, u.Private, u.CPU100ns, u.Started
+		}
 		if p.PID == 0 {
 			out = append(out, r)
 			continue
@@ -66,6 +73,7 @@ func (winSampler) Snapshot() ([]RawProc, error) {
 		var c, e, k, u windows.Filetime
 		if windows.GetProcessTimes(h, &c, &e, &k, &u) == nil {
 			r.CPU100ns = uint64(k.HighDateTime)<<32 | uint64(k.LowDateTime) + uint64(u.HighDateTime)<<32 | uint64(u.LowDateTime)
+			r.Started = time.Unix(0, c.Nanoseconds())
 		}
 		var mc processMemoryCounters
 		mc.CB = uint32(unsafe.Sizeof(mc))
@@ -92,6 +100,39 @@ func (winSampler) Snapshot() ([]RawProc, error) {
 		out = append(out, r)
 	}
 	return out, nil
+}
+
+// systemUsage reads memory and processor time of all processes in one call. It
+// opens no process, so it needs no rights and sees services as well.
+func systemUsage() map[uint32]RawProc {
+	buf := make([]byte, 1<<20)
+	for range 5 {
+		var need uint32
+		err := windows.NtQuerySystemInformation(windows.SystemProcessInformation, unsafe.Pointer(&buf[0]), uint32(len(buf)), &need)
+		if errors.Is(err, windows.STATUS_INFO_LENGTH_MISMATCH) {
+			buf = make([]byte, max(int(need)+1<<16, 2*len(buf))) // processes start in between: ask for some more
+			continue
+		}
+		if err != nil {
+			return nil
+		}
+		out := map[uint32]RawProc{}
+		for off := 0; off+int(unsafe.Sizeof(windows.SYSTEM_PROCESS_INFORMATION{})) <= len(buf); {
+			p := (*windows.SYSTEM_PROCESS_INFORMATION)(unsafe.Pointer(&buf[off]))
+			r := RawProc{PrivateWS: uint64(p.WorkingSetPrivateSize), WorkingSet: uint64(p.WorkingSetSize), Private: uint64(p.PrivatePageCount), CPU100ns: uint64(p.UserTime + p.KernelTime)}
+			if p.CreateTime > 0 {
+				ft := windows.Filetime{LowDateTime: uint32(p.CreateTime), HighDateTime: uint32(p.CreateTime >> 32)}
+				r.Started = time.Unix(0, ft.Nanoseconds())
+			}
+			out[uint32(p.UniqueProcessID)] = r
+			if p.NextEntryOffset == 0 {
+				break
+			}
+			off += int(p.NextEntryOffset)
+		}
+		return out
+	}
+	return nil
 }
 
 type winControl struct{}

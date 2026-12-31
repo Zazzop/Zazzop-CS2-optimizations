@@ -3,9 +3,11 @@ package netx
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/netip"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -63,7 +65,11 @@ type DNSTestResult struct {
 	Current []string `json:"currentServers"`
 	Rows    []DNSRow `json:"resolvers"`
 	Best    string   `json:"fastest,omitempty"`
-	Note    string   `json:"note"`
+	// Recommended is a provider key, only when it is clearly better than the
+	// current server.
+	Recommended string `json:"recommended,omitempty"`
+	Advice      string `json:"advice"`
+	Note        string `json:"note"`
 }
 
 func (r DNSTestResult) CSV() ([]string, [][]string) {
@@ -170,6 +176,7 @@ func runDNSTest(c *cli.Ctx, args []string) error {
 	if len(res.Rows) > 0 && res.Rows[0].SuccessPct >= 80 && res.Rows[0].Cached.Valid() {
 		res.Best = res.Rows[0].Provider + " " + res.Rows[0].Server
 	}
+	res.Recommended, res.Advice = dnsAdvice(res.Rows)
 	return c.Emit(res, func() {
 		c.UI.Header("DNS resolver benchmark (raw UDP queries, no OS cache)")
 		if len(res.Current) > 0 {
@@ -180,11 +187,54 @@ func runDNSTest(c *cli.Ctx, args []string) error {
 			rows = append(rows, []string{r.Provider, r.Server, fmtMS(r.Cached.P50), fmtMS(r.Cached.P95), fmtMS(r.Uncached.P50), fmtMS(r.Uncached.P95), fmt.Sprintf("%.0f%%", r.SuccessPct)})
 		}
 		c.UI.Table([]string{"PROVIDER", "SERVER", "CACHED P50", "CACHED P95", "UNCACHED P50", "UNCACHED P95", "SUCCESS"}, rows)
-		if res.Best != "" {
-			c.UI.OK("fastest reliable resolver here: %s (change with: cs2opt network dns set --provider <name>)", res.Best)
-		}
+		c.UI.Info("%s", res.Advice)
 		c.UI.Info("%s", dnsNote)
 	})
+}
+
+// Another server is recommended only when it is better by both gains, or when
+// the current one fails more often than maxDNSFailPct.
+const (
+	minDNSGainMs  = 10
+	minDNSGainPct = 30
+	maxDNSFailPct = 5
+)
+
+// dnsAdvice compares the current server with the best other one. rows are
+// sorted, the best first. Windows asks the first current server; the others
+// are only for failures, so the best current one is compared.
+func dnsAdvice(rows []DNSRow) (recommended, text string) {
+	var cur, best *DNSRow
+	good := func(r *DNSRow) bool { return r.Cached.Valid() && 100-r.SuccessPct <= maxDNSFailPct }
+	for i := range rows {
+		r := &rows[i]
+		if r.Provider == "current" {
+			if cur == nil {
+				cur = r
+			}
+		} else if best == nil && good(r) {
+			best = r
+		}
+	}
+	switch {
+	case cur == nil:
+		return "", "the current DNS server was not tested, so there is nothing to compare with"
+	case best == nil:
+		return "", "keep the current DNS server: no other one answered reliably"
+	case !good(cur):
+		return best.Provider, fmt.Sprintf("the current server %s failed %.0f %% of the queries; %s answered in %s ms. If this repeats: cs2opt network dns set --provider %s",
+			cur.Server, 100-cur.SuccessPct, best.Provider, fmtMS(best.Cached.P50), best.Provider)
+	}
+	gain := cur.Cached.P50 - best.Cached.P50
+	if gain >= minDNSGainMs && gain >= cur.Cached.P50*minDNSGainPct/100 {
+		return best.Provider, fmt.Sprintf("%s is clearly faster here: %s ms instead of %s ms. Names are found faster, the ping in a match stays the same. Change with: cs2opt network dns set --provider %s",
+			best.Provider, fmtMS(best.Cached.P50), fmtMS(cur.Cached.P50), best.Provider)
+	}
+	verdict := "is not clearly faster"
+	if gain <= 0 {
+		verdict = "is not faster"
+	}
+	return "", fmt.Sprintf("keep the current DNS server (%s ms). The best other one, %s, %s (%s ms)", fmtMS(cur.Cached.P50), best.Provider, verdict, fmtMS(best.Cached.P50))
 }
 
 // benchmarkDNS queries every server concurrently (each server sequentially).
@@ -299,7 +349,43 @@ func readStaticDNS(reg core.Registry, family, guid string) ([]string, error) {
 	if !v.Exists {
 		return nil, nil
 	}
-	return splitList(v.Str), nil
+	// Windows sometimes pads the value with NUL characters.
+	return splitList(strings.ReplaceAll(v.Str, "\x00", " ")), nil
+}
+
+// privateDNS lists the servers in use that sit in a private network, are not
+// the router, and are missing in want. Names only they know would be lost.
+func privateDNS(inUse, want []string) []string {
+	gw := ""
+	if rt, err := defaultRoute(); err == nil {
+		gw = rt.NextHop.String()
+	}
+	var out []string
+	for _, s := range inUse {
+		if a, err := netip.ParseAddr(s); err == nil && a.IsPrivate() && s != gw && !slices.Contains(want, s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// customDNS sorts addresses typed by the user into the two families.
+func customDNS(list string) (v4, v6 []string, err error) {
+	for _, s := range splitList(list) {
+		a, err := netip.ParseAddr(s)
+		if err != nil || a.Zone() != "" || a.Is4In6() || a.IsUnspecified() || a.IsMulticast() || a == netip.AddrFrom4([4]byte{255, 255, 255, 255}) {
+			return nil, nil, fmt.Errorf("%w: %q is not the address of a DNS server", cli.ErrUsage, s)
+		}
+		if a.Is4() {
+			v4 = append(v4, a.String())
+		} else {
+			v6 = append(v6, a.String())
+		}
+	}
+	if len(v4) == 0 || len(v4) > 4 || len(v6) > 4 {
+		return nil, nil, fmt.Errorf("%w: --servers needs one to four IPv4 addresses, and at most four IPv6 addresses", cli.ErrUsage)
+	}
+	return v4, v6, nil
 }
 
 // applyDNS configures one family via netsh with the interface index (no
@@ -385,23 +471,41 @@ func runDNSSet(c *cli.Ctx, args []string) error {
 	fs := c.Flags("network dns set", "Sets the DNS servers of one physical adapter (default: the default-route adapter).\n"+
 		"The previous static list (or DHCP) is journaled; undo with 'cs2opt rollback'. "+dnsNote)
 	provider := fs.String("provider", "", "cloudflare | google | quad9 | auto (DHCP)")
+	servers := fs.String("servers", "", "your own DNS servers instead of --provider, comma list of addresses")
 	adapter := fs.Int("adapter", 0, "ifIndex of the adapter (see 'cs2opt network analyze')")
 	ipv6 := fs.Bool("ipv6", false, "also set the provider's IPv6 resolvers")
 	noVerify := fs.Bool("no-verify", false, noVerifyHelp)
+	measure := fs.Bool("measure", true, measureHelp)
 	if err := cli.Parse(fs, args, false); err != nil {
 		return err
 	}
 	var want4, want6 []string
+	auto := false
 	switch p, ok := providerByKey(*provider); {
+	case *servers != "" && *provider != "":
+		return fmt.Errorf("%w: give either --provider or --servers", cli.ErrUsage)
+	case *servers != "":
+		var err error
+		if want4, want6, err = customDNS(*servers); err != nil {
+			return err
+		}
+		*ipv6 = *ipv6 || len(want6) > 0
 	case strings.EqualFold(*provider, "auto") || strings.EqualFold(*provider, "dhcp"):
+		auto = true
 	case ok:
 		want4, want6 = p.V4, p.V6
 	default:
 		return fmt.Errorf("%w: --provider must be cloudflare, google, quad9 or auto", cli.ErrUsage)
 	}
+	if !auto && sys.DomainJoined() {
+		return errors.New("this PC belongs to a domain, which needs its own DNS servers: not changed")
+	}
 	a, _, err := selectAdapter(c, *adapter, false)
 	if err != nil {
 		return err
+	}
+	if v, err := c.Reg.Get("HKLM", dnsRegPath("ipv4", a.GUID), "ProfileNameServer"); err == nil && v.Str != "" {
+		return errors.New("DNS servers are set for this one network in Windows settings, and they win over the servers of the adapter. Change them there (Network & internet, properties of the network)")
 	}
 	plan, states, err := buildDNSPlan(c.Reg, a, want4, want6, *ipv6)
 	if err != nil {
@@ -410,14 +514,22 @@ func runDNSSet(c *cli.Ctx, args []string) error {
 	if eff, err := effectiveDNS(c, a.IfIndex); err == nil {
 		if v := effectiveV4(eff); len(v) > 0 && len(plan.Changes) > 0 {
 			plan.Changes[0].Note = "currently in use: " + strings.Join(v, ", ")
+			if own := privateDNS(v, want4); len(own) > 0 {
+				plan.Warning = strings.Join(own, ", ") + " will no longer be asked. This is a server of a private network, not your router: names of a company, VPN or home server may stop working without it. " + plan.Warning
+			}
 		}
 	}
 	ss, err := c.Gate(plan)
 	if err != nil || ss == nil {
 		return err
 	}
+	var effect *effectMeter
+	if *measure && !*noVerify {
+		effect = newEffectMeter(c)
+		effect.dns = dnsLookups(c, a.IfIndex)
+	}
 	rep, err := applyChange(c, ss, changeSpec{
-		Name: "DNS servers of " + a.Name, Count: len(states),
+		Name: "DNS servers of " + a.Name, Count: len(states), Effect: effect,
 		Apply: func() error {
 			for _, st := range states {
 				before, after := st[0], st[1]

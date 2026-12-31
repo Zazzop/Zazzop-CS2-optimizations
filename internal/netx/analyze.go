@@ -2,6 +2,7 @@ package netx
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,6 +27,7 @@ type Analysis struct {
 	NICProps     []NICProperty    `json:"nicProperties,omitempty"`
 	PowerOff     *bool            `json:"allowTurnOff,omitempty"`
 	Others       []Adapter        `json:"otherUpAdapters,omitempty"`
+	TCP          *TCPReport       `json:"tcp,omitempty"`
 	Findings     []advice.Finding `json:"findings"`
 	Errors       []string         `json:"errors,omitempty"`
 }
@@ -106,6 +108,11 @@ func collect(c *cli.Ctx, probes bool) Analysis {
 			an.PowerOff = allowTurnOff(pw)
 		}
 	}
+	var tcp []tcpState
+	if get("tcp", "TCP settings", &tcp) && len(tcp) == 1 {
+		r := buildTCPReport(c.Reg, &tcp[0])
+		an.TCP = &r
+	}
 	var rules []existingRule
 	if get("rules", "firewall rules", &rules) {
 		if an.BlockRules = validRules(rules); len(an.BlockRules) > 0 {
@@ -184,26 +191,32 @@ func analysisFindings(an Analysis) []advice.Finding {
 		case !g.Valid():
 			add(advice.Finding{ID: "net-gw-noreply", Title: "Router does not answer ping", Severity: advice.Info, Class: advice.ClassNeutral,
 				Detail: "Some routers drop ICMP to themselves; not necessarily a problem."})
-		case g.LossPct > 0 || g.P95 > lim:
+		case g.Sent-g.Received >= 2 || g.P95 > lim: // one lost ping of 20 proves nothing
 			add(advice.Finding{ID: "net-gw-latency", Title: "Unstable latency to your own router", Severity: advice.Warning, Class: advice.ClassProven,
 				Current: fmt.Sprintf("p95 %s ms, loss %.0f%%", fmtMS(g.P95), g.LossPct), Expected: fmt.Sprintf("p95 < %.0f ms, no loss", lim),
-				Detail: "Problems inside your home network affect every packet. Check Wi-Fi/cable, other devices downloading, router load.", Fix: "cs2opt network plot --targets gateway"})
+				Detail: "Problems inside your home network affect every packet. Check Wi-Fi/cable, other devices downloading, router load. 'cs2opt network monitor' shows when it happens."})
 		default:
 			add(advice.Finding{ID: "net-gw-ok", Title: "Latency to router is stable", Severity: advice.OK, Class: advice.ClassProven,
 				Current: fmt.Sprintf("p50 %s ms, p95 %s ms", fmtMS(g.P50), fmtMS(g.P95))})
 		}
 	}
 	fs = append(fs, tagModule(propFindings(*a, an.NICProps))...)
+	if f, ok := driverFinding(*a, sys.Now()); ok && an.Physical {
+		add(f)
+	}
 	if an.PowerOff != nil && *an.PowerOff && an.Physical {
 		add(powerFinding(*a))
 	}
 	if an.DNSKnown && len(an.DNSStatic) > 0 {
 		add(advice.Finding{ID: "net-dns-static", Title: "Static DNS servers configured", Severity: advice.Info, Class: advice.ClassNeutral,
-			Current: strings.Join(an.DNSStatic, ", "), Detail: dnsNote, Fix: "cs2opt network dns test"})
+			Current: strings.Join(an.DNSStatic, ", "), Detail: dnsNote + " 'cs2opt network dns test' compares them with other servers."})
+	}
+	if an.TCP != nil {
+		fs = append(fs, an.TCP.Findings...)
 	}
 	if an.WARP != nil && *an.WARP {
 		add(advice.Finding{ID: "net-warp-on", Title: "Cloudflare WARP is active", Severity: advice.Info, Class: advice.ClassExperimental,
-			Detail: warpNote, Fix: "cs2opt network warp --compare --pop <your POP>"})
+			Detail: warpNote + " Measure it with 'cs2opt network warp --compare'."})
 	}
 	if len(an.BlockRules) > 0 {
 		var pops []string
@@ -212,7 +225,8 @@ func analysisFindings(an Analysis) []advice.Finding {
 		}
 		f := advice.Finding{ID: "net-blocker-active", Title: "Server blocker rules are active", Severity: advice.Info, Class: advice.ClassExperimental,
 			Current: strings.Join(pops, ", "), Detail: "Matchmaking avoids these POPs; this can lengthen queues. Remove with the fix command if matches fail to confirm.",
-			Fix: "cs2opt network blocker unblock --all --apply"}
+			Effect: "matchmaking may use every location again", Risk: "low", RiskNote: "matches on the blocked locations become possible again", Confidence: "high",
+			Reversal: "cs2opt rollback puts the rules back", Fix: "cs2opt network blocker unblock --all"}
 		if len(an.FirewallOff) > 0 {
 			f.Severity = advice.Warning
 			f.Detail = "Windows Firewall is off for " + strings.Join(an.FirewallOff, ", ") + ": the blocker rules have no effect there."
@@ -220,6 +234,21 @@ func analysisFindings(an Analysis) []advice.Finding {
 		add(f)
 	}
 	return fs
+}
+
+// maxDriverAge: older network drivers are worth a look at the maker's page.
+// It is a reminder, not a fault, so the finding stays information.
+const maxDriverAge = 4
+
+// driverFinding reports an old driver. The driver that comes with Windows
+// carries dates that say nothing about its age.
+func driverFinding(a Adapter, now time.Time) (advice.Finding, bool) {
+	d, err := time.Parse(time.DateOnly, a.DriverDate[:min(len(a.DriverDate), 10)])
+	if err != nil || a.DriverVendor == "Microsoft" || !d.AddDate(maxDriverAge, 0, 0).Before(now) {
+		return advice.Finding{}, false
+	}
+	return advice.Finding{ID: "nic-driver-old", Title: "The network driver is more than " + strconv.Itoa(maxDriverAge) + " years old", Severity: advice.Info, Class: advice.ClassHardware,
+		Current: a.DriverVersion + " of " + d.Format(time.DateOnly), Detail: "Look for a newer one at the maker of the PC, board or adapter, mainly when the link drops. A new driver does not lower the ping by itself."}, true
 }
 
 func tagModule(fs []advice.Finding) []advice.Finding {
@@ -337,19 +366,28 @@ func checkLatency(c *cli.Ctx) ([]advice.Finding, error) {
 		targets = append(gw, targets...)
 	}
 	series := probeSeries(c, targets, probeConfig{Count: 20, Interval: 100 * time.Millisecond, Opts: PingOpts{Timeout: time.Second}})
+	stats := make([]Stats, len(targets))
+	for i := range targets {
+		stats[i] = ComputeStats(series[i])
+	}
+	blocked := pingBlocked(c, targets, stats)
 	for i, t := range targets {
-		st := ComputeStats(series[i])
+		st := stats[i]
+		lost := st.Sent - st.Received
 		f := advice.Finding{ID: "net-latency-" + t.Label, Module: module, Title: "Latency to " + t.Label + " (" + t.Addr.String() + ")",
 			Current: fmt.Sprintf("p50 %s ms, p95 %s ms, jitter %s ms, loss %.0f%%", fmtMS(st.P50), fmtMS(st.P95), fmtMS(st.Jitter), st.LossPct),
-			Class:   advice.ClassProven, Severity: advice.OK, Fix: "cs2opt network ping --best 3"}
+			Class:   advice.ClassProven, Severity: advice.OK, Confidence: "medium"}
 		switch {
+		case !st.Valid() && t.Kind == "gateway":
+			f.Severity, f.Current, f.Detail = advice.Info, "no answer", "the router does not answer ping. Many are set up like that; it is not a fault"
 		case !st.Valid():
-			f.Severity, f.Detail = advice.Warning, "no replies"
-		case st.LossPct >= 5 || st.Jitter > 10:
-			f.Severity, f.Detail = advice.Warning, "loss or jitter this high is felt in game; run 'cs2opt network bufferbloat' and check Wi-Fi/cable"
-		case st.LossPct > 0 || st.Jitter > 3:
-			f.Severity = advice.Suggest
-			f.Detail = "some loss/jitter; watch it with 'cs2opt network plot'"
+			f.Severity, f.Current, f.Detail, f.Confidence = advice.Info, "no answer", blocked, "low"
+		case lost > 1 || st.Jitter > 10:
+			f.Severity, f.Detail = advice.Warning, "loss or jitter this high is felt in game. 'cs2opt network monitor' shows whether it is at home or on the line; 'cs2opt network bufferbloat' tests the line under load"
+		case lost > 0 || st.Jitter > 3:
+			// One lost probe of twenty is 5 %, but it can be chance.
+			f.Severity, f.Confidence = advice.Info, "low"
+			f.Detail = "a little loss or jitter in 20 probes can be chance: 'cs2opt network monitor' watches for longer"
 		}
 		fs = append(fs, f)
 	}

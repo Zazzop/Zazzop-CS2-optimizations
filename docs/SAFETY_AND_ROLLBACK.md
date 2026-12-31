@@ -25,11 +25,9 @@ pending  →  (change applied)  →  applied
 - **Files.** A byte-exact copy goes into `<session>.files\` together with its SHA-256. The copy is read back and checked *before* the original is changed. Restore verifies the hash again before writing, so a corrupted or tampered backup is never written back.
 - **Newer content is kept.** CS2 rewrites its config files when it closes. If a file differs from what cs2opt wrote, rollback first saves the current version as `before-rollback-<time>-<name>` in `<session>.files\`, then restores the original.
 - **Drift.** Where the live state can be read, the rollback preview says when something else changed a target after cs2opt did, and when a newer cs2opt session changed the same target and should be rolled back first.
-- **Damaged sessions are reported.** A session file that cannot be read is listed with its path. A journal that this process may not read (not elevated) is reported as such, never as "no changes".
-- **Files.** A byte-exact copy goes into `<session>.files\` together with its SHA-256. Restore verifies the hash before writing, so a corrupted or tampered backup is never written back.
+- **Damaged sessions are reported.** A session file that cannot be read is listed with its path and the reason, and skipped. It does not stop the rollback of the others. A journal that this process may not read (not elevated) is reported as such, never as "no changes".
 - **Entries that cannot be undone.** Deleted temp files, restore points, SFC/DISM repairs and Winsock/TCP-IP resets have no previous state to restore. Rollback explains what to do by hand, marks the entry `not-reversible` and does not list it again.
 - **Retired changes.** A tweak or task that a newer version no longer offers stays on the restore list, so an old session can always be undone.
-- **Unreadable sessions.** A journal file that is damaged or cannot be opened is named in a warning, with the reason, and skipped. It does not stop the rollback of the others.
 - **Order.** Sessions are undone newest first, by their exact creation time.
 - **Allowlist on restore.** Each change kind has a validator. Registry entries must sit under a key prefix a module has registered. File entries must be CS2/Steam config files (`localconfig.vdf`, `cs2_*.txt/.vcfg`, `autoexec.cfg`, `gamestate_integration_*.cfg`). Firewall rules must carry the `CS2OPT-Block-` prefix, and so on. A tampered journal therefore cannot be used to write arbitrary keys or files.
 

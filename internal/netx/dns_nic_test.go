@@ -149,6 +149,80 @@ func TestDNSSetRestoresPreviousStaticAndNoOp(t *testing.T) {
 	}
 }
 
+func TestDNSSetLeavesSpecialNetworksAlone(t *testing.T) {
+	withSys(t, func(e *sysEnv) { e.DomainJoined = func() bool { return true } })
+	tc := dnsTestCtx(t, true, "10.0.0.53")
+	if err := runDNSSet(tc.Ctx, []string{"--provider", "google"}); err == nil || !strings.Contains(err.Error(), "domain") {
+		t.Errorf("a domain PC needs its own DNS: %v", err)
+	}
+	sys.DomainJoined = func() bool { return false }
+	if err := tc.FReg.Set("HKLM", dnsRegPath("ipv4", testGUID), "ProfileNameServer", core.String("9.9.9.9")); err != nil {
+		t.Fatal(err)
+	}
+	if err := runDNSSet(tc.Ctx, []string{"--provider", "google"}); err == nil || !strings.Contains(err.Error(), "Windows settings") {
+		t.Errorf("servers of the network profile win: %v", err)
+	}
+	if len(callsContaining(tc, "netsh")) != 0 {
+		t.Error("changed anyway")
+	}
+}
+
+func TestDNSSetCustomServersAndPaddedValue(t *testing.T) {
+	withSys(t, nil)
+	tc := dnsTestCtx(t, true, "10.0.0.53\x00\x00,10.0.0.54\x00")
+	if got, err := readStaticDNS(tc.Reg, "ipv4", testGUID); err != nil || strings.Join(got, ",") != "10.0.0.53,10.0.0.54" {
+		t.Errorf("%q %v", got, err)
+	}
+	if err := runDNSSet(tc.Ctx, []string{"--servers", "192.168.1.2, 1.1.1.1"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := readStaticDNS(tc.Reg, "ipv4", testGUID); strings.Join(got, ",") != "192.168.1.2,1.1.1.1" {
+		t.Errorf("%q", got)
+	}
+	for _, bad := range []string{"1.1.1", "0.0.0.0", "224.0.0.1", "2606:4700:4700::1111", "1.1.1.1 & calc", "1.1.1.1,1.1.1.2,1.1.1.3,1.1.1.4,1.1.1.5"} {
+		if err := runDNSSet(tc.Ctx, []string{"--servers", bad}); !errors.Is(err, cli.ErrUsage) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	if err := runDNSSet(tc.Ctx, []string{"--servers", "1.1.1.1", "--provider", "google"}); !errors.Is(err, cli.ErrUsage) {
+		t.Errorf("both given: %v", err)
+	}
+}
+
+func TestPrivateDNSIsNamedBeforeItIsLost(t *testing.T) {
+	withSys(t, nil)
+	rt, err := defaultRoute()
+	if err != nil {
+		t.Fatal(err)
+	}
+	inUse := []string{rt.NextHop.String(), "10.20.30.5", "10.20.30.6", "8.8.8.8"}
+	if got := privateDNS(inUse, []string{"10.20.30.6"}); strings.Join(got, ",") != "10.20.30.5" {
+		t.Errorf("%v", got)
+	}
+}
+
+func TestDNSAdvice(t *testing.T) {
+	row := func(p string, ms, success float64) DNSRow {
+		return DNSRow{Provider: p, Server: p, SuccessPct: success, Cached: ComputeStats(timed(10, constant(ms)))}
+	}
+	for name, tt := range map[string]struct {
+		rows []DNSRow
+		want string
+		text string
+	}{
+		"clearly faster":  {[]DNSRow{row("google", 10, 100), row("current", 40, 100)}, "google", "clearly faster"},
+		"little faster":   {[]DNSRow{row("google", 5, 100), row("current", 12, 100)}, "", "keep"},
+		"10 ms of 100":    {[]DNSRow{row("google", 88, 100), row("current", 100, 100)}, "", "keep"},
+		"current fails":   {[]DNSRow{row("google", 40, 100), row("current", 2, 80)}, "google", "failed 20"},
+		"others blocked":  {[]DNSRow{row("current", 2, 100), row("google", 40, 0)}, "", "no other one"},
+		"nothing current": {[]DNSRow{row("google", 40, 100)}, "", "nothing to compare"},
+	} {
+		if got, text := dnsAdvice(tt.rows); got != tt.want || !strings.Contains(text, tt.text) {
+			t.Errorf("%s: %q %q", name, got, text)
+		}
+	}
+}
+
 func TestDNSSetRefusesVirtualAdapterAndBadInput(t *testing.T) {
 	withSys(t, func(e *sysEnv) { e.Route = fakeRoute{r: Route{IfIndex: 13}} })
 	tc := dnsTestCtx(t, true, "")
@@ -173,9 +247,12 @@ func rawProps() []rawProp {
 		{Keyword: "*EEE", Value: "1", Valid: []string{"0", "1"}},
 		{Keyword: "GreenEthernet", Value: "1", Valid: []string{"0", "1"}},
 		{Keyword: "PowerSavingMode", Value: "1", Valid: []string{"2", "1"}}, // 0 not valid: must be skipped
+		{Keyword: "EEE", Value: "3", Valid: []string{"1", "3"}},             // the same in the default profile
+		{Keyword: "*UDPChecksumOffloadIPv4", Value: "0", Default: "3", Valid: []string{"0", "1", "2", "3"}},
+		{Keyword: "*LsoV2IPv4", Value: "1", Default: "1", Valid: []string{"0", "1"}},
 		{Keyword: "*InterruptModeration", Value: "1", Valid: []string{"0", "1"}},
 		{Keyword: "*SpeedDuplex", Value: "4", Valid: []string{"0", "1", "2", "3", "4", "5", "6"}},
-		{Keyword: "*RSS", Value: "0", Valid: []string{"0", "1"}},
+		{Keyword: "*RSS", Value: "0", Default: "1", Valid: []string{"0", "1"}},
 		{Keyword: "*SelectiveSuspend", Value: "0"},
 		{Keyword: "DriverDesc", Value: "x"},
 	}
@@ -194,8 +271,28 @@ func TestNICFindings(t *testing.T) {
 	if f, ok := ids["nic-forced-speed"]; !ok || f.Class != advice.ClassRegression {
 		t.Errorf("forced speed finding missing: %+v", ids)
 	}
-	if _, ok := ids["nic-rss-off"]; !ok {
-		t.Error("RSS off finding missing")
+	if f := ids["nic-offloads-changed"]; !strings.Contains(f.Current, "*RSS=0 (default 1)") || !strings.Contains(f.Current, "*UDPChecksumOffloadIPv4=0") || strings.Contains(f.Current, "Lso") {
+		t.Errorf("offload finding wrong: %+v", f)
+	}
+	if f := ids["nic-vendor-power-saving"]; f.Class != advice.ClassExperimental || f.Severity != advice.Info || !strings.Contains(f.Current, "GreenEthernet") {
+		t.Errorf("vendor switches must stay an experiment: %+v", f)
+	}
+	// Everything the default command fixes is a finding of that command, and
+	// nothing else claims to be.
+	for _, f := range fs {
+		if f.Fix != "" && (f.Effect == "" || f.Risk == "" || f.RiskNote == "" || f.Confidence == "" || f.Reversal == "" || f.Class == "") {
+			t.Errorf("incomplete finding %+v", f)
+		}
+	}
+	a.PnPDeviceID = `PCI\VEN_8086&DEV_15F3&SUBSYS_0&REV_03\4&1`
+	for _, f := range propFindings(a, classifyProps(rawProps())) {
+		if f.ID == "nic-eee" && (f.Severity != advice.Warning || !strings.Contains(f.Detail, "I225")) {
+			t.Errorf("I225 with EEE on: %+v", f)
+		}
+	}
+	// 1 Gbit/s always negotiates: a fixed speed there is no duplex problem.
+	if f := speedFinding(a, NICProperty{Value: "6"}); f.Severity != advice.Info || strings.Contains(f.Detail, "duplex") {
+		t.Errorf("%+v", f)
 	}
 	if _, ok := ids["nic-selective-suspend"]; ok {
 		t.Error("selective suspend already 0 must not be reported")
@@ -205,19 +302,26 @@ func TestNICFindings(t *testing.T) {
 func TestBuildNICTune(t *testing.T) {
 	a := Adapter{Name: "Ethernet", GUID: testGUID, Description: "Realtek", PnPDeviceID: `PCI\VEN_10EC&DEV_8168\4&1&0`}
 	props := classifyProps(rawProps())
-	pairs, skipped := buildNICTune(a, props, nil, false)
-	var kws []string
-	for _, p := range pairs {
-		kws = append(kws, p[0].Keyword+":"+p[0].Value+">"+p[1].Value)
+	plan := func(o tuneOptions) (string, []string) {
+		pairs, skipped := buildNICTune(a, props, nil, o)
+		var kws []string
+		for _, p := range pairs {
+			kws = append(kws, p[0].Keyword+":"+p[0].Value+">"+p[1].Value)
+		}
+		return strings.Join(kws, ","), skipped
 	}
-	if strings.Join(kws, ",") != "*EEE:1>0,GreenEthernet:1>0" {
-		t.Errorf("pairs = %v", kws)
+	// Default: documented switches only.
+	if got, skipped := plan(tuneOptions{}); got != "*EEE:1>0" || len(skipped) != 1 || !strings.HasPrefix(skipped[0], "EEE ") {
+		t.Errorf("default profile %s, skipped %v", got, skipped)
 	}
-	if len(skipped) != 1 || !strings.Contains(skipped[0], "PowerSavingMode") {
-		t.Errorf("skipped = %v", skipped)
+	if got, skipped := plan(tuneOptions{vendor: true}); got != "*EEE:1>0,GreenEthernet:1>0" || len(skipped) != 2 {
+		t.Errorf("with vendor power saving %s, skipped %v", got, skipped)
+	}
+	if got, _ := plan(tuneOptions{repair: true}); got != "*EEE:1>0,*RSS:0>1,*UDPChecksumOffloadIPv4:0>3" {
+		t.Errorf("with repair %s", got)
 	}
 	on := true
-	pairs, _ = buildNICTune(a, props, &on, true)
+	pairs, _ := buildNICTune(a, props, &on, tuneOptions{im: true})
 	has := map[string]bool{}
 	for _, p := range pairs {
 		has[p[0].Keyword] = true
@@ -228,7 +332,7 @@ func TestBuildNICTune(t *testing.T) {
 	// Already optimal => no-op.
 	opt := classifyProps([]rawProp{{Keyword: "*EEE", Value: "0", Valid: []string{"0", "1"}}})
 	off := false
-	if p, _ := buildNICTune(a, opt, &off, true); len(p) != 0 {
+	if p, _ := buildNICTune(a, opt, &off, tuneOptions{im: true, vendor: true, repair: true}); len(p) != 0 {
 		t.Errorf("optimal adapter must produce no changes: %v", p)
 	}
 }
@@ -240,8 +344,8 @@ func TestNICStateValidation(t *testing.T) {
 	}
 	for _, s := range []NICState{
 		{GUID: "bad", Keyword: "*EEE", Value: "0"},
-		{GUID: testGUID, Keyword: "*RSS", Value: "0"},   // report-only keyword
-		{GUID: testGUID, Keyword: "*EEE", Value: "0;x"}, // injection
+		{GUID: testGUID, Keyword: "*SpeedDuplex", Value: "0"}, // report-only keyword
+		{GUID: testGUID, Keyword: "*EEE", Value: "0;x"},       // injection
 		{GUID: testGUID, Keyword: powerKeyword, Value: "maybe", PnP: "PCI\\X"},
 	} {
 		if s.validate() == nil {

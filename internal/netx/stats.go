@@ -33,9 +33,13 @@ type Stats struct {
 	Max           float64 `json:"maxMs"`
 	P50           float64 `json:"p50Ms"`
 	P95           float64 `json:"p95Ms"`
+	P99           float64 `json:"p99Ms"`
 	StdDev        float64 `json:"stddevMs"`
 	Jitter        float64 `json:"jitterMs"`
 	JitterRFC3550 float64 `json:"jitterRfc3550Ms"`
+	// LongestLoss is the longest run of lost probes: ten scattered losses are
+	// felt very differently from one gap of ten.
+	LongestLoss int `json:"longestLoss"`
 }
 
 // Valid reports whether at least one reply was received.
@@ -47,11 +51,14 @@ func ComputeStats(samples []Sample) Stats {
 	var rtts []float64
 	prev, havePrev := 0.0, false
 	var sumDiff float64
-	var nDiff int
+	var nDiff, gap int
 	for _, x := range samples {
 		if !x.OK {
+			gap++
+			s.LongestLoss = max(s.LongestLoss, gap)
 			continue
 		}
+		gap = 0
 		rtts = append(rtts, x.RTT)
 		if havePrev {
 			d := math.Abs(x.RTT - prev)
@@ -67,7 +74,7 @@ func ComputeStats(samples []Sample) Stats {
 	}
 	if len(rtts) == 0 {
 		nan := math.NaN()
-		s.Min, s.Avg, s.Max, s.P50, s.P95, s.StdDev, s.Jitter, s.JitterRFC3550 = nan, nan, nan, nan, nan, nan, nan, nan
+		s.Min, s.Avg, s.Max, s.P50, s.P95, s.P99, s.StdDev, s.Jitter, s.JitterRFC3550 = nan, nan, nan, nan, nan, nan, nan, nan, nan
 		return s
 	}
 	if nDiff > 0 {
@@ -88,6 +95,7 @@ func ComputeStats(samples []Sample) Stats {
 	s.StdDev = math.Sqrt(ss / float64(len(rtts)))
 	s.P50 = Percentile(sorted, 50)
 	s.P95 = Percentile(sorted, 95)
+	s.P99 = Percentile(sorted, 99)
 	return s
 }
 
@@ -126,16 +134,44 @@ func meanRTT(samples []Sample) float64 {
 	return sum / float64(n)
 }
 
-// MarshalJSON writes NaN fields (no replies) as 0; check "received".
-// encoding/json would otherwise fail on NaN.
+// MarshalJSON writes times that were not measured (no replies) as null, so
+// that nobody shows "0 ms" for a target that never answered.
 func (s Stats) MarshalJSON() ([]byte, error) {
 	type plain Stats
-	return json.Marshal(plain(s.jsonSafe()))
+	out := struct {
+		plain
+		Min           *float64 `json:"minMs"`
+		Avg           *float64 `json:"avgMs"`
+		Max           *float64 `json:"maxMs"`
+		P50           *float64 `json:"p50Ms"`
+		P95           *float64 `json:"p95Ms"`
+		P99           *float64 `json:"p99Ms"`
+		StdDev        *float64 `json:"stddevMs"`
+		Jitter        *float64 `json:"jitterMs"`
+		JitterRFC3550 *float64 `json:"jitterRfc3550Ms"`
+	}{plain: plain(s.jsonSafe())}
+	if s.Valid() {
+		out.Min, out.Avg, out.Max, out.P50, out.P95 = optional(s.Min), optional(s.Avg), optional(s.Max), optional(s.P50), optional(s.P95)
+		out.P99, out.StdDev = optional(s.P99), optional(s.StdDev)
+	}
+	if s.Received > 1 { // jitter needs two replies
+		out.Jitter, out.JitterRFC3550 = optional(s.Jitter), optional(s.JitterRFC3550)
+	}
+	return json.Marshal(out)
+}
+
+// optional rounds a time to a microsecond for output; nil = not measured.
+func optional(v float64) *float64 {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return nil
+	}
+	v = math.Round(v*1000) / 1000
+	return &v
 }
 
 // jsonSafe replaces NaN/Inf with 0.
 func (s Stats) jsonSafe() Stats {
-	for _, p := range []*float64{&s.Min, &s.Avg, &s.Max, &s.P50, &s.P95, &s.StdDev, &s.Jitter, &s.JitterRFC3550} {
+	for _, p := range []*float64{&s.Min, &s.Avg, &s.Max, &s.P50, &s.P95, &s.P99, &s.StdDev, &s.Jitter, &s.JitterRFC3550} {
 		if math.IsNaN(*p) || math.IsInf(*p, 0) {
 			*p = 0
 		}

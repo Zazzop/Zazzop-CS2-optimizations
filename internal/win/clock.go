@@ -1,6 +1,7 @@
 package win
 
 import (
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -44,6 +45,32 @@ func ParseBootClock(out string) []BootClock {
 		}
 		if _, ok := clockOptions[strings.ToLower(f[0])]; ok && !isBCDNo(f[1]) {
 			found = append(found, BootClock{Option: strings.ToLower(f[0]), Value: f[1]})
+		}
+	}
+	return found
+}
+
+// bootLimits hold back processors or memory. They are set on the "Boot" page
+// of msconfig, often by following a "boost FPS" guide that means the opposite.
+var bootLimits = map[string]string{
+	"numproc":        "limits how many logical processors Windows uses",
+	"truncatememory": "makes Windows ignore all memory above this address",
+	"removememory":   "hides this many megabytes of memory from Windows",
+}
+
+// ParseBootLimits finds the options that hold back processors or memory. Their
+// values are numbers, so the Windows language does not matter.
+func ParseBootLimits(out string) []BootClock {
+	var found []BootClock
+	for _, l := range strings.Split(out, "\n") {
+		f := strings.Fields(l)
+		if len(f) != 2 {
+			continue
+		}
+		opt := strings.ToLower(f[0])
+		n, err := strconv.ParseUint(strings.TrimPrefix(strings.ToLower(f[1]), "0x"), 16, 64)
+		if _, ok := bootLimits[opt]; ok && err == nil && n != 0 {
+			found = append(found, BootClock{Option: opt, Value: f[1]})
 		}
 	}
 	return found
@@ -97,6 +124,13 @@ func checkBootClock(c *cli.Ctx) ([]advice.Finding, error) {
 			}
 		}
 		fs = append(fs, f)
+	}
+	for _, b := range ParseBootLimits(string(out)) {
+		fs = append(fs, advice.Finding{ID: "boot-" + b.Option, Title: "Boot option holds back the PC: " + b.Option, Severity: advice.Warning,
+			Class: advice.ClassRegression, Current: b.Value, Expected: "not set",
+			Detail: "This option " + bootLimits[b.Option] + ". Windows uses everything by itself. cs2opt does not change boot options. " +
+				"To remove it: msconfig > Boot > Advanced options, clear the boxes for processors and memory, restart.",
+			Sources: []string{srcBCDSet}})
 	}
 	return fs, nil
 }

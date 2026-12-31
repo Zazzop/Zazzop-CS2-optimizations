@@ -130,14 +130,27 @@ func TestTraceHopsAndCompare(t *testing.T) {
 			return Reply{OK: true, From: d, RTT: 41 * time.Millisecond}
 		}}
 	})
-	hops, reached := traceHops(t.Context(), dst, 30, 3, time.Second, nil)
+	found := 0
+	hops, reached := traceHops(t.Context(), dst, 30, 3, time.Second, func(h Hop) {
+		if found++; h.TTL != found {
+			t.Errorf("hop %d reported as number %d", h.TTL, found)
+		}
+	})
+	if found != 3 {
+		t.Errorf("%d live hops", found)
+	}
 	if !reached || len(hops) != 3 {
 		t.Fatalf("reached=%v hops=%d", reached, len(hops))
 	}
 	if hops[0].Addr != "192.168.1.1" || hops[1].Addr != "" || hops[1].LossPct != 100 || hops[2].Addr != dst.String() || hops[2].AvgMs != 40 {
 		t.Errorf("hops %+v", hops)
 	}
-	pp := pathpingHops(t.Context(), hops, 4, 0, time.Second, nil)
+	rounds := 0
+	pp := pathpingHops(t.Context(), hops, 4, 0, time.Second, func(done int, now []Hop) {
+		if rounds++; done != rounds || len(now) != 3 || now[0].Sent != done {
+			t.Errorf("round %d: %+v", done, now)
+		}
+	})
 	if pp[0].Mode != "echo" || pp[0].Sent != 4 || pp[0].AvgMs != 2 || pp[1].Mode != "ttl" || pp[2].AvgMs != 41 {
 		t.Errorf("pathping %+v", pp)
 	}
@@ -201,6 +214,18 @@ func TestResetIPBacksUpFirst(t *testing.T) {
 	}
 }
 
+func TestDriverAge(t *testing.T) {
+	now := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+	for date, want := range map[string]bool{"2021-05-04": true, "2021-05-04T00:00:00": true, "2023-01-01": false, "": false, "04.05.2021": false} {
+		if _, got := driverFinding(Adapter{DriverVendor: "Intel", DriverDate: date}, now); got != want {
+			t.Errorf("%q: %v", date, got)
+		}
+	}
+	if _, got := driverFinding(Adapter{DriverVendor: "Microsoft", DriverDate: "2006-06-21"}, now); got {
+		t.Error("the date of a Windows driver says nothing")
+	}
+}
+
 func TestAnalysisFindings(t *testing.T) {
 	q := 40
 	rssi := int32(-75)
@@ -212,6 +237,9 @@ func TestAnalysisFindings(t *testing.T) {
 	}
 	ids := map[string]advice.Finding{}
 	for _, f := range analysisFindings(an) {
+		if f.Fix != "" && (f.Effect == "" || f.Risk == "" || f.RiskNote == "" || f.Confidence == "" || f.Reversal == "") {
+			t.Errorf("a fix without effect, risk or way back: %+v", f)
+		}
 		ids[f.ID] = f
 		if f.Module != module {
 			t.Errorf("finding %s without module", f.ID)

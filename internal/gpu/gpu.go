@@ -1,8 +1,9 @@
 // Package gpu covers GPU analysis and the few documented, reversible GPU
 // controls: nvidia-smi telemetry, driver version check, shader caches,
-// clock-cap/power-limit efficiency profiles, HAGS, Game Mode and Windows
-// graphics preferences. It never uses undocumented NVAPI, never writes GPU
-// registers and never touches the game.
+// clock-cap/power-limit efficiency profiles, HAGS, Game Mode, Windows graphics
+// preferences, and NVIDIA's driver settings for CS2 through the public NVAPI.
+// It never uses undocumented NVAPI, never writes GPU registers and never
+// touches the game.
 package gpu
 
 import (
@@ -32,6 +33,9 @@ func Commands() []*cli.Command {
 		{Path: "gpu gamemode", Summary: "Windows Game Mode state; --enable/--disable", Mutates: true, Run: runGameMode},
 		{Path: "gpu hwaccel", Summary: "HAGS, Game Mode, windowed-games optimization, cs2.exe GPU preference, per-process GPU use", Mutates: true, Run: runHWAccel},
 		{Path: "gpu nvidia-profile", Summary: "Evidence-ranked NVIDIA App (or Control Panel) settings for CS2 (read-only guidance)", Run: runNVProfile},
+		{Path: "gpu nvidia-profile read", Summary: "What NVIDIA's driver is set to for CS2 right now, next to the recommendation", Run: runNVProfileRead},
+		{Path: "gpu nvidia-profile apply", Summary: "Change settings in the driver's CS2 profile (--id power, vsync, ...)", Mutates: true, Run: runNVProfileApply},
+		{Path: "gpu bottleneck", Summary: "While CS2 runs: does the GPU, the CPU or a frame limit decide the frame rate", Run: runBottleneck},
 		undervoltCommand(),
 	}
 	return append(cmds, telemetryCommands()...)
@@ -40,6 +44,7 @@ func Commands() []*cli.Command {
 // AnalyzeResult is the result of gpu analyze.
 type AnalyzeResult struct {
 	GPUs     []hw.GPU         `json:"gpus"`
+	Details  []Details        `json:"details"`
 	Live     []Sample         `json:"live,omitempty"`
 	Windows  WinGPUState      `json:"windows"`
 	Findings []advice.Finding `json:"findings"`
@@ -64,7 +69,14 @@ func collect(c *cli.Ctx) (AnalyzeResult, *hw.Info, error) {
 		}
 	}
 	res.Windows = ReadWinGPUState(c.Reg, cs2ExeFunc(c), in.Hybrid)
-	res.Findings = Analyze(in, res.Live, res.Windows)
+	res.Details = collectDetails(c, in)
+	res.Findings = append(Analyze(in, res.Live, res.Windows), detailFindings(in, res.Details)...)
+	for i := range res.Findings {
+		// The registry only has the wish. The graphics kernel knows what is in use.
+		if f := &res.Findings[i]; f.ID == "gpu.hags" {
+			f.Current += hagsInUse(res.Details)
+		}
+	}
 	return res, in, nil
 }
 
@@ -92,6 +104,20 @@ func runAnalyze(c *cli.Ctx, args []string) error {
 			rows = append(rows, []string{g.Name, g.Vendor, kind, ver, g.DriverDate})
 		}
 		u.Table([]string{"NAME", "VENDOR", "TYPE", "DRIVER", "DATE"}, rows)
+		for _, d := range res.Details {
+			kv := [][2]string{{"Shows a monitor", yesNo(d.DrivesDisplay)}}
+			if d.PCIe != nil && d.PCIe.Width > 0 {
+				kv = append(kv, [2]string{"PCIe link (now / card)", fmt.Sprintf("x%d gen %d / x%d gen %d", d.PCIe.Width, d.PCIe.Generation, d.PCIe.MaxWidth, d.PCIe.MaxGeneration)})
+			}
+			if d.ResizableBAR != nil {
+				kv = append(kv, [2]string{"Resizable BAR", yesNo(*d.ResizableBAR)})
+			}
+			if d.HAGS != nil {
+				kv = append(kv, [2]string{"GPU scheduling (HAGS)", fmt.Sprintf("supported %s, on %s", yesNo(d.HAGS.Supported), yesNo(d.HAGS.Enabled))})
+			}
+			u.Header(d.GPU)
+			u.KV(kv)
+		}
 		for _, s := range res.Live {
 			u.Header(fmt.Sprintf("Live state — GPU %d %s", s.Index, s.Name))
 			u.KV([][2]string{
@@ -110,6 +136,13 @@ func runAnalyze(c *cli.Ctx, args []string) error {
 		u.Header("Findings")
 		advice.Render(c, res.Findings, true)
 	})
+}
+
+func yesNo(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
 }
 
 func orNone(s string) string {
@@ -156,6 +189,10 @@ func DriverFindings(c *cli.Ctx) ([]advice.Finding, error) {
 func Analyze(in *hw.Info, live []Sample, st WinGPUState) []advice.Finding {
 	var fs []advice.Finding
 	add := func(f advice.Finding) { f.Module = module; fs = append(fs, f) }
+	if st.MPOOff {
+		add(advice.Finding{ID: "gpu.mpo", Title: "Multiplane overlays are turned off (OverlayTestMode = 5)", Severity: advice.Info, Class: advice.ClassNeutral, Current: "off", Expected: "not set (Windows default)",
+			Detail: "cs2opt did not do this. It is an old workaround for flicker. If you do not need it, remove the value OverlayTestMode in HKLM\\SOFTWARE\\Microsoft\\Windows\\Dwm."})
+	}
 	add(advice.Finding{ID: "gpu.hags", Title: "Hardware-accelerated GPU scheduling", Severity: advice.Info, Class: advice.ClassNeutral, Current: st.HAGS,
 		Detail: "No measured effect: +0.7% average FPS with HAGS on in one CS2 test (RX 9070 XT, April 2026), which is noise. We know of no recent NVIDIA test. Measure before and after if you toggle it.",
 		Fix:    "cs2opt gpu hags", Sources: []string{"https://github.com/9Erza/CS2-Optimization-Guide", "https://devblogs.microsoft.com/directx/hardware-accelerated-gpu-scheduling/"}})

@@ -93,6 +93,11 @@ func (f fakeCounters) Interface(i uint32) (IfStat, error) {
 	return IfStat{IfIndex: i, Oper: 1, Media: 1, RxBps: 1e9, TxBps: 1e9}, nil
 }
 
+func (f fakeCounters) Hardware() ([]IfStat, error) {
+	s, err := f.Interface(4)
+	return []IfStat{s}, err
+}
+
 func (f fakeCounters) UDP() (UDPStat, error) {
 	if f.udp != nil {
 		return f.udp()
@@ -101,6 +106,37 @@ func (f fakeCounters) UDP() (UDPStat, error) {
 }
 
 func (f fakeCounters) Endpoints() ([]UDPEndpoint, error) { return f.eps, nil }
+
+// fakeTCP lists fixed connections. Every connection moves perRead bytes in and
+// a tenth of it out between two reads.
+type fakeTCP struct {
+	conns    []TCPConn
+	services map[uint32][]string
+	denied   bool
+	perRead  map[uint32]uint64
+	total    map[TCPConn]uint64
+	counting int
+}
+
+func (f *fakeTCP) Connections() ([]TCPConn, error) { return f.conns, nil }
+
+func (f *fakeTCP) CountBytes(TCPConn) error {
+	if f.denied {
+		return os.ErrPermission
+	}
+	f.counting++
+	return nil
+}
+
+func (f *fakeTCP) Bytes(c TCPConn) (in, out uint64, err error) {
+	if f.total == nil {
+		f.total = map[TCPConn]uint64{}
+	}
+	f.total[c] += f.perRead[c.PID]
+	return f.total[c], f.total[c] / 10, nil
+}
+
+func (f *fakeTCP) Services() (map[uint32][]string, error) { return f.services, nil }
 
 // fakeClock makes Sleep advance Now, so timed loops finish instantly.
 type fakeClock struct {
@@ -138,16 +174,19 @@ func withSys(t *testing.T, mod func(e *sysEnv)) *sysEnv {
 			return DNSAnswer{RTT: 5 * time.Millisecond}, nil
 		}},
 		Counters: fakeCounters{},
+		TCP:      &fakeTCP{},
 		Procs:    func() ([]core.Proc, error) { return nil, nil },
 		LookupIP: func(context.Context, string) ([]netip.Addr, error) {
 			return []netip.Addr{netip.MustParseAddr("192.0.2.10")}, nil
 		},
-		Resolve:  func(ctx context.Context, _ string) error { return ctx.Err() },
-		Now:      time.Now,
-		Sleep:    func(ctx context.Context, d time.Duration) error { return ctx.Err() },
-		Stat:     func(string) error { return os.ErrNotExist },
-		Getenv:   func(string) string { return "" },
-		Terminal: func(*cli.Ctx) bool { return false },
+		Resolve:      func(ctx context.Context, _ string) error { return ctx.Err() },
+		UDPFits:      func(context.Context, netip.Addr, int) error { return os.ErrDeadlineExceeded },
+		Now:          time.Now,
+		Sleep:        func(ctx context.Context, d time.Duration) error { return ctx.Err() },
+		Stat:         func(string) error { return os.ErrNotExist },
+		Getenv:       func(string) string { return "" },
+		DomainJoined: func() bool { return false },
+		Terminal:     func(*cli.Ctx) bool { return false },
 	}
 	if mod != nil {
 		mod(&e)

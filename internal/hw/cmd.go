@@ -19,6 +19,7 @@ func init() {
 func Commands() []*cli.Command {
 	return []*cli.Command{
 		{Path: "hardware analyze", Summary: "Detect OS, CPU (X3D), GPUs (hybrid), RAM (DDR4/5, channels, XMP heuristic), board, Modern Standby", Run: runAnalyze},
+		{Path: "hardware profile", Summary: "Which optimisation profile and options fit the parts of this PC, and why", Run: runProfile},
 	}
 }
 

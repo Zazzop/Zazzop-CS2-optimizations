@@ -798,6 +798,16 @@ disabledynamictick      %s
 nx                      OptIn
 `
 
+func TestBootLimits(t *testing.T) {
+	tc := newCtx(t, false)
+	tc.Elevated = true
+	tc.Runner.Responses["bcdedit.exe /enum {current}"] = core.FakeResponse{Out: "nx OptIn\r\nnumproc                 4\r\ntruncatememory          0x200000000\r\nremovememory            0\r\n"}
+	fs, err := checkBootClock(tc.Ctx)
+	if err != nil || len(fs) != 2 || fs[0].ID != "boot-numproc" || fs[0].Current != "4" || fs[1].ID != "boot-truncatememory" || fs[1].Severity != advice.Warning {
+		t.Errorf("%+v %v", fs, err)
+	}
+}
+
 func TestBootClock(t *testing.T) {
 	if got := ParseBootClock("nx OptIn\r\npath x\r\n"); len(got) != 0 {
 		t.Errorf("clean entry: %+v", got)

@@ -5,7 +5,7 @@
   Read-only. Uses a temporary data folder. CPU % is CPU time divided by wall
   time of one logical processor, for cs2opt.exe without its child processes.
 .EXAMPLE
-  .\scripts\perf.ps1 -Exe dist\cs2opt.exe
+  .\tools\Measure-App.ps1 -Exe dist\cs2opt.exe
 #>
 param([string]$Exe = 'bin\cs2opt.exe', [string]$Json)
 $ErrorActionPreference = 'Stop'

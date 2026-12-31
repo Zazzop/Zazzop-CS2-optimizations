@@ -98,7 +98,7 @@ Register-CsChangeType 'NicDns' -Apply {
         foreach ($x in $list) { $a = ConvertTo-CsDnsAddress "$x"; if (-not $a -or $a.Family -ne $family) { return $false } }
     }
     $true
-} -Text { param($Entry) "$($Entry.Adapter): DNS servers" }
+} -Text { param($Entry) "$($Entry.Adapter): DNS servers" } -View { param($Entry, $New) Get-CsDnsText $Entry.IPv4 $Entry.IPv6; Get-CsDnsText $New.IPv4 $New.IPv6 }
 
 function Get-CsDnsText($IPv4, $IPv6) {
     "IPv4 $(if (@($IPv4).Count) { @($IPv4) -join ', ' } else { 'automatic' }); IPv6 $(if (@($IPv6).Count) { @($IPv6) -join ', ' } else { 'automatic' })"

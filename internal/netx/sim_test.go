@@ -23,6 +23,7 @@ type simNet struct {
 	nic   map[string]string // keyword -> value
 	power string            // "true" | "false"
 	rules map[string]string // rule name -> comma list
+	tcp   map[string]string // tcpState by JSON name
 	// ignore makes the driver accept a keyword but keep the old value.
 	ignore map[string]bool
 	// fail returns an error for calls containing the key.
@@ -34,16 +35,22 @@ type simNet struct {
 
 func simulate(tc *cli.TestCtx) *simNet {
 	s := &simNet{FakeRunner: tc.Runner, reg: tc.FReg, nic: map[string]string{"*EEE": "1"}, power: "true",
-		rules: map[string]string{}, ignore: map[string]bool{}, fail: map[string]error{}}
+		rules: map[string]string{}, tcp: defaultTCP(), ignore: map[string]bool{}, fail: map[string]error{}}
 	tc.Run = s
 	return s
 }
 
+func defaultTCP() map[string]string {
+	return map[string]string{"autoTuning": "Normal", "autoTuningSource": "Local", "congestionProvider": "CUBIC", "receiveSideScaling": "Enabled",
+		"receiveSegmentCoalescing": "Enabled", "taskOffload": "Enabled", "ecn": "Enabled", "timestamps": "Disabled", "scalingHeuristics": "Disabled"}
+}
+
 var (
-	reSimSet  = regexp.MustCompile(`-RegistryKeyword '([^']+)' -RegistryValue '([^']*)'`)
-	reSimGet  = regexp.MustCompile(`\$_\.RegistryKeyword -eq '([^']+)'`)
-	reSimRule = regexp.MustCompile(`-Name '(CS2OPT-Block-[a-z0-9]+)'`)
-	reSimAddr = regexp.MustCompile(`-RemoteAddress @\(([^)]*)\)`)
+	reSimOffload = regexp.MustCompile(`Set-NetOffloadGlobalSetting -(\w+) (\w+)`)
+	reSimSet     = regexp.MustCompile(`-RegistryKeyword '([^']+)' -RegistryValue '([^']*)'`)
+	reSimGet     = regexp.MustCompile(`\$_\.RegistryKeyword -eq '([^']+)'`)
+	reSimRule    = regexp.MustCompile(`-Name '(CS2OPT-Block-[a-z0-9]+)'`)
+	reSimAddr    = regexp.MustCompile(`-RemoteAddress @\(([^)]*)\)`)
 )
 
 func decodeScript(args []string) string {
@@ -86,6 +93,23 @@ func (s *simNet) Run(ctx context.Context, name string, args ...string) ([]byte, 
 		return []byte(out), nil
 	}
 	switch {
+	case strings.HasPrefix(line, "netsh.exe interface tcp set"):
+		k, v, _ := strings.Cut(args[len(args)-1], "=")
+		key := map[string]string{"autotuninglevel": "autoTuning", "congestionprovider": "congestionProvider"}[k]
+		d, _ := tcpSettingByKey(key)
+		if word, ok := d.allows(v); ok && !s.ignore[key] {
+			s.tcp[key] = word
+		}
+		defer s.changed()
+		return record("")
+	case reSimOffload.MatchString(script):
+		m := reSimOffload.FindStringSubmatch(script)
+		s.tcp[strings.ToLower(m[1][:1])+m[1][1:]] = m[2]
+		defer s.changed()
+		return record("")
+	case strings.Contains(script, "Get-NetTCPSetting -SettingName Internet"):
+		b, _ := json.Marshal(s.tcp)
+		return record(string(b))
 	case strings.HasPrefix(line, "netsh.exe interface ipv"):
 		path := dnsRegPath(args[1], testGUID)
 		var addr string

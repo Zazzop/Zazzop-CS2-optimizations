@@ -224,23 +224,7 @@ func videoTarget(c *cli.Ctx, account string) (string, error) {
 }
 
 func machineConvars(videoPath string) map[string]string {
-	out := map[string]string{}
-	b, err := os.ReadFile(filepath.Join(filepath.Dir(videoPath), "cs2_machine_convars.vcfg"))
-	if err != nil {
-		return out
-	}
-	root, err := vdf.ParseString(string(b))
-	if err != nil {
-		return out
-	}
-	if cv := root.Path("config", "convars"); cv != nil {
-		for _, ch := range cv.Children {
-			if !ch.IsObject {
-				out[strings.ToLower(ch.Key)] = ch.Value
-			}
-		}
-	}
-	return out
+	return savedValues(filepath.Join(filepath.Dir(videoPath), fileMachineConvars), "convars")
 }
 
 func analyzeVideo(c *cli.Ctx, path, profile string, includePref bool) (videoAnalysis, error) {

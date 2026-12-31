@@ -24,12 +24,12 @@ Each tier includes the one before it.
 
 | | Safe | Aggressive | Extreme |
 |---|---|---|---|
-| Services | telemetry, remote access, sharing, retail demo, maps, phone, wallet, company features; printing, Bluetooth, Wi-Fi and others only when the hardware is missing | search index, crash reports, SysMain on SSDs, connected devices, location, AutoPlay, clipboard history, Windows Backup, smart card without a reader | network and audio troubleshooters, live connection of Store apps, fewer svchost processes |
-| Tasks | telemetry, feedback, maps, work folders | crash report queue, device inventory, cloud backup, index upkeep, OneDrive | - |
+| Services | telemetry, remote access, sharing, retail demo, maps, phone, wallet, company features; printing, Bluetooth, Wi-Fi and others only when the hardware is missing | search index, crash reports, SysMain on SSDs, connected devices, location, AutoPlay, clipboard history, Windows Backup, telemetry services of Intel, HP and Dell | network and audio troubleshooters, live connection of Store apps, fewer svchost processes |
+| Tasks | telemetry, feedback, maps, work folders | crash report queue, cloud backup, index upkeep, OneDrive | - |
 | Privacy | advertising ID, suggestions, tips, Copilot pin, Click to Do | Recall removed with its snapshots, AI access of apps, settings sync, Resume, push messages of Store apps, cloud search | - |
-| Shell | web results, search highlights, Widgets, Game Bar recording, transparency and animations | background apps, OneDrive sync, Explorer prelaunch | - |
+| Shell | web results, search highlights, Game Bar recording, transparency and animations | background apps, OneDrive sync, Explorer prelaunch | - |
 | Startup | everything off except game, voice, driver, peripheral, security, sync, backup, accessibility and browser-update software | as Safe | as Safe |
-| Apps | news, weather, Office hub, Teams, Feedback Hub, Xbox app without games | mail, notes, clock, camera, media player, Phone Link, Game Bar, streaming apps, offers of PC makers | Photos, Paint |
+| Apps | news, weather, Widgets, Office hub, Teams, Feedback Hub, Xbox app without games | mail, notes, clock, camera, media player, Phone Link, Game Bar, streaming apps, offers of PC makers | Photos, Paint |
 
 Which steps a profile runs is in `profiles\<Name>\profile.psd1`. Removed apps come back only from the Microsoft Store; everything
 else is undone by Restore. Deleted Recall snapshots do not come back.
@@ -55,7 +55,7 @@ In this order; the reason is shown in the preview and in the report.
 
 1. Its hardware is there, or you gave `-KeepPrinter`, `-KeepBluetooth` or `-KeepWifi`. If a check cannot run, it stays.
 2. You named it with `-KeepService`.
-3. It is in use: the PC shares a folder, Remote Desktop is on, wired sign-in (802.1X) is set up, the PC has less than 16 GB RAM
+3. It is in use: the PC shares a folder, Remote Desktop is on, a company or school manages the PC (domain, Intune), the PC has less than 16 GB RAM
    (SysMain), port forwarding is set up (IP Helper), or Xbox app games are installed (Safe only). A shared folder also keeps
    the sharing protocol of the network adapters.
 4. A service that stays enabled depends on it, also when that service belongs to other software. Two dependencies that Windows
@@ -88,7 +88,6 @@ These services are marked "Don't disable" there and are switched off here all th
 | RemoteRegistry, WinRM, TermService, SessionEnv, UmRdpService | Safe | remote management, for companies; Remote Desktop stays when it is switched on |
 | WerSvc | Aggressive | you lose crash reports |
 | SysMain | Aggressive | only on an SSD with 16 GB RAM or more; the first start of programs can be slower |
-| CertPropSvc | Aggressive | only without a smart card reader |
 | DPS, WdiSystemHost | Extreme | you lose the troubleshooters and the app history |
 
 ## Looked at and left out
@@ -96,8 +95,9 @@ These services are marked "Don't disable" there and are switched off here all th
 | What | Why not |
 |---|---|
 | Windows Update, Delivery Optimization (`DoSvc`), update tasks, OneSettings | needed for security updates and their safeguards |
-| `InventorySvc`, Compatibility Appraiser tasks | they decide whether a feature update suits the PC; the effect of switching them off is not documented |
+| `InventorySvc`, Compatibility Appraiser and Device Information tasks | they decide whether a feature update suits the PC; the effect of switching them off is not documented |
 | Edge and Chrome update services | security updates of the browser |
+| Smart card, scanner, wired sign-in (802.1X) and Xbox controller services, `IpxlatCfgSvc` | they start only when something uses them, and off they break a device you connect later. Version 1.0 switched them off; Restore still knows them |
 | Windows Time, cryptographic services, BitLocker, TPM, virtualization | security, and FACEIT needs them |
 | `DusmSvc`, `diagsvc`, `QWAVE`, `RmSvc`, `DeviceAssociationService` | idle or needed by network settings, voice calls and pairing |
 | `WpcMonSvc`, Family Safety tasks | parental control is another person's safeguard |
@@ -106,7 +106,8 @@ These services are marked "Don't disable" there and are switched off here all th
 | `SilentInstalledAppsEnabled`, `OemPreInstalledAppsEnabled`, `VisualFXSetting`, `AITEnable` | the names are no longer in the files of Windows 26H2 that were searched |
 | `SubscribedContent-338388Enabled` | a setting of the Windows 10 Start menu |
 | `TurnOffWindowsCopilot` | [deprecated](https://learn.microsoft.com/windows/client-management/mdm/policy-csp-windowsai), and without effect on today's Copilot app, which is removed instead |
-| `TaskbarDa`, `ShowCopilotButton`, `TaskbarMn` | protected by Windows or without a button to hide; the Widgets policy does the work |
+| `TaskbarDa`, `ShowCopilotButton`, `TaskbarMn` | protected by Windows or without a button to hide |
+| Widgets policy (`AllowNewsAndInterests`) | Windows 11 refuses the change from PowerShell (UCPD driver). The Apps step removes Widgets instead |
 | Paint and Notepad AI policies | nothing runs until you click it |
 | `StartupDelayInMSec` | undocumented |
 | Switching all notifications off | Windows has Do Not Disturb for full-screen games |

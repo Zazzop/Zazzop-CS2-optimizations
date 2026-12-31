@@ -81,6 +81,8 @@ func TestBloatInvalidPhasesAreNeverGraded(t *testing.T) {
 			stalled.Rate[i].Bytes = stalled.Rate[i-i%10+3].Bytes
 		}
 	}
+	refused := stalled
+	refused.LastErr = "HTTP 403"
 	dead := loadObs{Start: t0, Stop: t0.Add(15 * time.Second), Warmup: 3 * time.Second, LastErr: "HTTP 429"}
 	cases := []struct {
 		name   string
@@ -93,6 +95,7 @@ func TestBloatInvalidPhasesAreNeverGraded(t *testing.T) {
 		{"budget too small", short, timed(150, constant(21)), idle, []string{"--max-mb", "900 Mbps"}},
 		{"line too fast for the cap", tooFast, timed(150, constant(21)), idle, []string{"too fast", "--warmup 1s"}},
 		{"stalled transfer", stalled, timed(150, constant(21)), idle, []string{"stalled"}},
+		{"server refuses", refused, timed(150, constant(21)), idle, []string{"refused", "HTTP 403", "nothing about your line"}},
 		{"too few probes", steadyLoad(50, 15*time.Second), timed(35, constant(21)), idle, []string{"probes fell into the loaded time"}},
 		{"nearly all lost", steadyLoad(50, 15*time.Second), timed(150, func(i int) float64 {
 			if i%10 == 0 {
@@ -260,10 +263,23 @@ func TestMeasureBloatEndToEnd(t *testing.T) {
 		Rules:   bloatRules{MinIdleReplies: 5, MinLoaded: 300 * time.Millisecond, MinSent: 10, MinReplies: 10, MinBytes: 1000, MinActive: 0.5},
 		OnPhase: func(n string, _ time.Duration) func() { ch <- n; return func() {} },
 	}
+	var live []LiveBloat // written by one goroutine per phase, one after the other
+	cfg.OnLive = func(e LiveBloat) { live = append(live, e) }
 	res, err := measureBloat(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
+	phases := map[string]float64{}
+	for _, e := range live {
+		if e.RTTMs == nil || e.GatewayMs == nil || e.Step < 1 || e.Step > 3 {
+			t.Errorf("live event %+v", e)
+		}
+		phases[e.Phase] = max(phases[e.Phase], e.Mbps)
+	}
+	if len(phases) != 3 || phases["idle"] != 0 || phases["download"] == 0 || phases["upload"] == 0 {
+		t.Errorf("live phases and rates: %v", phases)
+	}
+	cfg.OnLive = nil
 	if !res.Valid || res.Grade != "B" || res.DownIncrease < 35 || res.DownIncrease > 45 {
 		t.Fatalf("valid=%v grade=%s down=%v up=%v reason=%s", res.Valid, res.Grade, res.DownIncrease, res.UpIncrease, res.InvalidReason)
 	}

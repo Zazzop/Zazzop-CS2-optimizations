@@ -61,7 +61,9 @@ function Step-Startup($C, $O) {
     foreach ($e in Get-CsStartupEntries) {
         if ($e.Off) { continue }
         $text = "$($e.Name) $($e.Target)"
-        if ((Test-CsMatch $text $keep) -or @($mine | Where-Object { Test-CsMatch $text ([regex]::Escape($_)) }).Count) { Write-Skip "kept: $($e.Name)"; continue }
+        # Without the profile folder: "C:\Users\Asus\..." must not keep every app of a user called Asus.
+        $plain = $text -replace '[A-Za-z]:\\Users\\[^\\"]+\\', '\'
+        if ((Test-CsMatch $plain $keep) -or @($mine | Where-Object { Test-CsMatch $text ([regex]::Escape($_)) }).Count) { Write-Skip "kept: $($e.Name)"; continue }
         New-CsRegChange $e.Approved $e.Name 'Binary' $off "startup off: $($e.Name)"
     }
 }

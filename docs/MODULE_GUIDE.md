@@ -4,7 +4,7 @@ Read this before adding code. The core engine is finished; modules plug into it.
 
 ## Toolchain
 - Go is at `C:\Program Files\Go\bin` (not on PATH in new shells): in Bash run `export PATH="$PATH:/c/Program Files/Go/bin"` first.
-- Module path `github.com/Zazzop/cs2opt`. **The only allowed dependency is `golang.org/x/sys`.** No cobra, no wmi libs, no cgo.
+- Module path `github.com/Zazzop/Zazzop-CS2-optimizations`. **The only allowed dependency is `golang.org/x/sys`.** No cobra, no wmi libs, no cgo.
 - Before reporting done, run: `go build ./... && go vet ./... && go test ./internal/<yourpkg>/...`
 - Never edit `go.mod`/`go.sum`, `internal/core`, `internal/cli`, `internal/journal`, `internal/advice`, `internal/app` or another agent's package. If you need a core change, describe it in your final report instead.
 

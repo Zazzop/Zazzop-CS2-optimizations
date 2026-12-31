@@ -32,6 +32,8 @@ type PingResult struct {
 	DNS      *DNSTiming     `json:"dns,omitempty"`
 	Interval string         `json:"interval"`
 	Note     string         `json:"note"`
+	// PingBlocked says why no Internet target answered.
+	PingBlocked string `json:"pingBlocked,omitempty"`
 }
 
 func (r PingResult) CSV() ([]string, [][]string) {
@@ -161,12 +163,15 @@ func runPing(c *cli.Ctx, args []string) error {
 	}
 	pc := probeConfig{Count: *count, Interval: *interval, Opts: PingOpts{Timeout: *timeout, Size: *size}}
 	pc.OnRound = func(round int, series [][]Sample) {
+		c.UI.Live(liveRound(targets, series, round, *count))
+		if *count > 0 {
+			progress(c, "pinging", round+1, *count)
+			return
+		}
 		if c.Opts.JSON || c.UI.Quiet {
 			return
 		}
-		if *count > 0 {
-			c.UI.Progress("pinging", round+1, *count)
-		} else if errTerminal() {
+		if errTerminal() {
 			line := ""
 			for i, t := range targets {
 				s := ComputeStats(series[i])
@@ -187,6 +192,7 @@ func runPing(c *cli.Ctx, args []string) error {
 		}
 		res.Targets = append(res.Targets, tr)
 	}
+	res.PingBlocked = pingBlocked(c, targets, statsOf(res.Targets))
 	if !*noDNS {
 		res.DNS = measureSystemDNS(context.Background(), "api.steampowered.com", 3)
 	}
@@ -222,6 +228,9 @@ func renderPing(c *cli.Ctx, res PingResult) {
 			}
 			c.UI.KV([][2]string{{"DNS " + d.Host, parts + " ms"}, {"", d.Note}})
 		}
+	}
+	if res.PingBlocked != "" {
+		c.UI.Warn("%s", res.PingBlocked)
 	}
 	hasPOP := false
 	for _, t := range res.Targets {
