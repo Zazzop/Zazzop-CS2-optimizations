@@ -311,3 +311,37 @@ func shaderPerformance(p place, rep *performanceReport, add func(advice.Finding)
 	add(advice.Finding{ID: "perf-shader-cache", Title: "A shader cache is empty", Severity: advice.Info, Class: advice.ClassProven, Current: strings.Join(empty, ", "), Confidence: "medium",
 		Detail: "after a driver or CS2 update, or after clearing the cache, the first matches stutter while shaders are built. Play a few rounds before you measure, and do not clear the cache as a routine"})
 }
+
+// GameFacts are the CS2 settings a benchmark keeps with its result, so that a
+// later comparison can name what was changed. Empty = not known.
+type GameFacts struct {
+	LaunchOptions string
+	FPSMax        string
+	Reflex        string
+	Video         map[string]string // every value of cs2_video.txt
+}
+
+// ReadGameFacts never fails: what cannot be read stays empty.
+func ReadGameFacts(c *cli.Ctx) GameFacts {
+	var g GameFacts
+	p, err := findPlace(c, "")
+	if err != nil || p.cfgDir == "" {
+		return g
+	}
+	video := filepath.Join(p.cfgDir, "cs2_video.txt")
+	rep := performanceReport{}
+	launchPerformance(c, video, &rep, func(advice.Finding) {})
+	capPerformance(p, &rep)
+	if rep.LaunchOptions != nil {
+		g.LaunchOptions = *rep.LaunchOptions
+	}
+	g.FPSMax = rep.FPSMax.Value
+	if v, err := LoadVideo(video); err == nil {
+		g.Reflex = v.Get(keyLowLatency)
+		g.Video = map[string]string{}
+		for _, kv := range v.block().Children {
+			g.Video[kv.Key] = kv.Value
+		}
+	}
+	return g
+}

@@ -53,6 +53,8 @@ type Comparison struct {
 	Verdict string   `json:"verdict"`
 	Summary string   `json:"summary"`
 	Notes   []string `json:"notes,omitempty"`
+	// Changes is what was different on the PC: the last run of A against the first of B.
+	Changes []PCChange `json:"pcChanges"`
 }
 
 func (c Comparison) CSV() ([]string, [][]string) {

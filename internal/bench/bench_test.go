@@ -18,6 +18,7 @@ import (
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/core"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/gpu"
 	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/hw"
+	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/win/winsvc"
 )
 
 func near(t *testing.T, name string, got, want, tol float64) {
@@ -202,6 +203,9 @@ func setupRun(t *testing.T) *cli.TestCtx {
 	gpu.ResetProbe()
 	oldPL, oldPerf, oldRun, oldOpen, oldSHA, oldSleep := processLister, perfLogUser, presentMonRunner, hw.OpenCounters, pinnedSHA, sleep
 	sleep = func(*cli.Ctx, time.Duration) {}
+	oldServices := winsvc.Default
+	t.Cleanup(func() { winsvc.Default = oldServices })
+	winsvc.Default = &winsvc.Fake{Services: []winsvc.Service{{Name: "SysMain", State: "running", Start: "auto"}, {Name: "Spooler", State: "stopped", Start: "manual"}}}
 
 	t.Cleanup(func() {
 		processLister, perfLogUser, presentMonRunner, hw.OpenCounters, pinnedSHA, sleep = oldPL, oldPerf, oldRun, oldOpen, oldSHA, oldSleep

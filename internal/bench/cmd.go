@@ -102,7 +102,8 @@ func runBenchmark(c *cli.Ctx, args []string) error {
 	if *runs > 1 {
 		group = newID(*label, time.Now())
 	}
-	env := readEnv(c, time.Now())
+	game := readGame(c)
+	env, state := envWith(c, game, time.Now()), readPCState(c, game, time.Now())
 	if env.UptimeMin < 5 {
 		c.UI.Warn("Windows started %d minute(s) ago: wait until about 5 minutes after sign-in, or background work lowers the result", env.UptimeMin)
 	}
@@ -122,6 +123,7 @@ func runBenchmark(c *cli.Ctx, args []string) error {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
+		savePCState(c, id, state)
 		csvPath := filepath.Join(dir, "presentmon.csv")
 		started := time.Now()
 		sp := c.UI.Spin(fmt.Sprintf("run %d/%d: recording %s for %ds after %ds delay — keep playing", r, *runs, *process, *dur, *delay))
@@ -274,6 +276,7 @@ func runStart(c *cli.Ctx, args []string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
+	savePCState(c, id, readPCState(c, readGame(c), time.Now()))
 	a := ActiveSession{ID: id, Process: *process, Label: *label, Note: *note, Started: time.Now(), CSV: filepath.Join(dir, "presentmon.csv"), Exe: exe}
 	pid, err := startBackground(c, exe, CaptureArgs(*process, a.CSV, 0, 0))
 	if err != nil {
@@ -430,8 +433,18 @@ func runCompare(c *cli.Ctx, args []string) error {
 			}
 		}
 	}
-	cmp := Compare(fs.Arg(0), a, fs.Arg(1), b)
+	cmp := compareWithState(c, fs.Arg(0), a, fs.Arg(1), b)
 	return c.Emit(cmp, func() { renderComparison(c, cmp) })
+}
+
+// compareWithState is Compare plus what changed on the PC in between.
+func compareWithState(c *cli.Ctx, nameA string, a []*Summary, nameB string, b []*Summary) Comparison {
+	cmp := Compare(nameA, a, nameB, b)
+	note := ""
+	if cmp.Changes, note = pcChanges(c, a, b); note != "" {
+		cmp.Notes = append(cmp.Notes, note)
+	}
+	return cmp
 }
 
 func renderComparison(c *cli.Ctx, cmp Comparison) {
@@ -463,13 +476,24 @@ func renderComparison(c *cli.Ctx, cmp Comparison) {
 	for _, n := range cmp.Notes {
 		u.Info("%s", n)
 	}
+	if n := len(cmp.Changes); n > 0 {
+		u.Header(fmt.Sprintf("Changed on the PC between the runs (%d)", n))
+		rows = nil
+		for _, x := range cmp.Changes[:min(n, 30)] {
+			rows = append(rows, []string{x.Kind, x.Name, x.Before, x.After})
+		}
+		u.Table([]string{"KIND", "NAME", "BEFORE", "AFTER"}, rows)
+		if n > 30 {
+			u.Info("%d more: add --json for all of them", n-30)
+		}
+	}
 	if slices.ContainsFunc(cmp.Deltas, func(d Delta) bool { return d.Verdict == verdictInfo }) {
 		u.Info("rows marked info rest on a few frames per run and swing a lot: they are shown, not judged")
 	}
 }
 
 func runExport(c *cli.Ctx, args []string) error {
-	fs := c.Flags("benchmark export", "Copies presentmon.csv (PresentMon's own format, readable by CapFrameX-style tools), summary.json and telemetry.csv.")
+	fs := c.Flags("benchmark export", "Copies presentmon.csv (PresentMon's own format, readable by CapFrameX-style tools), summary.json, telemetry.csv and pcstate.json (services, startup programs and settings before the run).")
 	to := fs.String("to", "", "destination directory")
 	if err := cli.Parse(fs, args, true); err != nil {
 		return err
@@ -488,7 +512,7 @@ func runExport(c *cli.Ctx, args []string) error {
 		return err
 	}
 	var copied []string
-	for _, n := range []string{"presentmon.csv", "summary.json", "telemetry.csv"} {
+	for _, n := range []string{"presentmon.csv", "summary.json", "telemetry.csv", stateFile} {
 		src := filepath.Join(dir, n)
 		if !fileExists(src) {
 			continue
