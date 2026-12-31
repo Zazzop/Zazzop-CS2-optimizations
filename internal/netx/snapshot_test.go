@@ -25,6 +25,7 @@ func TestNetworkCheckStartsPowerShellOnce(t *testing.T) {
 		"dns":      {JSON: `{"InterfaceIndex":4,"Family":2,"Servers":"192.168.1.1"}`}, // one object, not a list
 		"props":    {Err: "access denied\r\n"},
 		"power":    {JSON: `{"InstanceName":"x","Enable":true}`},
+		"tcp":      {JSON: `{"autoTuning":"Disabled","autoTuningSource":"Local","congestionProvider":"CUBIC","receiveSideScaling":"Enabled","receiveSegmentCoalescing":"Enabled","taskOffload":"Enabled"}`},
 		"rules":    {JSON: `{"Name":"CS2OPT-Block-ams","Enabled":"True","Action":"Block","Remote":"1.2.3.4,1.2.3.5"}`},
 		"profiles": {JSON: `[{"Name":"Domain","Enabled":true},{"Name":"Public","Enabled":false}]`},
 	})
@@ -43,6 +44,9 @@ func TestNetworkCheckStartsPowerShellOnce(t *testing.T) {
 	if len(an.BlockRules) != 1 || len(an.BlockRules[0].Remote) != 2 || strings.Join(an.FirewallOff, ",") != "Public" {
 		t.Errorf("rules %+v, off %v", an.BlockRules, an.FirewallOff)
 	}
+	if an.TCP == nil || len(an.TCP.Findings) != 1 || an.TCP.Findings[0].ID != "tcp-autotuning" {
+		t.Errorf("tcp %+v", an.TCP)
+	}
 	if len(an.Errors) != 1 || an.Errors[0] != "nic properties: access denied" {
 		t.Errorf("one failed part must be one error, got %q", an.Errors)
 	}
@@ -60,7 +64,7 @@ func TestNetworkCheckPowerShellFails(t *testing.T) {
 
 func TestSnapshotScript(t *testing.T) {
 	s := snapshotScript(7)
-	for _, want := range []string{"-InterfaceIndex 7", psAdapters, psListRules, psProfiles} {
+	for _, want := range []string{"-InterfaceIndex 7", psTCP, psAdapters, psListRules, psProfiles} {
 		if !strings.Contains(s, want) {
 			t.Errorf("script lacks %q", want)
 		}

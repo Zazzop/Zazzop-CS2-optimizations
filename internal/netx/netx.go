@@ -182,6 +182,8 @@ func Commands() []*cli.Command {
 		{Path: "network blocker unblock", Summary: "Remove CS2OPT-Block rules (one POP or --all)", Mutates: true, Run: runBlockerUnblock},
 		{Path: "network nic", Summary: "NIC advanced properties by RegistryKeyword with evidence classes", Run: runNIC},
 		{Path: "network nic tune", Summary: "Latency profile: EEE/green ethernet off, power saving off (+opt-in interrupt moderation)", Mutates: true, Run: runNICTune},
+		{Path: "network tcp", Summary: "TCP settings and tweak leftovers compared with the Windows defaults (no effect on in-match ping)", Run: runTCP},
+		{Path: "network tcp reset", Summary: "Put changed TCP settings back to the Windows defaults", Mutates: true, Run: runTCPReset},
 		{Path: "network reset", Summary: "Repair actions: DNS cache flush, DHCP renew, adapter restart, winsock/IP reset", Mutates: true, Run: runReset},
 	}
 }
@@ -192,6 +194,8 @@ func init() {
 	journal.Register(kindNIC, nicHandler{})
 	journal.Register(kindReset, resetHandler{})
 	journal.Register(kindWarp, warpHandler{})
+	journal.Register(kindTCP, tcpHandler{})
+	journal.Register(kindTCPReg, tcpRegHandler{})
 	advice.Register(advice.Check{Name: "network-adapter", Module: module, Run: checkAdapter})
 	advice.Register(advice.Check{Name: "network-latency", Module: module, Slow: true, Run: checkLatency})
 }

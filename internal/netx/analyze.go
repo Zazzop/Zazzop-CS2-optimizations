@@ -26,6 +26,7 @@ type Analysis struct {
 	NICProps     []NICProperty    `json:"nicProperties,omitempty"`
 	PowerOff     *bool            `json:"allowTurnOff,omitempty"`
 	Others       []Adapter        `json:"otherUpAdapters,omitempty"`
+	TCP          *TCPReport       `json:"tcp,omitempty"`
 	Findings     []advice.Finding `json:"findings"`
 	Errors       []string         `json:"errors,omitempty"`
 }
@@ -105,6 +106,11 @@ func collect(c *cli.Ctx, probes bool) Analysis {
 		if get("power", "", &pw) {
 			an.PowerOff = allowTurnOff(pw)
 		}
+	}
+	var tcp []tcpState
+	if get("tcp", "TCP settings", &tcp) && len(tcp) == 1 {
+		r := buildTCPReport(c.Reg, &tcp[0])
+		an.TCP = &r
 	}
 	var rules []existingRule
 	if get("rules", "firewall rules", &rules) {
@@ -200,6 +206,9 @@ func analysisFindings(an Analysis) []advice.Finding {
 	if an.DNSKnown && len(an.DNSStatic) > 0 {
 		add(advice.Finding{ID: "net-dns-static", Title: "Static DNS servers configured", Severity: advice.Info, Class: advice.ClassNeutral,
 			Current: strings.Join(an.DNSStatic, ", "), Detail: dnsNote, Fix: "cs2opt network dns test"})
+	}
+	if an.TCP != nil {
+		fs = append(fs, an.TCP.Findings...)
 	}
 	if an.WARP != nil && *an.WARP {
 		add(advice.Finding{ID: "net-warp-on", Title: "Cloudflare WARP is active", Severity: advice.Info, Class: advice.ClassExperimental,
