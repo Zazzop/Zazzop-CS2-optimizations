@@ -232,7 +232,6 @@ func listBackground(c *cli.Ctx) ([]*Background, error) {
 	if err != nil {
 		return nil, err
 	}
-	slices.Sort(files)
 	out := []*Background{}
 	for _, f := range files {
 		raw, err := os.ReadFile(f)
@@ -244,6 +243,8 @@ func listBackground(c *cli.Ctx) ([]*Background, error) {
 			out = append(out, &b)
 		}
 	}
+	// By time and not by name: in the same second "after" sorts before "before".
+	slices.SortStableFunc(out, func(a, b *Background) int { return a.Taken.Compare(b.Taken) })
 	return out, nil // oldest first
 }
 
