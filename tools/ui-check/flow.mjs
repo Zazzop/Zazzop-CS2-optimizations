@@ -48,7 +48,7 @@ async function press(label) {
 }
 const sees = part => until(async () => (await text()).includes(part), 15000, `"${part}"`)
   .catch(async e => { throw new Error(`${e.message} in: ${(await text()).slice(0, 400)}`); });
-const s = (key, vars = {}) => Object.entries(vars).reduce((t, [k, v]) => t.replace(`{${k}}`, v), strings[key]);
+const s = (key, vars = {}) => Object.entries(vars).reduce((t, [k, v]) => t.replaceAll(`{${k}}`, v), strings[key]);
 
 async function openChange(command) {
   await page.eval(`document.querySelectorAll('dialog[open]').forEach(d => d.close())`);
@@ -96,7 +96,7 @@ try {
   await step('undo', async () => {
     await press(s('undo'));
     await sees('Value1');
-    await sees('cs2opt rollback fake-1');
+    await sees('cs2opt rollback fake-1 --apply');
     await press(s('flow.apply.n', { n: 2 }));
     await sees(s('undo.done'));
     await sees(s('undo.reverted'));
@@ -151,6 +151,16 @@ try {
     if (shots) await page.shot(path.join(shots, `${lang}-flow-keep-question.png`));
     await press(s('keep.go'));
     await sees(s('flow.done'));
+  });
+  await step('picture-goes-back', async () => {
+    await openChange('display mode set');
+    await sees('Value1');
+    await press(s('flow.apply.n', { n: 2 }));
+    await sees(s('keep.left'));
+    await press(s('flow.background')); // the question must not get lost
+    await sees(s('keep.left'));
+    await sees(s('keep.reverted'));
+    expect(!(await buttons()).includes(s('undo')), 'Undo although nothing is left to undo');
   });
   await step('busy-and-stop', async () => {
     await openChange('fake slow');

@@ -183,7 +183,7 @@ func (js *jobs) run(ctx context.Context, j *Job) {
 		}
 		out, code, err = js.elevated(ctx, j, argv, sink)
 	default:
-		if !j.Apply {
+		if !j.Apply && !answers[j.Path] {
 			select {
 			case js.reads <- struct{}{}:
 				defer func() { <-js.reads }()
@@ -194,6 +194,10 @@ func (js *jobs) run(ctx context.Context, j *Job) {
 	}
 	js.finish(ctx, j, out, code, err)
 }
+
+// answers are commands that a waiting change listens for, with a countdown.
+// They never queue behind long measurements.
+var answers = map[string]bool{"display scaling keep": true, "display mode keep": true}
 
 // Execute runs one command in this process with captured output.
 func Execute(ctx context.Context, app *cli.App, base *cli.Ctx, opts cli.Options, argv []string, sink func(core.Event)) ([]byte, int) {

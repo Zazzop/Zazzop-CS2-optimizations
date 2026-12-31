@@ -61,7 +61,7 @@ export function session(ctx) {
         h('div', { class: 'halves' },
           kv([[t('bench.label'), b.label], [t('bench.note'), b.note], [t('date'), dateTime(b.started)], [t('bench.duration'), t('unit.seconds', { n: num(m.durationS) })], [t('bench.frames'), num(m.frames)], [t('bench.process'), b.process], [t('bench.source'), b.source], ['ID', h('code', null, b.id)]]),
           kv([[t('sys.windows'), e.windows], [t('sys.gpu'), [e.gpu, e.driver].filter(Boolean).join(', ')], [t('resolution'), [e.resolution, e.refreshHz && `${e.refreshHz} Hz`].filter(Boolean).join(', ')], ['HAGS', e.hags], [t('sys.powerplan'), e.powerPlan], ['CS2', e.cs2Build],
-            [t('bench.present'), (m.presentModes || []).map(p => `${p.name} ${num(p.pct)}%`).join(', ')], [t('bench.latency'), m.inputLatencyMedianMs && `${num(m.inputLatencyMedianMs, 1)} ms`]])),
+            [t('bench.present'), (m.presentModes || []).map(p => `${p.name} ${num(p.pct)}%`).join(', ')], [t('metric.consistency'), m.consistencyPct > 0 && [`${num(m.consistencyPct, 1)}%`, h('div', { class: 'faint small' }, t('metric.consistency.sub'))]], [t('bench.latency'), m.inputLatencyMedianMs && `${num(m.inputLatencyMedianMs, 1)} ms`]])),
         fold(t('bench.allvalues'), table([{ label: t('name'), get: r => words(r[0]) }, { label: t('value'), num: true, get: r => num(r[1], 2) }], Object.entries(m).filter(([, v]) => isNum(v)))),
         b.telemetry && fold(t('bench.telemetry'), kv(Object.entries(b.telemetry).filter(([, v]) => typeof v !== 'object').map(([k, v]) => [words(k), isNum(v) ? num(v, 1) : v]))),
       ];

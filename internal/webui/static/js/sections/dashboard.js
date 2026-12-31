@@ -71,7 +71,7 @@ function meters(ctx) {
     // Some sources need a few seconds for their first value.
     const why = f => (sn && reason(sn, f)) || (samples.length < 8 ? t('live.wait') : '');
     m.cpu.set({ v: cpu.loadPct, unit: '%', text: isNum(cpu.mhz) ? `${num(cpu.mhz)} MHz` : '', why: why('cpu.loadPct'), history: past(x => x.cpu.loadPct), max: 100 });
-    m.gpu.set({ v: gpu.loadPct, unit: '%', text: [gpu.name, isNum(gpu.clockMhz) && `${num(gpu.clockMhz)} MHz`].filter(Boolean).join(', '), why: why('gpu.loadPct'), history: past(x => x.gpu.loadPct), max: 100 });
+    m.gpu.set({ v: gpu.loadPct, unit: '%', text: [gpu.name, isNum(gpu.clockMhz) && `${num(gpu.clockMhz)} MHz`, gpu.limits?.length > 0 && t('live.limits', { list: gpu.limits.join(', ') })].filter(Boolean).join(', '), why: why('gpu.loadPct'), history: past(x => x.gpu.loadPct), max: 100 });
     m.ram.set({ v: gb(ram.usedMb), digits: 1, unit: 'GB', text: isNum(ram.totalMb) ? t('live.of', { n: num(gb(ram.totalMb), 0) }) : '', why: why('ram.usedMb'), history: past(x => x.ram.usedMb), max: ram.totalMb });
     m.gpuTemp.set({ v: gpu.tempC, unit: '°C', text: isNum(gpu.powerW) ? `${num(gpu.powerW)} W` : '', why: why('gpu.tempC'), history: past(x => x.gpu.tempC), max: 100 });
     m.cpuTemp.set({ v: cpu.tempC, unit: '°C', why: why('cpu.tempC'), history: isNum(cpu.tempC) ? past(x => x.cpu.tempC) : null, max: 100 });

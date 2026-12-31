@@ -63,7 +63,7 @@
 .item > .more p { color: var(--text-2); white-space: pre-line; overflow-wrap: anywhere; }
 .item.task { padding: 0.7rem 0; display: grid; gap: 0.6rem; }
 .check-line { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 0.7rem; }
-.check-line > input { margin-top: 0.95rem; }
+.check-line > .check { margin-top: 1.1rem; align-self: start; }
 
 .kv { display: grid; grid-template-columns: minmax(8rem, 13rem) minmax(0, 1fr); gap: 0.32rem 1.25rem; }
 .kv dt { color: var(--text-2); }
@@ -202,6 +202,8 @@ dialog > footer .row { flex-wrap: nowrap; }
   .split { grid-template-columns: 14rem minmax(0, 1fr); gap: 1.4rem; }
 }
 
+.btn.big { font-size: 1.125rem; padding: 0.7rem 1.8rem; }
+.countdown { font-size: 1.125rem; margin: 0.4rem 0 0.6rem; }
 .crosshair-box { display: flex; align-items: flex-end; gap: 1rem; }
 .crosshair { width: 11rem; height: 11rem; border: 1px solid var(--line-strong); border-radius: var(--radius); background: #26292b; display: block; }
 .stack-in > * + * { margin-top: 0.7rem; }

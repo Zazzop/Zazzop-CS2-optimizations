@@ -23,6 +23,8 @@ export function parseCommand(text) {
 }
 
 const screens = {
+  'gpu bottleneck': 'gpu/measure', 'gpu gamemode': 'gpu/settings', 'power show': 'gpu/power', 'gpu nvidia-profile read': 'gpu/nvidia', 'display mode': 'monitor/scaling',
+  'display scaling': 'monitor/scaling', 'display profiles': 'monitor/profiles', 'hardware analyze': 'system/hardware',
   'benchmark run': 'benchmark', 'tools fetch presentmon': 'benchmark', 'network dns test': 'network/dns', 'system usb': 'windows/background/usb',
   'cs2 detect': 'cs2', 'display analyze': 'monitor', 'gpu hags': 'gpu/settings', 'network ping': 'network/ping', 'windows analyze': 'windows/check',
 };
@@ -36,6 +38,15 @@ function remedy(f) {
     return changeButton(t('preview'), { path: c.path, args: c.args, title: f.title, what: f.detail, evidence: f.class, risk: f.risk, riskNote: f.riskNote }, 'small');
   }
   return goButton(t('open'), screens[c.path] || `tools/${encodeURIComponent(c.path)}`, 'small');
+}
+
+/** A button for a command line without "cs2opt": a preview when it changes
+ *  something, otherwise the screen that shows it. Null for unknown ones. */
+export function commandButton(text, title, what, kind = 'small') {
+  const c = text && parseCommand('cs2opt ' + text);
+  if (!c) return null;
+  if (command(c.path).mutates && c.args.length) return changeButton(t('preview'), { path: c.path, args: c.args, title, what }, kind);
+  return goButton(t('open'), screens[c.path] || `tools/${encodeURIComponent(c.path)}`, kind);
 }
 
 const arrow = f => [f.current, f.expected].filter(Boolean).join('  →  ');

@@ -2,9 +2,9 @@ import { h } from '../dom.js';
 import { t } from '../i18n.js';
 import { has } from '../api.js';
 import { bytes, num, date, dateTime } from '../format.js';
-import { kv, table, status, fold, bullets, button, notice } from '../ui.js';
+import { kv, table, status, evidence, items, item, fold, bullets, button, notice } from '../ui.js';
 import { reader, runner } from '../runs.js';
-import { findingList } from '../findings.js';
+import { findingList, commandButton } from '../findings.js';
 import { viewDoc } from '../view.js';
 
 const part = (title, ...body) => h('div', { class: 'stack-in' }, h('h3', null, title), body);
@@ -54,7 +54,26 @@ function hardwareView(d) {
 
 const hardware = () => h('div', { class: 'stack' },
   reader({ title: t('sys.title'), path: has('system info') ? 'system info' : 'hardware analyze', render: hardwareView }),
-  has('hardware profile') && reader({ title: t('sys.profile'), lead: t('sys.profile.lead'), path: 'hardware profile', render: d => (d?.findings ? [findingList(d.findings), viewDoc({ ...d, findings: undefined })] : viewDoc(d)) }));
+  has('hardware profile') && reader({ title: t('sys.profile'), lead: t('sys.profile.lead'), path: 'hardware profile', render: profileView }));
+
+const fits = { do: ['ok', 'fit.do'], try: ['info', 'fit.try'], leave: ['info', 'fit.leave'], avoid: ['warn', 'fit.avoid'] };
+
+/** What suits these parts. Derived from the names of the parts, not measured. */
+function profileView(d) {
+  if (!Array.isArray(d?.options)) return viewDoc(d);
+  const order = Object.keys(fits);
+  const choice = (p, main) => p && item({ name: t('sys.profile.name', { id: p.id }), sub: p.why, state: main && status('ok', t('recommended')), action: commandButton(p.command, p.id, p.why, main ? 'small primary' : 'small') });
+  return [
+    h('p', null, d.summary),
+    h('dl', { class: 'kv' }, (d.facts || []).map(f => [h('dt', null, f.title), h('dd', null, f.value, h('div', { class: 'dim small' }, f.meaning))])),
+    items([choice(d.profile, true), ...(d.alternatives || []).map(p => choice(p))].filter(Boolean)),
+    h('h3', null, t('sys.options')),
+    items([...d.options].sort((a, b) => order.indexOf(a.fit) - order.indexOf(b.fit)).map(o => item({
+      name: o.title, sub: o.why, state: fits[o.fit] ? status(fits[o.fit][0], t(fits[o.fit][1])) : o.fit, tag: evidence(o.class), action: commandButton(o.command, o.title, o.why),
+    }))),
+    d.unknown?.length > 0 && notice('info', t('sys.unknown'), bullets(d.unknown)), bullets(d.notes),
+  ];
+}
 
 const health = () => reader({ title: t('sys.health'), lead: t('sys.health.lead'), path: 'health', render: d => findingList(d.findings) });
 

@@ -57,7 +57,7 @@ function engineProfiles() {
         }),
         steps,
         options.length > 0 && fold(t('win.profiles.options'), options.map(o => o.el)),
-        h('div', { class: 'row' }, button(t('preview'), { kind: 'primary', onclick: go })),
+        has('windows profile apply') && h('div', { class: 'row' }, button(t('preview'), { kind: 'primary', onclick: go })),
       ];
     },
   });
@@ -186,7 +186,7 @@ function explain() {
       const draw = () => {
         const q = search.value.trim().toLowerCase();
         const rows = d[part].filter(x => !q || `${x.name} ${x.title || ''} ${x.why || x.note || ''}`.toLowerCase().includes(q));
-        const profile = p => ({ label: t('level.' + p), get: x => (x.actions?.[p] === 'leave' || x.actions?.[p] === 'keep' ? h('span', { class: 'faint' }, actionWord(x.actions[p])) : actionWord(x.actions?.[p])) });
+        const profile = p => ({ label: t('level.' + p), get: x => (x.actions?.[p] === 'leave' || x.actions?.[p] === 'keep' ? h('span', { class: 'faint nowrap' }, actionWord(x.actions[p])) : h('span', { class: 'nowrap' }, actionWord(x.actions?.[p]))) });
         box.replaceChildren(h('p', { class: 'dim small' }, t('win.explain.count', { n: rows.length })), table([
           { label: t('name'), get: x => [h('div', null, x.title || x.name.split('\\').pop()), x.title && h('code', { class: 'faint' }, x.name)] },
           ...(part === 'features' ? [{ label: t('cycle.advice'), get: x => x.advice }] : [profile('safe'), profile('performance'), profile('aggressive')]),

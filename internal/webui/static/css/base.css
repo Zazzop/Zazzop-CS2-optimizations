@@ -41,7 +41,7 @@ body {
   background: var(--bg);
   font: 1rem/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   display: grid;
-  grid-template-columns: 15.5rem minmax(0, 1fr);
+  grid-template-columns: max-content minmax(0, 1fr);
   height: 100vh;
   overflow: hidden;
 }

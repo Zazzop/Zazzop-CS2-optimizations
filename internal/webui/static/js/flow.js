@@ -79,7 +79,7 @@ export function change(o) {
     const danger = p.lost ? t('danger.parts', { n: p.lost }) : fixedDanger;
     const caution = danger || strong(path, args);
     const nothing = p.known && p.total === 0;
-    const command = ['cs2opt', path, ...args].join(' ');
+    const command = ['cs2opt', path, ...args, '--apply'].join(' ');
     const facts = kv([
       o.evidence && [t('evidence'), evidence(o.evidence, { long: true })],
       (o.risk || o.riskNote) && [t('risk'), risk(o.risk, o.riskNote)],
@@ -123,7 +123,11 @@ export function change(o) {
     const ask = h('div', { 'aria-live': 'assertive' });
     replace(content, ask, jobView(job), h('p', { class: 'dim small' }, t('flow.running')));
     footer(stop, closeButton(t('flow.background')));
-    job.on(e => e.kind === 'data' && e.data?.waitingForConfirm && askToKeep(ask, e.data));
+    job.on(e => {
+      if (e.kind !== 'data' || !e.data?.waitingForConfirm) return;
+      if (!dlg.open) dlg.showModal(); // the question has a deadline
+      askToKeep(ask, e.data);
+    });
     job.done.then(() => replace(ask));
     await job.done;
     open.delete(job.id);
@@ -135,6 +139,7 @@ export function change(o) {
     stage(2);
     const session = path === 'rollback' ? '' : sessionOf(job);
     const failed = job.state !== 'done';
+    const back = job.result?.reverted === true; // a picture nobody confirmed
     if (!failed || session) {
       forget();
       changed = true;
@@ -145,17 +150,19 @@ export function change(o) {
     const effect = job.result?.effect;
     const worse = Boolean(effect && (effect.verdict === 'worse' || effect.recommendedRollback));
     // cs2opt has already put everything back when the check after the change failed.
-    if (session && job.result?.outcome !== 'rolled-back') next.push(button(t('undo'), { icon: 'undo', kind: worse ? 'primary' : '', onclick: () => {
+    if (session && !back && job.result?.outcome !== 'rolled-back') next.push(button(t('undo'), { icon: 'undo', kind: worse ? 'primary' : '', onclick: () => {
       dlg.close();
       undo(session);
     } }));
     if (failed) next.push(button(t('again'), { onclick: () => (declined ? apply(seen) : preview()) }));
-    if (!failed && measure) next.push(h('a', { class: 'btn', href: '#/benchmark', onclick: () => dlg.close() }, t('flow.measure')));
+    const fps = !failed && !back && measure && !effect; // a network change was already measured
+    if (fps) next.push(h('a', { class: 'btn', href: '#/benchmark', onclick: () => dlg.close() }, t('flow.measure')));
     const head = declined ? notice('info', t('err.declined'))
       : job.state === 'cancelled' ? notice('warning', session ? t('flow.stopped.partial') : t('flow.stopped'), job.question && t('flow.question', { q: job.question }))
         : failed ? notice('critical', job.error || t('err.failed'), session && t('flow.failed.partial'))
+          : back ? notice('info', t('keep.reverted'), job.result.reason)
           : notice('ok', path === 'rollback' ? t('undo.done') : t('flow.done'), session && t('flow.session', { id: session }));
-    replace(content, head, effect && effectView(effect), !failed && measure && h('p', { class: 'dim' }, t('flow.next')), warnings.length > 0 && logLines(warnings), !failed && resultView(job));
+    replace(content, head, effect && effectView(effect), fps && h('p', { class: 'dim' }, t('flow.next')), warnings.length > 0 && logLines(warnings), !failed && !back && resultView(job));
     footer(...next, closeButton());
   }
 
@@ -186,13 +193,13 @@ function askToKeep(el, d) {
     const words = String(d.keepCommand || '').split(' ');
     const n = words.findIndex(w => w.startsWith('-'));
     const path = (n < 0 ? words : words.slice(0, n)).join(' ');
-    const keep = button(t('keep.go'), { kind: 'primary', disabled: !has(path), onclick: async () => {
+    const keep = button(t('keep.go'), { kind: 'primary big', disabled: !has(path), onclick: async () => {
       keep.disabled = true;
       const job = await start(path, n < 0 ? [] : words.slice(n)).catch(e => ({ error: e.message }));
       await job.done;
       if (job.error) replace(el, notice('warning', job.error));
     } });
-    replace(el, notice('warning', d.what, h('p', null, t('keep.left'), ' ', left), h('div', { class: 'row' }, keep)));
+    replace(el, notice('warning', d.what, h('p', { class: 'countdown' }, t('keep.left'), ' ', left), h('div', { class: 'row' }, keep)));
     el.left = left;
     keep.focus();
   }

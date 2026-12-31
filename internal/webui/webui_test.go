@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -188,11 +189,65 @@ func TestCancel(t *testing.T) {
 	if !s.jobs.busy() {
 		t.Error("not running")
 	}
+	// Without this the cancel often arrived before the command had begun: right
+	// for the user, but then there is no log to check.
+	for i := 0; i < 250 && len(s.jobs.get(j.ID).Log) == 0; i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
 	call(t, s, "POST", "/api/jobs/"+j.ID+"/cancel", "", nil)
 	s.jobs.wg.Wait()
 	if got := s.jobs.get(j.ID); got.State != Cancelled || len(got.Log) == 0 {
 		t.Errorf("%+v", got)
 	}
+}
+
+// While a new picture waits for its confirmation, "keep" must run at once:
+// next to the change, and even when long measurements take every slot.
+func TestKeepRunsDuringAChange(t *testing.T) {
+	a := cli.NewApp()
+	kept := make(chan struct{})
+	a.Add(&cli.Command{Path: "display mode set", Mutates: true, Run: func(c *cli.Ctx, _ []string) error {
+		if c.Opts.Apply {
+			select {
+			case <-kept:
+			case <-time.After(10 * time.Second):
+				return errors.New("not confirmed")
+			}
+		}
+		return c.Emit(1, nil)
+	}}, &cli.Command{Path: "display mode keep", Run: func(c *cli.Ctx, _ []string) error { close(kept); return nil }},
+		&cli.Command{Path: "long", Run: func(c *cli.Ctx, _ []string) error { <-c.Done(); return cli.ErrCancelled }})
+	tc := cli.NewTestCtx(t.TempDir(), "", false)
+	tc.Ctx.Elevated = true
+	s := newServer(a, tc.Ctx, "127.0.0.1:1")
+	p := runJob(t, s, `{"argv":["display","mode","set"]}`)
+	start := func(body string) *Job {
+		code, out := call(t, s, "POST", "/api/run", body, nil)
+		var j Job
+		if err := json.Unmarshal([]byte(out), &j); err != nil || code != 202 {
+			t.Fatalf("%s: %d %s", body, code, out)
+		}
+		return &j
+	}
+	var long []*Job
+	for range maxReads {
+		long = append(long, start(`{"argv":["long"]}`))
+	}
+	for i := 0; i < 250 && len(s.jobs.reads) < maxReads; i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	change := start(`{"argv":["display","mode","set"],"apply":true,"preview":"` + p.ID + `"}`)
+	start(`{"argv":["display","mode","keep"]}`)
+	for i := 0; i < 250 && s.jobs.get(change.ID).State == Running; i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if j := s.jobs.get(change.ID); j.State != Done {
+		t.Errorf("%+v", j)
+	}
+	for _, j := range long {
+		s.jobs.stop(j.ID)
+	}
+	s.jobs.wg.Wait()
 }
 
 // The elevated side runs in this process instead of behind the UAC prompt;

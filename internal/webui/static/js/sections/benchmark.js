@@ -8,6 +8,7 @@ import { spark } from '../charts/line.js';
 import { history, sessionTable } from './benchmark-history.js';
 import { session } from './benchmark-session.js';
 import { compare } from './benchmark-compare.js';
+import { background } from './benchmark-background.js';
 
 const captureNeedsAdmin = tools => !state.elevated && /^not/i.test(tools?.access || 'not');
 
@@ -101,6 +102,6 @@ const rules = () => block(t('bench.rules'), {}, h('ul', { class: 'bullets' }, [1
 export default {
   id: 'benchmark', icon: 'benchmark', gap: true,
   tabs: () => (has('benchmark list') ? [
-    { id: 'record', render: record }, { id: 'history', render: ctx => (ctx.args[0] ? session(ctx) : history(ctx)) }, { id: 'compare', render: compare },
+    { id: 'record', render: record }, { id: 'history', render: ctx => (ctx.args[0] ? session(ctx) : history(ctx)) }, { id: 'compare', render: compare }, ...(has('benchmark background') ? [{ id: 'background', render: background }] : []),
   ] : [{ id: 'record', render: () => missing() }]),
 };

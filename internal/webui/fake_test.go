@@ -135,7 +135,7 @@ func fakeApp() *cli.App {
 		keep = make(chan struct{})
 		kept := keep
 		mu.Unlock()
-		for left := 15; left > 0; left-- {
+		for left := 6; left > 0; left-- {
 			c.UI.Live(map[string]any{"waitingForConfirm": true, "secondsLeft": left, "keepCommand": "display mode keep", "what": "The display mode is now 1280x960"})
 			select {
 			case <-kept:
@@ -145,7 +145,7 @@ func fakeApp() *cli.App {
 			case <-time.After(time.Second):
 			}
 		}
-		return nil, errors.New("not confirmed: the old mode is back")
+		return map[string]any{"title": "Display mode", "changes": plan(2).Changes, "applied": true, "kept": false, "reverted": true, "reason": "nobody confirmed it", "rollbackSession": "fake-7"}, nil
 	})
 	a.Add(&cli.Command{Path: "display mode keep", Summary: "Fake: keep", Run: func(c *cli.Ctx, _ []string) error {
 		mu.Lock()

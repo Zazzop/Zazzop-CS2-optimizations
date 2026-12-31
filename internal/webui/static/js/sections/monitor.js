@@ -5,7 +5,7 @@ import { num } from '../format.js';
 import { kv, table, status, notice, bullets, tagText, button, goButton, field, select, choices, items, item, block, sources } from '../ui.js';
 import { errorView, reader, runner, waiting } from '../runs.js';
 import { change, changeButton } from '../flow.js';
-import { parseCommand } from '../findings.js';
+import { commandButton } from '../findings.js';
 import { viewDoc } from '../view.js';
 
 const modeText = m => (m ? `${m.width} × ${m.height}, ${num(m.refreshHz)} Hz` : '–');
@@ -98,10 +98,9 @@ function profileSteps(id) {
     const steps = d.steps || d.profile?.steps;
     if (!Array.isArray(steps)) return box.replaceChildren(viewDoc(d));
     box.replaceChildren(items(steps.map(s => {
-      const c = s.command && parseCommand(s.command.startsWith('cs2opt') ? s.command : 'cs2opt ' + s.command);
       return item({
         name: s.title, sub: s.why, state: h('span', { class: 'dim small' }, [s.setByHand && t('dprof.hand'), s.optional && t('dprof.optional')].filter(Boolean).join(', ')),
-        action: c && (command(c.path).mutates ? changeButton(t('preview'), { path: c.path, args: c.args, title: s.title, what: s.why, measure: false }, 'small') : goButton(t('open'), `tools/${encodeURIComponent(c.path)}`, 'small')),
+        action: !s.setByHand && commandButton(s.command, s.title, s.why),
         more: () => [kv([[t('dprof.where'), s.where], [t('command'), s.command && h('code', null, 'cs2opt ' + s.command)], [t('sources'), sources(s.sources)]])], open: Boolean(s.where),
       });
     })));
