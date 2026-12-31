@@ -179,13 +179,14 @@ func withSys(t *testing.T, mod func(e *sysEnv)) *sysEnv {
 		LookupIP: func(context.Context, string) ([]netip.Addr, error) {
 			return []netip.Addr{netip.MustParseAddr("192.0.2.10")}, nil
 		},
-		Resolve:  func(ctx context.Context, _ string) error { return ctx.Err() },
-		UDPFits:  func(context.Context, netip.Addr, int) error { return os.ErrDeadlineExceeded },
-		Now:      time.Now,
-		Sleep:    func(ctx context.Context, d time.Duration) error { return ctx.Err() },
-		Stat:     func(string) error { return os.ErrNotExist },
-		Getenv:   func(string) string { return "" },
-		Terminal: func(*cli.Ctx) bool { return false },
+		Resolve:      func(ctx context.Context, _ string) error { return ctx.Err() },
+		UDPFits:      func(context.Context, netip.Addr, int) error { return os.ErrDeadlineExceeded },
+		Now:          time.Now,
+		Sleep:        func(ctx context.Context, d time.Duration) error { return ctx.Err() },
+		Stat:         func(string) error { return os.ErrNotExist },
+		Getenv:       func(string) string { return "" },
+		DomainJoined: func() bool { return false },
+		Terminal:     func(*cli.Ctx) bool { return false },
 	}
 	if mod != nil {
 		mod(&e)

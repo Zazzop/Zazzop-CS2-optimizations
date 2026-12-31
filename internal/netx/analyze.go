@@ -193,7 +193,7 @@ func analysisFindings(an Analysis) []advice.Finding {
 		case g.LossPct > 0 || g.P95 > lim:
 			add(advice.Finding{ID: "net-gw-latency", Title: "Unstable latency to your own router", Severity: advice.Warning, Class: advice.ClassProven,
 				Current: fmt.Sprintf("p95 %s ms, loss %.0f%%", fmtMS(g.P95), g.LossPct), Expected: fmt.Sprintf("p95 < %.0f ms, no loss", lim),
-				Detail: "Problems inside your home network affect every packet. Check Wi-Fi/cable, other devices downloading, router load.", Fix: "cs2opt network plot --targets gateway"})
+				Detail: "Problems inside your home network affect every packet. Check Wi-Fi/cable, other devices downloading, router load. 'cs2opt network monitor' shows when it happens."})
 		default:
 			add(advice.Finding{ID: "net-gw-ok", Title: "Latency to router is stable", Severity: advice.OK, Class: advice.ClassProven,
 				Current: fmt.Sprintf("p50 %s ms, p95 %s ms", fmtMS(g.P50), fmtMS(g.P95))})
@@ -205,14 +205,14 @@ func analysisFindings(an Analysis) []advice.Finding {
 	}
 	if an.DNSKnown && len(an.DNSStatic) > 0 {
 		add(advice.Finding{ID: "net-dns-static", Title: "Static DNS servers configured", Severity: advice.Info, Class: advice.ClassNeutral,
-			Current: strings.Join(an.DNSStatic, ", "), Detail: dnsNote, Fix: "cs2opt network dns test"})
+			Current: strings.Join(an.DNSStatic, ", "), Detail: dnsNote + " 'cs2opt network dns test' compares them with other servers."})
 	}
 	if an.TCP != nil {
 		fs = append(fs, an.TCP.Findings...)
 	}
 	if an.WARP != nil && *an.WARP {
 		add(advice.Finding{ID: "net-warp-on", Title: "Cloudflare WARP is active", Severity: advice.Info, Class: advice.ClassExperimental,
-			Detail: warpNote, Fix: "cs2opt network warp --compare --pop <your POP>"})
+			Detail: warpNote + " Measure it with 'cs2opt network warp --compare'."})
 	}
 	if len(an.BlockRules) > 0 {
 		var pops []string
@@ -221,7 +221,8 @@ func analysisFindings(an Analysis) []advice.Finding {
 		}
 		f := advice.Finding{ID: "net-blocker-active", Title: "Server blocker rules are active", Severity: advice.Info, Class: advice.ClassExperimental,
 			Current: strings.Join(pops, ", "), Detail: "Matchmaking avoids these POPs; this can lengthen queues. Remove with the fix command if matches fail to confirm.",
-			Fix: "cs2opt network blocker unblock --all --apply"}
+			Effect: "matchmaking may use every location again", Risk: "low", RiskNote: "matches on the blocked locations become possible again", Confidence: "high",
+			Reversal: "cs2opt rollback puts the rules back", Fix: "cs2opt network blocker unblock --all"}
 		if len(an.FirewallOff) > 0 {
 			f.Severity = advice.Warning
 			f.Detail = "Windows Firewall is off for " + strings.Join(an.FirewallOff, ", ") + ": the blocker rules have no effect there."

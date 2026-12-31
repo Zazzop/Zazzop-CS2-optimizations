@@ -115,6 +115,8 @@ type sysEnv struct {
 	Sleep   func(ctx context.Context, d time.Duration) error
 	Stat    func(path string) error
 	Getenv  func(string) string
+	// DomainJoined reports a PC that belongs to an Active Directory domain.
+	DomainJoined func() bool
 	// Terminal reports whether live redraw (ANSI) is possible on c.UI.Out.
 	Terminal func(c *cli.Ctx) bool
 }
@@ -142,7 +144,8 @@ func defaultEnv() sysEnv {
 			_, err := os.Stat(p)
 			return err
 		},
-		Getenv: os.Getenv,
+		Getenv:       os.Getenv,
+		DomainJoined: domainJoined,
 		Terminal: func(c *cli.Ctx) bool {
 			f, ok := c.UI.Out.(*os.File)
 			return ok && core.IsTerminal(f) && !c.Opts.JSON && !c.UI.Quiet

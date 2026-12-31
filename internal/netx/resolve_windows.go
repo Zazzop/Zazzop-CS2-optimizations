@@ -4,9 +4,22 @@ import (
 	"context"
 	"errors"
 	"syscall"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
+
+// domainJoined reports membership in an Active Directory domain. Such a PC
+// needs the DNS servers of the domain to log in.
+func domainJoined() bool {
+	var name *uint16
+	var status uint32
+	if windows.NetGetJoinInformation(nil, &name, &status) != nil {
+		return false
+	}
+	_ = windows.NetApiBufferFree((*byte)(unsafe.Pointer(name)))
+	return status == windows.NetSetupDomainName
+}
 
 // dnsQueryBypassCache is DNS_QUERY_BYPASS_CACHE (windns.h).
 // https://learn.microsoft.com/en-us/windows/win32/dns/dns-constants

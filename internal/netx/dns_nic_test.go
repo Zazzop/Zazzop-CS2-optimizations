@@ -149,6 +149,68 @@ func TestDNSSetRestoresPreviousStaticAndNoOp(t *testing.T) {
 	}
 }
 
+func TestDNSSetLeavesSpecialNetworksAlone(t *testing.T) {
+	withSys(t, func(e *sysEnv) { e.DomainJoined = func() bool { return true } })
+	tc := dnsTestCtx(t, true, "10.0.0.53")
+	if err := runDNSSet(tc.Ctx, []string{"--provider", "google"}); err == nil || !strings.Contains(err.Error(), "domain") {
+		t.Errorf("a domain PC needs its own DNS: %v", err)
+	}
+	sys.DomainJoined = func() bool { return false }
+	if err := tc.FReg.Set("HKLM", dnsRegPath("ipv4", testGUID), "ProfileNameServer", core.String("9.9.9.9")); err != nil {
+		t.Fatal(err)
+	}
+	if err := runDNSSet(tc.Ctx, []string{"--provider", "google"}); err == nil || !strings.Contains(err.Error(), "Windows settings") {
+		t.Errorf("servers of the network profile win: %v", err)
+	}
+	if len(callsContaining(tc, "netsh")) != 0 {
+		t.Error("changed anyway")
+	}
+}
+
+func TestDNSSetCustomServersAndPaddedValue(t *testing.T) {
+	withSys(t, nil)
+	tc := dnsTestCtx(t, true, "10.0.0.53\x00\x00,10.0.0.54\x00")
+	if got, err := readStaticDNS(tc.Reg, "ipv4", testGUID); err != nil || strings.Join(got, ",") != "10.0.0.53,10.0.0.54" {
+		t.Errorf("%q %v", got, err)
+	}
+	if err := runDNSSet(tc.Ctx, []string{"--servers", "192.168.1.2, 1.1.1.1"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := readStaticDNS(tc.Reg, "ipv4", testGUID); strings.Join(got, ",") != "192.168.1.2,1.1.1.1" {
+		t.Errorf("%q", got)
+	}
+	for _, bad := range []string{"1.1.1", "0.0.0.0", "224.0.0.1", "2606:4700:4700::1111", "1.1.1.1 & calc", "1.1.1.1,1.1.1.2,1.1.1.3,1.1.1.4,1.1.1.5"} {
+		if err := runDNSSet(tc.Ctx, []string{"--servers", bad}); !errors.Is(err, cli.ErrUsage) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	if err := runDNSSet(tc.Ctx, []string{"--servers", "1.1.1.1", "--provider", "google"}); !errors.Is(err, cli.ErrUsage) {
+		t.Errorf("both given: %v", err)
+	}
+}
+
+func TestDNSAdvice(t *testing.T) {
+	row := func(p string, ms, success float64) DNSRow {
+		return DNSRow{Provider: p, Server: p, SuccessPct: success, Cached: ComputeStats(timed(10, constant(ms)))}
+	}
+	for name, tt := range map[string]struct {
+		rows []DNSRow
+		want string
+		text string
+	}{
+		"clearly faster":  {[]DNSRow{row("google", 10, 100), row("current", 40, 100)}, "google", "clearly faster"},
+		"little faster":   {[]DNSRow{row("google", 5, 100), row("current", 12, 100)}, "", "keep"},
+		"10 ms of 100":    {[]DNSRow{row("google", 88, 100), row("current", 100, 100)}, "", "keep"},
+		"current fails":   {[]DNSRow{row("google", 40, 100), row("current", 2, 80)}, "google", "failed 20"},
+		"others blocked":  {[]DNSRow{row("current", 2, 100), row("google", 40, 0)}, "", "no other one"},
+		"nothing current": {[]DNSRow{row("google", 40, 100)}, "", "nothing to compare"},
+	} {
+		if got, text := dnsAdvice(tt.rows); got != tt.want || !strings.Contains(text, tt.text) {
+			t.Errorf("%s: %q %q", name, got, text)
+		}
+	}
+}
+
 func TestDNSSetRefusesVirtualAdapterAndBadInput(t *testing.T) {
 	withSys(t, func(e *sysEnv) { e.Route = fakeRoute{r: Route{IfIndex: 13}} })
 	tc := dnsTestCtx(t, true, "")

@@ -225,6 +225,9 @@ func TestAnalysisFindings(t *testing.T) {
 	}
 	ids := map[string]advice.Finding{}
 	for _, f := range analysisFindings(an) {
+		if f.Fix != "" && (f.Effect == "" || f.Risk == "" || f.RiskNote == "" || f.Confidence == "" || f.Reversal == "") {
+			t.Errorf("a fix without effect, risk or way back: %+v", f)
+		}
 		ids[f.ID] = f
 		if f.Module != module {
 			t.Errorf("finding %s without module", f.ID)
