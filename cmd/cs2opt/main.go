@@ -1,0 +1,66 @@
+// Command cs2opt is Zazzop CS2 Optimizations: app window and command line.
+package main
+
+import (
+	"context"
+	"os"
+	"os/signal"
+
+	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/app"
+	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/cli"
+	"github.com/Zazzop/Zazzop-CS2-optimizations/internal/core"
+)
+
+func main() {
+	os.Exit(run())
+}
+
+func run() int {
+	vtOK := core.InitConsole()
+	opts, rest, err := cli.ParseGlobal(os.Args[1:])
+	ui := core.NewUI(opts.NoColor || !vtOK, opts.JSON)
+	ui.Quiet = opts.Quiet
+	if err != nil {
+		ui.Fail("%v", err)
+		return cli.ExitUsage
+	}
+	paths := core.DefaultPaths()
+	level, _ := core.ParseLogLevel(opts.LogLevel) // validated by ParseGlobal
+	log, closeLog := core.OpenLog(paths, level)
+	defer closeLog()
+	cfg, cfgPath, cfgErr := core.LoadConfig(paths)
+	if cfgErr != nil {
+		ui.Warn("config %s unreadable (%v) — using defaults", cfgPath, cfgErr)
+	}
+
+	// Ctrl+C cancels the context; commands stop gracefully and the journal
+	// guarantees no unrecorded partial change.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	elevated := core.IsElevated()
+	reg := core.WinRegistry{}
+	foreign := ""
+	if elevated {
+		if sid, differs := core.InteractiveUserSID(); differs {
+			// Elevated with another account's credentials: per-user settings
+			// must still go to the person sitting at the desktop.
+			reg.UserSID = sid
+			foreign = sid
+			ui.Warn("running as a different administrator account — per-user (HKCU) settings will be applied to the desktop user %s", sid)
+		}
+	}
+	c := &cli.Ctx{
+		Context: ctx, UI: ui,
+		Run:   core.ExecRunner{Timeout: core.TimeoutDefault}, // slower jobs raise it with core.WithTimeout
+		Reg:   reg,
+		Paths: paths, Cfg: cfg, Log: log, Opts: opts,
+		Elevated: elevated, Argv: os.Args, ForeignUserSID: foreign,
+	}
+	if len(rest) == 0 && len(os.Args) == 1 && core.OwnsConsole() {
+		// Started from Explorer: show the window, not a console menu.
+		core.DropConsole()
+		rest = []string{"ui"}
+	}
+	return app.Build().Execute(c, rest)
+}

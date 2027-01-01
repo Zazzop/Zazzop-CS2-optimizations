@@ -1,225 +1,111 @@
-# Zazzop CS2 Optimizations
+<div align="center">
 
-![Zazzop CS2: Windows 11 optimizations for competitive play](assets/banner.svg)
+<img src="assets/banner.svg" alt="Zazzop CS2 Optimizations" width="100%">
+
+**One Windows app for Counter-Strike 2: tune Windows, the game, the graphics card and the network.<br>Measure what it brings, and undo everything.**
 
 [![CI](https://github.com/Zazzop/Zazzop-CS2-optimizations/actions/workflows/ci.yml/badge.svg)](https://github.com/Zazzop/Zazzop-CS2-optimizations/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/Zazzop/Zazzop-CS2-optimizations)](https://github.com/Zazzop/Zazzop-CS2-optimizations/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Windows 11 x64](https://img.shields.io/badge/Windows%2011-x64-0078D4)
-![PowerShell 5.1](https://img.shields.io/badge/PowerShell-5.1-5391FE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-ffb400)](LICENSE)
 
-A Windows 11 toolkit for competitive Counter-Strike 2. It switches off what a gaming PC does not need, sets power, network and
-GPU options that have a documented reason, and shows you every change before it makes it.
+</div>
 
-- **Preview first.** Every change is listed, and nothing happens before you confirm.
-- **Backup for every setting.** The old value is on the disk before the new one is written. Two things cannot come back
-  with Restore: removed apps (Microsoft Store has them) and, from Aggressive on, deleted Recall snapshots.
-- **FACEIT comes first.** A guard checks every change. Secure Boot, TPM, VBS, Memory Integrity, IOMMU and driver
-  signing are never touched. Defender and Windows Update stay on: only active hours and update sharing with other PCs are set.
-- **No FPS promises.** It measures before and after, and says "unclear" when the numbers do not prove anything.
+![Dashboard](docs/images/dashboard.png)
 
-> [!IMPORTANT]
-> This project is not made, certified or endorsed by FACEIT, Valve or Microsoft. It was not tested with a running FACEIT
-> Anti-Cheat. See [what was tested](#what-was-tested).
+- **Nothing happens without you.** Every change shows the old and the new value first, then asks.
+- **Everything can be undone.** Old values are saved before a change. The few steps that cannot be undone, such as removing apps or
+  deleting temporary files, are marked in the plan.
+- **Measured, not promised.** FPS numbers come from recordings on your PC. The app never shows an estimated gain.
+- **Made for FACEIT and VAC rules.** It does not touch Secure Boot, TPM, Defender, core isolation or the game's memory and files.
+  Neither Valve nor FACEIT certifies such tools, so this is a design rule, not a guarantee.
 
-## Quick start
+## Install
 
-1. Download the ZIP from [Releases](https://github.com/Zazzop/Zazzop-CS2-optimizations/releases) and compare its SHA-256 with the
-   one on the release page:
+1. Download `cs2opt.exe` from the [latest release](https://github.com/Zazzop/Zazzop-CS2-optimizations/releases/latest).
+2. Compare its SHA-256 with `SHA256SUMS.txt` of the release: `Get-FileHash .\cs2opt.exe`
+3. Double-click it.
 
-   ```powershell
-   Get-FileHash .\Zazzop-CS2-optimizations-v1.0.0.zip -Algorithm SHA256
-   ```
+It is one file: no installer, no runtime, no driver. It is not code-signed, so SmartScreen may warn at the first start.
+Version 2 is not released yet; until then [build it yourself](docs/INSTALLATION.md#option-b-build-from-source).
 
-2. Right-click the ZIP, **Extract All...**
-3. Start `Install.bat` in the new folder. Sign in with the account you play with.
+**You need** Windows 11 or Windows 10 21H2 and newer, 64-bit. Intel or AMD processor, any graphics card. Some graphics features need NVIDIA.
 
-To only look, without administrator rights and without changing anything:
+## How to use it
 
-```powershell
-.\Install.bat -Preview -Profile SafeCompetitive
-```
+1. **Measure.** Open *FPS Benchmark* and record a few runs on a practice map.
+2. **Choose.** *Windows Optimization* recommends a profile for your PC and shows what it costs.
+3. **Apply.** Read the plan, confirm, restart Windows.
+4. **Measure again.** The app says better, worse, or no proven difference.
+5. **Not better?** *Restore & Recovery*, Undo.
 
-Details, unattended use, updating and uninstalling: [docs/INSTALLATION.md](docs/INSTALLATION.md).
-
-## Requirements
-
-| | |
+| Profile | For whom |
 |---|---|
-| Windows | Windows 11 x64, any edition including LTSC, in a version that still gets security updates. Any display language |
-| Not supported | Windows 10, Windows Server, ARM64 |
-| PowerShell | Windows PowerShell 5.1, part of Windows |
-| Rights | administrator to change something, none to look |
+| **Safe Optimization** | Most players. Switches off what a gaming PC does not use |
+| **Performance Optimization** | A PC used only to play. Each change costs a Windows feature, such as search indexing |
+| **Aggressive Optimization** | Testing. Adds changes that nobody has shown to help CS2 |
 
-## What it looks like
+## What is inside
 
-The preview (Safe Competitive, shortened):
-
-```text
-  PREVIEW: nothing will be changed.
-  Profile: SafeCompetitive, tier: Safe
-
-== Services
-  [*] Printing and scanning: not needed on this PC
-  [-] kept: WlanSvc, WwanSvc, dot3svc, ... (Wi-Fi / WWAN: needed on this PC)
-  [-] kept: SharedAccess (hns depends on it and stays enabled)
-  59 services to disable. 15 of them are running now; the others only start on demand. Active after a reboot.
-  [~] would: disable service Spooler
-  [~] would: disable service RemoteRegistry
-  ...
-== GPU
-  Hardware-accelerated GPU scheduling: on
-  [-] Hardware-accelerated GPU scheduling: left as it is (opt-in: -Hags)
-```
-
-The FACEIT check:
-
-```text
-== FACEIT readiness
-  [+] UEFI: Windows starts in UEFI mode
-  [X] Secure Boot: off: turn it on in the UEFI setup of your board
-  [+] TPM: version 2.0
-  [+] VBS: running
-  [!] Memory Integrity (HVCI): off: some players must turn it on (Windows Security > Device security > Core isolation)
-  [+] Vulnerable driver blocklist: on
-```
-
-## Profiles
-
-Each profile includes the one before it. The installer shows what a profile costs before it asks.
-
-| | Safe Competitive (default) | Aggressive Competitive | Extreme Experimental |
-|---|---|---|---|
-| For | most players | a PC that is only used to play | testing with your own benchmarks |
-| Services | telemetry, remote access, file sharing, and those of missing hardware | + search index, crash reports, clipboard history, location | + troubleshooters |
-| Apps removed | news, weather, Office hub, Teams, Feedback Hub and similar | + OneDrive, mail, notes, camera, Game Bar, offers of PC makers | + Photos, Paint |
-| Power, desktop with one kind of core | Balanced, faster clock ramp | + no parked cores, PCIe power saving off | + clocks never drop |
-| Power, Intel with E-cores / X3D with two dies | Windows schedules the cores | the same | the same |
-| Network | adapter power saving off, discovery protocols off | + Wi-Fi antennas always on | + interrupt moderation off |
-| You lose | most startup apps, Game Bar clips, hotspot, Remote Desktop, sharing **from** this PC, printing when no printer is installed | Windows Search speed, Night light, Win+V history, app notifications and more | the same, and Windows troubleshooting |
-| Evidence that it helps CS2 | less background activity, measurable | less background activity, measurable | none: that is why it is separate |
-| To start it, type | `Y` | `YES` | `EXTREME` |
-
-Hardware decides too: a Bluetooth headset, a printer, Wi-Fi, a touchscreen or a dual-CCD X3D processor keeps what it needs.
-Everything a profile does: [docs/FEATURES.md](docs/FEATURES.md).
-
-## The menu
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\Zazzop-CS2-optimizations.ps1
-```
-
-```text
-  [1]  System Audit                        [9]  GPU Optimization
-  [2]  Hardware Detection                  [10] Network Optimization
-  [3]  Preview All Optimizations           [11] Power Plan Manager
-  [4]  Apply Safe Competitive Profile      [12] CS2 Optimization
-  [5]  Apply Aggressive Competitive        [13] FACEIT Compatibility Check
-  [6]  Extreme Experimental Profile        [14] Benchmark
-  [7]  Windows Debloat                     [15] Restore / Rollback
-  [8]  CPU Optimization                    [16] System Health Check
-```
-
-Everything in the menu is also a script in `scripts\`:
-
-| Script | Does | Changes Windows |
-|---|---|---|
-| `Preview.ps1`, `Apply.ps1` | show or make the changes of a profile, or of single areas with `-Steps` | `Apply.ps1` |
-| `Restore.ps1` | undoes all runs, or one | yes |
-| `Audit.ps1`, `HealthCheck.ps1`, `FaceitCheck.ps1` | state of the PC, problems, FACEIT requirements | no |
-| `Hardware.ps1`, `Gpu.ps1`, `PowerPlan.ps1`, `Services.ps1` | what is there, and what would be done with it | `PowerPlan.ps1 -Set` |
-| `NetworkTest.ps1`, `Dns.ps1` | latency, jitter, loss, MTU, route; compare and set DNS servers | `Dns.ps1 -Set` |
-| `Cs2.ps1` | game settings, launch options, backup of the config files | CS2 files, when asked |
-| `Benchmark.ps1`, `Snapshot.ps1` | background load, frame times, saved states to compare | no |
-
-## Areas
-
-**Debloat.** Every installed service gets a category, and the reason why it stays or goes is shown. Nothing is switched off that a
-remaining service needs. [docs/DEBLOAT.md](docs/DEBLOAT.md)
-
-**CPU and power.** Reads the core layout (P- and E-cores, X3D cache, dies) and picks one of five power profiles, in a plan of its own that
-Restore deletes again. Your own plans are never edited. On laptops the plan stays as it is unless you ask. C-states, core affinity,
-timer and scheduler tweaks are left alone, with the reason for each. [docs/CPU_POWER.md](docs/CPU_POWER.md)
-
-**GPU.** NVIDIA, AMD and Intel: driver, PCIe link, Resizable BAR, display on the wrong GPU, and what limits your frame rate while you
-play. It explains the settings of the vendor's own panel and writes no driver settings. [docs/GPU.md](docs/GPU.md)
-
-**Network.** Adapter power saving, connection test with latency under load, DNS comparison. DNS does not change your ping in a
-match, and the tool says so. [docs/NETWORK.md](docs/NETWORK.md)
-
-**CS2.** Finds the game in every Steam library, checks video settings and launch options, backs up your configs. Your config is
-never overwritten. [docs/CS2.md](docs/CS2.md)
-
-**Benchmark.** Average, 1 % and 0.1 % low, and frame time spread from PresentMon, CapFrameX or the CS2 benchmark map. Fewer than three
-runs on a side is always "unclear". [docs/BENCHMARKING.md](docs/BENCHMARKING.md)
-
-## FACEIT
-
-```powershell
-.\scripts\FaceitCheck.ps1
-```
-
-checks Secure Boot, TPM 2.0, VBS, Memory Integrity, IOMMU, boot settings, driver signing, required services and updates. The same
-checks run before and after every run, and the tool reports each one that got worse. Run it again after the restart: many
-settings take effect only then.
-
-The rules are data in `modules\FACEIT\FACEIT.psd1`, so they can be updated without new code. FACEIT's support site refuses automated
-reading, so they come from published quotes of its articles. FACEIT may ask some accounts for more.
-[docs/FACEIT_COMPATIBILITY.md](docs/FACEIT_COMPATIBILITY.md)
-
-## Undo
-
-```powershell
-.\scripts\Restore.ps1      # as administrator, then restart
-```
-
-Your own earlier values come back, not the defaults of Windows. Not included: removed apps, deleted Recall snapshots, and CS2 config files, which have
-their own backup (`Cs2.ps1 -RestoreConfig`). Also for a PC that does not start: [docs/RESTORE.md](docs/RESTORE.md)
-
-## What was tested
-
-| | How |
+| Section | What it does |
 |---|---|
-| Applying all three profiles, applying again, restoring, power plan, TCP repair, DNS, damaged and forged backups, the installer | for real, on a fresh GitHub Actions machine for every change. It runs **Windows Server 2025**, not Windows 11, with a simulated graphics card |
-| Previews, reports and audits | for real, on one Windows 11 Enterprise laptop (Turkish) |
-| Rules, detection, calculations, file formats | automated tests with simulated hardware |
-| **Not tested** | a real apply and restore on Windows 11 Home or Pro, a running FACEIT Anti-Cheat or CS2, AMD and Intel Arc graphics cards, X3D processors, removing apps for real, changing the power saving settings of a network adapter for real |
+| Dashboard | Live load, temperatures, FPS while recording, ping, and what to do next |
+| System Information | Hardware, Windows, FACEIT requirements |
+| CS2 Optimization | Launch options, video settings, Reflex, resolution, autoexec |
+| Windows Optimization | Profiles, services, tasks, startup, privacy, memory, updates |
+| FPS Benchmark | Average, 1 % and 0.1 % low, frame times, history, comparison, report |
+| GPU & Performance | Driver, NVIDIA settings for CS2, bottleneck test, undervolt assistant |
+| Network Optimization | Server latency, loss, jitter, bufferbloat, DNS, TCP, adapter |
+| ZOWIE Monitor | Refresh rate, black bars or stretched, setups, checklist for the monitor menu |
+| Game State Integration | Live match data through Valve's official interface |
+| Config Manager | Player settings, crosshairs, your own profiles, backups |
+| Advanced Tools | Every command with all its options |
+| Restore & Recovery | Change history, undo, restore points, SFC and DISM |
 
-If something behaves differently on your PC, an [issue](https://github.com/Zazzop/Zazzop-CS2-optimizations/issues) with the output
-of `Audit.ps1` helps.
+<details>
+<summary>More screenshots</summary>
 
-## Limits
+![Windows Optimization](docs/images/windows.png)
+![FPS Benchmark](docs/images/benchmark.png)
+![Config Manager](docs/images/configs.png)
 
-- No FPS gain is promised. On a clean, fast PC the difference can be zero; background load is where it shows most.
-- The tool does not change the BIOS, driver settings, overclocks or fan curves.
-- Steam launch options are checked, not written.
-- A feature update of Windows can bring services and apps back. Run the preview again afterwards.
-- The files are not code signed, so Windows SmartScreen may warn. Compare the hash.
+The pictures come from the automatic test machine. It has no graphics card and no CS2, so some values are missing.
+
+</details>
+
+Everything also works in a terminal: `cs2opt --help`, or see [USAGE.md](docs/USAGE.md).
 
 ## Questions
 
-**Can this get me banned?** It changes ordinary Windows settings, touches neither the game nor the anti-cheat, and never weakens
-the security features FACEIT asks for. Only FACEIT decides about its rules.
+**How many FPS will I get?** Nobody can say before measuring. Many popular tweaks do nothing, and the app says so where that is known.
 
-**Why not disable VBS, Memory Integrity or C-states like other tools do?** FACEIT may refuse to start without the first two.
-Switching off C-states takes away the headroom that boost clocks need.
+**Can I get banned?** The app does not inject code, read game memory or change game files. It changes Windows settings and the config
+files that CS2 offers for that. There is no official approval for any tool. Record benchmarks on a practice map, not in a match.
 
-**Which profile should I take?** Safe Competitive. Take Aggressive after you have read its costs.
+**Why can it not set DyAc or Black eQualizer?** They exist only in the monitor's own menu. The app gives you a checklist.
 
-**Can I run it on my work PC?** No. It switches off remote access, sharing and more.
+**Why is the CPU temperature missing?** Reading it needs a kernel driver, which this app does not ship.
 
-More: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
+**Does a network setting lower my ping?** Ping depends on the route to the server. The app measures it and undoes what makes it worse.
 
-## Security
+**How do I undo everything?** *Restore & Recovery*, or `cs2opt rollback --all --apply` in an administrator terminal.
 
-No network access except the tests and downloads you start yourself, no telemetry, no scheduled task, no service, no remote
-scripts. Security model and how to report a problem: [SECURITY.md](SECURITY.md).
+## Before you start
 
-## Contributing
+- Close CS2 and Steam, and create a restore point (*Restore & Recovery*).
+- On a work or school PC, ask the administrator first.
+- Read the costs of a profile. Performance and Aggressive switch off things you may miss.
+- Undervolting can make a PC unstable. The app offers it only for cards it knows, within limits, and after you confirm.
 
-Tests, analyzer and rules for new settings (each one needs a source): [CONTRIBUTING.md](CONTRIBUTING.md). How it is built:
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Changes: [CHANGELOG.md](CHANGELOG.md).
+## More
 
-## License
+[Install](docs/INSTALLATION.md) ·
+[Commands](docs/USAGE.md) ·
+[Safety and undo](docs/SAFETY_AND_ROLLBACK.md) ·
+[How benchmarks work](docs/BENCHMARK_METHODOLOGY.md) ·
+[Evidence for every setting](docs/OPTIMIZATION_RESEARCH.md) ·
+[Test results](docs/TEST_RESULTS.md) ·
+[Architecture](docs/ARCHITECTURE.md) ·
+[Roadmap](docs/ROADMAP.md) ·
+[Changelog](CHANGELOG.md)
 
-[MIT](LICENSE). Built on [CS-FPS-OS](https://github.com/Zazzop/CS-FPS-OS) v1.2.0 (MIT), which stays a project of its own.
+Contributions are welcome: [CONTRIBUTING.md](CONTRIBUTING.md). Security problems: [SECURITY.md](SECURITY.md). License: [MIT](LICENSE).
+Not affiliated with Valve, FACEIT, NVIDIA or BenQ ZOWIE.

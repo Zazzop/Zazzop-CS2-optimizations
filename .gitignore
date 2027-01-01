@@ -1,4 +1,9 @@
 *.log
 *.zip
-dist/
+*.exe
+*.test
+*.out
+/bin/
+/dist/
 test-results.xml
+.claude/

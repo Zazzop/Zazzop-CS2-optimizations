@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+<style>
+:root{color-scheme:light dark;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--ring:rgba(11,11,11,.1);--s1:#257de0;--s2:#f47230;--up:#006c10;--down:#b3261e}
+@media (prefers-color-scheme:dark){:root{--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--ring:rgba(255,255,255,.1);--s1:#338ced;--s2:#e76624;--up:#53c556;--down:#eb6263}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1060px;margin:0 auto;padding:32px 20px 48px}
+h1{font-size:26px;line-height:1.25;margin:0 0 4px}
+h2{font-size:17px;margin:0 0 2px}
+p{margin:0 0 8px}
+.sub,.hint{color:var(--ink2)}
+.hint{font-size:13px}
+section{background:var(--surface);border:1px solid var(--ring);border-radius:10px;padding:18px 20px;margin-top:16px}
+.verdict{font-size:18px;font-weight:600}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;margin-top:16px}
+.tile{background:var(--surface);border:1px solid var(--ring);border-radius:10px;padding:14px 16px}
+.tile .v{font-size:26px;font-weight:600;line-height:1.25}
+.tile .d{font-size:13px;color:var(--ink2)}
+.up{color:var(--up)}.down{color:var(--down)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}
+th,td{text-align:left;padding:6px 12px 6px 0;border-bottom:1px solid var(--grid);vertical-align:top}
+th{color:var(--ink2);font-weight:500}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.t{white-space:nowrap}
+td.w{overflow-wrap:anywhere}
+.key{display:inline-flex;align-items:center;gap:6px;margin-right:16px;font-size:13px;color:var(--ink2)}
+.key i{width:12px;height:12px;border-radius:3px;background:var(--s1)}
+.key.b i{background:var(--s2)}
+.key.dash i{height:0;width:20px;border-radius:0;background:none;border-top:2px dashed var(--ink)}
+.keys{margin-top:14px}
+svg{display:block;width:100%;height:auto;margin-top:6px}
+svg text{fill:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums}
+.grid{stroke:var(--grid);stroke-width:1}.axis{stroke:var(--axis);stroke-width:1}
+.line{fill:none;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+.ref{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:6 4}
+.c1{stroke:var(--s1)}.c2{stroke:var(--s2)}.f1{fill:var(--s1)}.f2{fill:var(--s2)}
+.hit{fill:transparent}.hit:hover{fill:var(--ink);fill-opacity:.07}
+summary{cursor:pointer;color:var(--ink2);font-size:14px;margin-top:8px}
+ul{margin:8px 0 0;padding-left:20px}li{margin-bottom:4px}
+@media print{body{background:#fff}section,.tile{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<h1>{{.Title}}</h1>
+<p class="sub">{{.Subtitle}}</p>
+{{if .Verdict}}<section><p class="verdict">{{.Verdict}}</p><p class="hint">Before: {{.Before.Name}} ({{.Before.RunText}}). After: {{.After.Name}} ({{.After.RunText}}). A range comes from how much whole runs differ, not from the frames in one run.</p></section>{{end}}
+<div class="tiles">
+{{range .Tiles}}<div class="tile"><div>{{.Label}}</div><div class="v">{{.Value}}</div><div class="d">{{if .Delta}}<span class="{{.Class}}">{{.Delta}}</span> {{end}}{{.Note}}</div></div>
+{{end}}</div>
+{{if .Deltas}}<section><h2>Before and after</h2>
+<div class="scroll"><table><tr><th>Value</th><th class="n">Before</th><th class="n">After</th><th class="n">Change</th><th class="n">95% range</th><th>Result</th></tr>
+{{range .Deltas}}<tr><td>{{.Name}}</td><td class="n">{{.A}}</td><td class="n">{{.B}}</td><td class="n">{{.Change}}</td><td class="n">{{.Range}}</td><td class="{{.Class}}">{{.Verdict}}</td></tr>
+{{end}}</table></div>
+<p class="hint">Only the average, the 1% low and the input latency are judged. The other rows rest on a few frames per run and swing too much.</p></section>{{end}}
+{{if .Lines}}<section><h2>Frame times</h2>
+<p class="hint">Milliseconds per frame over the run, lower and more even is better.{{if .Compared}} Both charts use the same scale. Of several runs, the one with the middle 1% low is shown.{{end}} Every peak is kept.</p>
+{{range .Lines}}<p class="keys">{{if $.Compared}}<span class="key {{.KeyClass}}"><i></i>{{.Name}}</span>{{end}}<span class="key dash"><i></i>{{.RefLabel}}</span></p>
+<svg viewBox="0 0 {{.W}} {{.H}}" role="img" aria-label="{{.Alt}}">
+{{range .YTicks}}<line class="grid" x1="{{$.Left}}" x2="{{$.Right}}" y1="{{.Pos}}" y2="{{.Pos}}"/><text x="{{$.TickX}}" y="{{.TextPos}}" text-anchor="end">{{.Label}}</text>
+{{end}}{{range .XTicks}}<text x="{{.Pos}}" y="{{.TextPos}}" text-anchor="middle">{{.Label}}</text>
+{{end}}<line class="axis" x1="{{$.Left}}" x2="{{$.Right}}" y1="{{.Base}}" y2="{{.Base}}"/>
+<path class="line {{.Class}}" d="{{.Path}}"/>
+<line class="ref" x1="{{$.Left}}" x2="{{$.Right}}" y1="{{.RefY}}" y2="{{.RefY}}"/>
+{{range .Hits}}<rect class="hit" x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}"><title>{{.Text}}</title></rect>
+{{end}}</svg>
+{{if .Cut}}<p class="hint">{{.Cut}}</p>{{end}}{{end}}</section>{{end}}
+{{with .Hist}}<section><h2>How often each frame time occurred</h2>
+<p class="hint">Share of all frames in percent, by frame time in milliseconds.</p>
+{{if $.Compared}}<p><span class="key b"><i></i>Before: {{$.Before.Name}}</span><span class="key"><i></i>After: {{$.After.Name}}</span></p>{{end}}
+<svg viewBox="0 0 {{.W}} {{.H}}" role="img" aria-label="Histogram of frame times; the table below has the same numbers">
+{{range .YTicks}}<line class="grid" x1="{{$.Left}}" x2="{{$.Right}}" y1="{{.Pos}}" y2="{{.Pos}}"/><text x="{{$.TickX}}" y="{{.TextPos}}" text-anchor="end">{{.Label}}</text>
+{{end}}{{range .Bars}}<path class="{{.Class}}" d="{{.Path}}"/>
+{{end}}<line class="axis" x1="{{$.Left}}" x2="{{$.Right}}" y1="{{.Base}}" y2="{{.Base}}"/>
+{{range .XTicks}}<text x="{{.Pos}}" y="{{.TextPos}}" text-anchor="middle">{{.Label}}</text>
+{{end}}{{range .Hits}}<rect class="hit" x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}"><title>{{.Text}}</title></rect>
+{{end}}</svg>
+<details><summary>Numbers of this chart</summary><div class="scroll"><table><tr><th>Frame time</th>{{if $.Compared}}<th class="n">Before</th>{{end}}<th class="n">{{if $.Compared}}After{{else}}Share{{end}}</th></tr>
+{{range .Rows}}<tr><td>{{.Name}}</td>{{if $.Compared}}<td class="n">{{.B}}</td>{{end}}<td class="n">{{.A}}</td></tr>
+{{end}}</table></div></details></section>{{end}}
+<section><h2>Runs</h2>
+<div class="scroll"><table><tr>{{if .Compared}}<th>Side</th>{{end}}<th>Started</th><th>Run</th><th class="n">Seconds</th><th class="n">Average</th><th class="n">1% low (P1)</th><th class="n">0.1% low (P0.1)</th><th class="n">Even frames</th><th class="n">CPU</th><th class="n">GPU</th><th class="n">RAM used</th><th>Limit</th></tr>
+{{range .Runs}}<tr>{{if $.Compared}}<td>{{.Side}}</td>{{end}}<td class="t">{{.Started}}</td><td class="w">{{.Name}}</td><td class="n">{{.Seconds}}</td><td class="n">{{.Avg}}</td><td class="n">{{.P1}}</td><td class="n">{{.P01}}</td><td class="n">{{.Even}}</td><td class="n">{{.CPU}}</td><td class="n">{{.GPU}}</td><td class="n">{{.RAM}}</td><td>{{.Limit}}</td></tr>
+{{end}}</table></div></section>
+{{if .Changes}}<section><h2>Changed on the PC between the runs</h2>
+<div class="scroll"><table><tr><th>What</th><th>Name</th><th>Before</th><th>After</th></tr>
+{{range .Changes}}<tr><td>{{.Kind}}</td><td class="w">{{.Name}}</td><td class="w">{{.Before}}</td><td class="w">{{.After}}</td></tr>
+{{end}}</table></div></section>{{end}}
+{{if .Facts}}<section><h2>PC and game</h2>
+<div class="scroll"><table><tr><th></th>{{if .Compared}}<th>Before</th>{{end}}<th>{{if .Compared}}After{{else}}Value{{end}}</th></tr>
+{{range .Facts}}<tr><th>{{.Name}}</th>{{if $.Compared}}<td>{{.B}}</td>{{end}}<td>{{.A}}</td></tr>
+{{end}}</table></div></section>{{end}}
+<section><h2>How to read this</h2>
+<ul>
+{{range .Notes}}<li>{{.}}</li>
+{{end}}<li>Average: frames divided by time. P1 and P0.1: 1% and 0.1% of the frames were slower than this (R-8 quantile of the FPS of each frame, as in CapFrameX).</li>
+<li>Even frames: {{.Rule}}.</li>
+<li>Every number was measured on this PC or read from the imported file. Nothing is estimated.</li>
+</ul></section>
+<p class="hint" style="margin-top:16px">{{.Footer}}</p>
+</main>
+</body>
+</html>

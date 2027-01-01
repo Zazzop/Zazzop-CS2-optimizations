@@ -1,77 +1,87 @@
 # Architecture
 
-Windows PowerShell 5.1, no build step, no dependencies: everyone can read what runs as administrator.
-
-## Flow of a run
+One Windows executable, `cs2opt.exe`: app window, command line and rollback engine. No installer, no runtime, no kernel driver.
 
 ```
-Install.ps1 / menu / scripts\Apply.ps1
-  -> Invoke-CsRun -Profile <name>            src\Core\Engine.ps1
-       FACEIT checks (before)
-       restore point, log
-       for each step:
-         Step-<Name> reads the PC and returns the changes it wants      modules\<Module>\*.ps1
-         the FACEIT guard drops what is not allowed                     src\Validation\Guard.ps1
-         old values are written to the backup, flushed to disk          src\Backup\Backup.ps1
-         the changes are made; a failed one is counted and skipped
-       FACEIT checks (after), compared with before
-       one result object, used for the report
+            browser window (internal/webui/static)          terminal
+                        |  JSON over 127.0.0.1                 |
+                internal/webui (jobs, events)                  |
+                        |                                      |
+                        +------------> internal/cli <----------+
+                                   one command table
+   cs2  bench  gpu  display  netx  win  system  power  hw  engine
+                        |
+   internal/journal     every change is recorded before it is made
+   internal/engine      runs the embedded PowerShell engine (engine/)
 ```
 
-`-Preview` stops after the guard. Nothing is written.
+**Every button is a command.** The window has no features of its own. It runs the same commands as the terminal and
+shows their JSON. What cannot be done with a command cannot be done in the window, so there is one implementation, one set of
+tests and one rollback for both.
 
 ## Folders
 
 | Folder | Holds |
 |---|---|
-| `src\Core` | output, registry access, change types, catalog, engine |
-| `src\Detection` | hardware and Steam detection |
-| `src\Validation` | the FACEIT guard |
-| `src\Backup`, `src\Restore` | backup files and undoing them |
-| `src\Audit` | read-only report |
-| `src\UI` | menu |
-| `modules\<Module>` | one area: `<Module>.psd1` (data) and `.ps1` files (steps, detection, reports) |
-| `profiles\<Name>\profile.psd1` | tier, steps, default options, what it costs, confirmation word |
-| `scripts` | the commands a user runs |
-| `tests` | `Unit`, `Compatibility` (FACEIT), `Restore`, `Static`, `Integration` (changes Windows, CI only) |
+| `cmd/cs2opt` | entry point |
+| `internal/core` | processes, registry, output, paths, elevation |
+| `internal/cli` | command framework, the preview-apply-confirm gate |
+| `internal/journal` | record and undo changes |
+| `internal/webui` | local server, jobs, elevated helper; `static/` is the window |
+| `internal/live` | samples for the dashboard |
+| `internal/app` | wires the modules; scan, recommend, optimize, rollback, doctor, data |
+| `internal/cs2`, `bench`, `gpu`, `display`, `netx`, `win`, `system`, `power`, `hw` | one module each |
+| `internal/engine` | bridge to the PowerShell engine |
+| `engine/` | the Windows engine: profiles, services, debloat, FACEIT guard, its own backups. Embedded in the executable, usable alone |
+| `configs/` | CS2 configs, crosshairs and viewmodels. Embedded |
 
-## Contracts
+Go wants packages that nobody else may import under `internal/`, so there is no `src/`. The PowerShell engine stays one
+folder because it also works without the executable.
 
-**Data.** `modules\<Module>\<Module>.psd1` is loaded into the catalog as `$C.<Module>`. Keys `Safe`, `Aggressive`, `Extreme`
-hold what each tier adds. `Get-CsTierItems $C.Services $O 'Services'` returns the list for the chosen tier (Aggressive
-includes Safe, Extreme includes both). An entry that is no longer applied moves to `Retired` instead of being deleted, so
-that Restore still accepts it from older backups.
+## Why two languages
 
-**Registry entry.** `@{ Path; Name; Kind; Value }`, plus optional `OnlyIf`, `KeepOnX3D`, `Text`. Any such table anywhere in a
-data file is automatically accepted by Restore. `New-CsRegChanges $entries` turns a list into changes.
+The Go modules measure, analyse and change single settings. The PowerShell engine applies whole Windows profiles: 160
+services, tasks, apps and policies with dependency rules and a FACEIT guard, proven by a round trip on a real Windows in CI
+(apply everything, restore, compare). Rewriting it would throw that evidence away.
 
-**Step.** `Register-CsStep '<Name>' <order> '<title>'` and `function Step-<Name>($C, $O)`. A step only reads. It returns
-changes, never writes. `$O` holds `Tier` and the switches (`Test-CsOption $O 'Hags'`).
+They do not overlap: a feature lives on one side only. Both keep a journal of old values. `cs2opt rollback` shows both and
+undoes them together, newest first.
 
-**Change.** `New-CsChange '<Type>' <entry> '<text>' <new value>`. The entry is what goes into the backup: enough to put the
-old value back.
+## A change, step by step
 
-**Change type.** `Register-CsChangeType '<Type>' -Apply {} -Restore {} -Validate {} -Text {}`. `Validate` decides whether an
-entry of a backup file may be applied; it has to be as narrow as possible, because backups are input.
+1. The command reads the PC and builds a plan (`cli.Plan`). Without `--apply` it stops here.
+2. In the window: the plan is shown, the user confirms. The server accepts `apply` only with the id of a finished preview with
+   exactly the same arguments.
+3. The window itself never has administrator rights. Windows shows its prompt, and a second, hidden `cs2opt` runs this one
+   command. It takes the command from its command line only; over the connection it accepts nothing but "cancel".
+4. The old value is written to the journal and flushed to disk, then the change is made. If it fails, it is undone at once.
 
-**Values with PC-dependent paths** (per adapter, per user) are registered with `Register-CsRestorable { param($Entry) ... }`.
+## Window API
 
-**CS2 config files** are user files, not system settings. `scripts\Cs2.ps1` handles them outside the engine, with its own backup.
+All answers are JSON. `POST` needs the header `X-CS2OPT: 1`. The session cookie comes from the single-use start address.
 
-**Guard.** Rules are data in `modules\FACEIT\FACEIT.psd1`. The guard fails closed.
+| Request | Answer |
+|---|---|
+| `GET /api/state` | build, elevated, folders, saved preferences |
+| `GET /api/commands` | every command: path, group, summary, mutates, aliasOf, noAdmin (changes only the app's own data) |
+| `GET /api/commands?path=gpu hags` | one command with its flags |
+| `POST /api/run` `{argv, apply, preview, admin}` | 202 and the job. 409: no preview yet, or another change is running |
+| `GET /api/jobs`, `GET /api/jobs/{id}` | jobs; one job with `result` (the command's JSON) and `log` |
+| `POST /api/run` `{argv, confirm}` | answers "yes" to the `question` of the finished job `confirm`, for commands that change no setting (a download, a test that uses data) |
+| `POST /api/jobs/{id}/cancel` | stops it like Ctrl+C |
+| `GET /api/events` | server-sent events: `job` `{id, state, event}`, `live` (see `internal/live`). `?stream=jobs` or `?stream=live` asks for one of them; the hidden window closes `live`, so nothing is sampled during a match |
+| `POST /api/prefs` | saves the language of the window |
+| `POST /api/open` | opens one of the app's own folders in Explorer |
 
-## Pitfalls
+`event.kind` is `info`, `ok`, `warn`, `fail`, `step`, `progress` (`done`, `total`) or `data` (live samples of a running
+measurement: `c.UI.Live(v)`).
 
-- PowerShell variables are case-insensitive: inside `Step-X($C, $O)` never use `$c` or `$o` as a loop variable.
-- Matching text from the system: use `Test-CsMatch`, not `-match`. On a Turkish Windows `-match` does not find "FACEIT" with the pattern "faceit".
-- Never depend on translated output (service display names, `powercfg` text, `bcdedit` values). Use GUIDs, IDs and registry keywords.
-- Strict mode is on: wrap everything that may return one or no object in `@( )`.
-- Files are ASCII, or UTF-8 with BOM. Windows PowerShell 5.1 reads anything else wrongly.
-- C# helpers for `Add-Type` go into the namespace `ZazzopCs2`.
+## Rules for modules
 
-## Adding things
+- A command analyses with `advice.Finding`, changes through `c.Gate` and `journal.Session.Do`, and emits one JSON document with `c.Emit`.
+- System access only through `c.Run`, `c.Reg` and small interfaces, so tests need no real system. Tests never change the PC.
+- Never parse translated text (`netsh`, `powercfg`, service display names). Use CIM, Win32, GUIDs, SIDs.
+- Never show a number that was not measured. A value that cannot be read is absent, with the reason.
+- A new command appears in the window under Advanced Tools without extra work.
 
-- A new change type must be listed in `AllowedTypes` of `modules\FACEIT\FACEIT.psd1`; a test compares the two.
-- A function name may exist once in `src` and `modules`: the later file would silently win. A test checks that.
-- A registry value belongs to one module.
-- `src\Validation` also holds the health check (`Health.ps1`).
+More detail for contributors: [MODULE_GUIDE.md](MODULE_GUIDE.md). The engine has its own [ARCHITECTURE.md](../engine/docs/ARCHITECTURE.md).

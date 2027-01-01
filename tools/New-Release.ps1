@@ -1,72 +1,91 @@
-#requires -Version 5.1
+#requires -Version 7.0
 <#
-  Builds dist\Zazzop-CS2-optimizations-v<version>.zip from a commit, and dist\SHA256SUMS.txt with its hash. Then verifies it.
-    New-Release.ps1                      the current commit
-    New-Release.ps1 -Tag v1.0.0          also fails when the tag does not equal the file VERSION
-  Only committed files get in, taken from "git archive", so untracked files cannot slip into a release. A changed tree is refused.
-  The same commit gives the same ZIP: entries are sorted and carry the time of the commit. Only another .NET version may
-  compress differently; the hashes inside stay the same.
+.SYNOPSIS
+  Builds all release files into dist\ from a clean clone of the current commit.
+.DESCRIPTION
+  Nothing is uploaded, tagged or published. The same commit and Go version give byte-identical executables: the clone has no
+  local files, paths are trimmed, and the embedded time is the commit time.
+    dist\cs2opt.exe                                 the app: everything is inside
+    dist\Zazzop-CS2-optimizations-v<version>.zip    the app with license, changelog and documents
+    dist\SHA256SUMS.txt
+.EXAMPLE
+  .\tools\New-Release.ps1                       # tests, build, checksums
+  .\tools\New-Release.ps1 -VerifyReproducible   # also builds a second clone and compares
 #>
-[CmdletBinding()] param([string]$Commit = 'HEAD', [string]$Tag, [string]$OutputFolder)
+param([string]$Tag, [switch]$SkipTests, [switch]$VerifyReproducible)
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.IO.Compression
+$PSNativeCommandUseErrorActionPreference = $false
 $root = Split-Path -Parent $PSScriptRoot
-if (-not $OutputFolder) { $OutputFolder = Join-Path $root 'dist' }
-$OutputFolder = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputFolder)
-# What a user does not need.
-$leaveOut = 'tests', 'tools', '.github', '.gitattributes', '.gitignore', 'PSScriptAnalyzerSettings.psd1', 'CONTRIBUTING.md'
+Set-Location $root
 
-function Invoke-Git([string[]]$Arguments) {
-    $ErrorActionPreference = 'Continue'   # Windows PowerShell 5.1 turns a warning on stderr into an error under Stop
-    $out = & git -C $root @Arguments 2>$null
-    if ($LASTEXITCODE) { throw "git $($Arguments -join ' ') failed with code $LASTEXITCODE" }
-    $out
+function Invoke-Checked([string]$What, [scriptblock]$Do) {
+    & $Do
+    if ($LASTEXITCODE) { throw "$What failed (exit $LASTEXITCODE)" }
 }
 
-$dirty = @(Invoke-Git @('status', '--porcelain'))
-if ($dirty.Count) { throw "The working tree has changes, so the release would not be what you see here. Commit or remove them first:`n$($dirty -join "`n")" }
-$id = "$(Invoke-Git @('rev-parse', '--verify', "$Commit^{commit}"))".Trim()
-$version = "$(@(Invoke-Git @('show', "${id}:VERSION"))[0])".Trim()
-if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$') { throw "VERSION is not a version number: '$version'" }
-if ($Tag -and $Tag -cne "v$version") { throw "The tag is $Tag, but the file VERSION says $version. They must match." }
-$time = [DateTimeOffset]::FromUnixTimeSeconds([long]"$(Invoke-Git @('show', '-s', '--format=%ct', $id))".Trim())
+$goCmd = Get-Command go -ErrorAction SilentlyContinue
+$go = if ($goCmd) { $goCmd.Source } else { Join-Path $env:ProgramFiles 'Go\bin\go.exe' }
+if (-not (Test-Path $go)) { throw 'Go is required: https://go.dev/dl/' }
 
-[void][System.IO.Directory]::CreateDirectory($OutputFolder)
-$name = "Zazzop-CS2-optimizations-v$version"
-$zip = Join-Path $OutputFolder "$name.zip"
-$raw = Join-Path ([System.IO.Path]::GetTempPath()) "zazzop-$([guid]::NewGuid()).zip"
-$files = New-Object 'System.Collections.Generic.SortedDictionary[string,byte[]]' ([StringComparer]::Ordinal)
-try {
-    # git archive writes the line ends that .gitattributes asks for: CRLF for scripts.
-    [void](Invoke-Git (@('archive', '--format=zip', '-o', $raw, $id, '--', '.') + @($leaveOut | ForEach-Object { ":(exclude,top)$_" })))
-    $in = [System.IO.Compression.ZipArchive]::new([System.IO.File]::OpenRead($raw), [System.IO.Compression.ZipArchiveMode]::Read)
+$dirty = git status --porcelain --untracked-files=no
+if ($dirty) { throw "Uncommitted changes would not be part of the release:`n$($dirty -join "`n")" }
+$version = (Get-Content internal\core\VERSION -Raw).Trim()
+if ((Get-Content engine\VERSION -Raw).Trim() -ne $version) { throw 'engine\VERSION and internal\core\VERSION differ' }
+if ($Tag -and $Tag -cne "v$version") { throw "The tag is $Tag, but the version is $version." }
+$commit = (git rev-parse HEAD).Trim()
+Write-Host "cs2opt $version  commit $commit  $(& $go version)"
+
+if (-not $SkipTests) {
+    Invoke-Checked 'go vet' { & $go vet ./... }
+    Invoke-Checked 'unit tests' { & $go test -count=1 ./... }
+}
+
+$work = Join-Path ([IO.Path]::GetTempPath()) ('zazzop-release-' + [IO.Path]::GetRandomFileName())
+New-Item -ItemType Directory $work | Out-Null
+
+function Build-Clone([string]$Name) {
+    $src = Join-Path $work $Name
+    # Out-Host: a function returns everything written to the pipeline.
+    Invoke-Checked 'git clone' { git clone --quiet --no-hardlinks $root $src 2>&1 | Out-Host }
+    Invoke-Checked 'git checkout' { git -C $src checkout --quiet --detach $commit 2>&1 | Out-Host }
+    $saved = $env:GOOS, $env:GOARCH, $env:CGO_ENABLED, $env:GOFLAGS
+    Push-Location $src
     try {
-        foreach ($e in $in.Entries) {
-            if ($e.FullName.EndsWith('/')) { continue }
-            $m = New-Object System.IO.MemoryStream
-            $s = $e.Open(); try { $s.CopyTo($m) } finally { $s.Dispose() }
-            $files[$e.FullName] = $m.ToArray()
-        }
-    } finally { $in.Dispose() }
-} finally { Remove-Item -LiteralPath $raw -Force -ErrorAction SilentlyContinue }
-
-$sha = [System.Security.Cryptography.SHA256]::Create()
-$lines = foreach ($n in @($files.Keys)) { "$([BitConverter]::ToString($sha.ComputeHash($files[$n])).Replace('-', '').ToLowerInvariant())  $n" }
-$files['SHA256SUMS.txt'] = [System.Text.Encoding]::UTF8.GetBytes((@($lines) -join "`n") + "`n")
-
-if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
-$out = [System.IO.Compression.ZipArchive]::new([System.IO.File]::Open($zip, [System.IO.FileMode]::CreateNew), [System.IO.Compression.ZipArchiveMode]::Create)
-try {
-    foreach ($n in $files.Keys) {
-        $e = $out.CreateEntry("$name/$n", [System.IO.Compression.CompressionLevel]::Optimal)
-        $e.LastWriteTime = $time
-        $s = $e.Open(); try { $s.Write($files[$n], 0, $files[$n].Length) } finally { $s.Dispose() }
+        $env:GOOS = 'windows'; $env:GOARCH = 'amd64'; $env:CGO_ENABLED = '0'; $env:GOFLAGS = ''
+        Invoke-Checked 'build' { & $go build -trimpath -ldflags '-s -w' -o (Join-Path $src 'cs2opt.exe') ./cmd/cs2opt | Out-Host }
+    } finally {
+        Pop-Location
+        $env:GOOS, $env:GOARCH, $env:CGO_ENABLED, $env:GOFLAGS = $saved
     }
-} finally { $out.Dispose() }
-$hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-[System.IO.File]::WriteAllText((Join-Path $OutputFolder 'SHA256SUMS.txt'), "$hash  $name.zip`n")
+    return $src
+}
 
-& (Join-Path $PSScriptRoot 'Test-Release.ps1') -Path $zip
-if ($LASTEXITCODE) { throw 'The ZIP did not pass Test-Release.ps1. Do not publish it.' }
-Write-Host "`n$zip`ncommit $id`nsha256 $hash" -ForegroundColor Green
-exit 0
+try {
+    $first = Build-Clone 'a'
+    if ($VerifyReproducible) {
+        $second = Build-Clone 'a-second-clone-with-a-longer-path'
+        if ((Get-FileHash "$first\cs2opt.exe").Hash -ne (Get-FileHash "$second\cs2opt.exe").Hash) { throw 'cs2opt.exe is not reproducible' }
+        Write-Host 'reproducible: two clones gave the same cs2opt.exe'
+    }
+    $info = (& $go version -m "$first\cs2opt.exe") -join "`n"
+    if ($info -notmatch "vcs\.revision=$commit" -or $info -notmatch 'vcs\.modified=false') { throw 'cs2opt.exe does not carry the expected commit' }
+    Invoke-Checked 'cs2opt version' { & "$first\cs2opt.exe" version | Out-Host }
+
+    $dist = Join-Path $root 'dist'
+    if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
+    New-Item -ItemType Directory $dist | Out-Null
+    Copy-Item "$first\cs2opt.exe" $dist
+    $name = "Zazzop-CS2-optimizations-v$version"
+    $pack = Join-Path $work $name
+    New-Item -ItemType Directory $pack | Out-Null
+    foreach ($f in 'cs2opt.exe', 'README.md', 'LICENSE', 'CHANGELOG.md', 'SECURITY.md', 'docs', 'assets') { Copy-Item (Join-Path $first $f) $pack -Recurse }
+    Compress-Archive -Path $pack -DestinationPath "$dist\$name.zip" -CompressionLevel Optimal
+
+    $sums = Get-ChildItem $dist -File | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" }
+    # LF line ends, so that sha256sum -c works as well.
+    [IO.File]::WriteAllText("$dist\SHA256SUMS.txt", ($sums -join "`n") + "`n")
+    Get-ChildItem $dist -File | Sort-Object Name | Format-Table Name, Length -AutoSize | Out-Host
+    $sums | Out-Host
+} finally {
+    Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+}
